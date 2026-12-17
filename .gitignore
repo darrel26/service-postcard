@@ -1,0 +1,21 @@
+# Dependencies & build artifacts
+web/node_modules/
+web/.next/
+web/out/
+api/bin/
+api/data/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+api/.env
+api/.env.*
+!api/.env.example
+web/.env
+web/.env.*
+!web/.env.example
+
+# OS / editor noise
+.DS_Store
+*.log

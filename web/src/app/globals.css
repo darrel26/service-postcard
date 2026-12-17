@@ -1,0 +1,25 @@
+@import "tailwindcss";
+
+:root {
+  --font-serif-display: "Georgia", "Times New Roman", serif;
+  --font-handwriting: "Segoe Script", "Bradley Hand", "Caveat", cursive;
+  --font-typewriter: "Courier New", Courier, monospace;
+  --font-sans-clean: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  background-color: #f7f3eb;
+  color: #29221d;
+  font-family: var(--font-sans-clean);
+  -webkit-font-smoothing: antialiased;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+}

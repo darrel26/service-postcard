@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "animate": {
+      "commit": "293de53a125d2f1626a5a315fe33d99b0b5349a6",
+      "computedHash": "3ee07b5bd95a236d1150baab3df23ac3cfd0f559001efe51d113f20ec7a42055",
+      "skillPath": "skills/animate/SKILL.md",
+      "source": "motiondivision/ai-kit",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
