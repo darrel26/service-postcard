@@ -141,17 +141,28 @@ export class ApiError extends Error {
   }
 }
 
+const SAME_ORIGIN_SENTINEL = "same-origin";
+
 export function getApiBaseUrl(): string {
+  const publicBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const isSameOrigin =
+    publicBase?.toLowerCase() === SAME_ORIGIN_SENTINEL;
+
   if (typeof window === "undefined") {
-    return (
-      process.env.API_BASE_URL ||
-      process.env.NEXT_PUBLIC_API_BASE_URL ||
-      "http://localhost:8080"
-    ).replace(/\/+$/, "");
+    const serverBase = process.env.API_BASE_URL?.trim();
+    if (serverBase) {
+      return serverBase.replace(/\/+$/, "");
+    }
+    if (publicBase && !isSameOrigin) {
+      return publicBase.replace(/\/+$/, "");
+    }
+    return "http://localhost:8080";
   }
-  return (
-    process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
-  ).replace(/\/+$/, "");
+
+  if (isSameOrigin) {
+    return "";
+  }
+  return (publicBase || "http://localhost:8080").replace(/\/+$/, "");
 }
 
 function authHeaders(

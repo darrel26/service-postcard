@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -17,21 +20,133 @@ import (
 	"github.com/service-postcard/api/internal/store"
 )
 
+type runtimeConfig struct {
+	AppEnv             string
+	Port               string
+	DatabaseURL        string
+	RawCORSOrigins     string
+	AllowedOrigins     []string
+	TrustedProxies     []string
+	AuthorizedParties  []string
+	SupabaseURL        string
+	SupabaseSecretKey  string
+	ClerkJWKSURL       string
+	ClerkIssuer        string
+}
+
+func validateProductionConfig(cfg runtimeConfig) error {
+	if !strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
+		return nil
+	}
+
+	var errs []string
+	if strings.TrimSpace(cfg.SupabaseURL) == "" || strings.TrimSpace(cfg.SupabaseSecretKey) == "" {
+		errs = append(errs, "SUPABASE_URL and SUPABASE_SECRET_KEY are required in production (local disk media fallback is disabled)")
+	}
+	if strings.TrimSpace(cfg.ClerkJWKSURL) == "" || strings.TrimSpace(cfg.ClerkIssuer) == "" {
+		errs = append(errs, "CLERK_JWKS_URL and CLERK_ISSUER are required in production")
+	}
+
+	origins := splitNonEmptyCSV(cfg.RawCORSOrigins)
+	if len(origins) == 0 {
+		errs = append(errs, "CORS_ALLOWED_ORIGINS must be explicitly set in production")
+	} else {
+		hasNonLocalOrigin := false
+		for _, origin := range origins {
+			if origin == "*" {
+				errs = append(errs, "CORS_ALLOWED_ORIGINS must not contain '*' in production")
+				continue
+			}
+			parsed, err := url.Parse(origin)
+			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+				errs = append(errs, fmt.Sprintf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin))
+				continue
+			}
+			host := strings.ToLower(parsed.Hostname())
+			if host != "localhost" && host != "127.0.0.1" && host != "::1" {
+				hasNonLocalOrigin = true
+			}
+		}
+		if !hasNonLocalOrigin {
+			errs = append(errs, "CORS_ALLOWED_ORIGINS must include at least one non-localhost origin in production")
+		}
+	}
+
+	if len(errs) > 0 {
+		return errors.New(strings.Join(errs, "; "))
+	}
+	return nil
+}
+
+func runHealthcheck(ctx context.Context, healthURL string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)
+	if err != nil {
+		return fmt.Errorf("create healthcheck request: %w", err)
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("healthcheck request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthcheck returned unexpected status %d", resp.StatusCode)
+	}
+	return nil
+}
+
 func main() {
+	healthcheckFlag := flag.Bool("healthcheck", false, "run HTTP healthcheck against local /healthz endpoint and exit")
+	flag.Parse()
+
+	port := envOrDefault("PORT", "8080")
+	if *healthcheckFlag {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		if err := runHealthcheck(ctx, "http://127.0.0.1:"+port+"/healthz"); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
+
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
 	ctx := context.Background()
 
-	port := envOrDefault("PORT", "8080")
 	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	if dbURL == "" {
 		logger.Error("DATABASE_URL is required (set a Supabase or local PostgreSQL connection URL)")
 		os.Exit(1)
 	}
-	allowedOrigins := strings.Split(envOrDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
+	rawCORS := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
+	allowedOrigins := splitNonEmptyCSV(envOrDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000"))
 	trustedProxies := splitNonEmptyCSV(os.Getenv("TRUSTED_PROXIES"))
 	authorizedParties := splitNonEmptyCSV(os.Getenv("CLERK_AUTHORIZED_PARTIES"))
+	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
+	supabaseSecretKey := strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY"))
+	clerkJWKSURL := strings.TrimSpace(os.Getenv("CLERK_JWKS_URL"))
+	clerkIssuer := strings.TrimSpace(os.Getenv("CLERK_ISSUER"))
+
+	cfg := runtimeConfig{
+		AppEnv:            strings.TrimSpace(os.Getenv("APP_ENV")),
+		Port:              port,
+		DatabaseURL:       dbURL,
+		RawCORSOrigins:    rawCORS,
+		AllowedOrigins:    allowedOrigins,
+		TrustedProxies:    trustedProxies,
+		AuthorizedParties: authorizedParties,
+		SupabaseURL:       supabaseURL,
+		SupabaseSecretKey: supabaseSecretKey,
+		ClerkJWKSURL:      clerkJWKSURL,
+		ClerkIssuer:       clerkIssuer,
+	}
+	if err := validateProductionConfig(cfg); err != nil {
+		logger.Error("invalid production configuration", "error", err)
+		os.Exit(1)
+	}
 	rateLimit := 10
 	if rawLimit := os.Getenv("UPLOAD_RATE_LIMIT_PER_MIN"); rawLimit != "" {
 		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
@@ -56,8 +171,6 @@ func main() {
 		mediaStore    media.ObjectStore
 		localMediaDir string
 	)
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	supabaseSecretKey := strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY"))
 	if supabaseURL != "" || supabaseSecretKey != "" {
 		sbStore, err := media.NewSupabaseStore(media.SupabaseConfig{
 			ProjectURL:    supabaseURL,
@@ -84,10 +197,10 @@ func main() {
 	}
 
 	var tokenVerifier httpapi.TokenVerifier
-	if jwksURL := strings.TrimSpace(os.Getenv("CLERK_JWKS_URL")); jwksURL != "" {
+	if clerkJWKSURL != "" {
 		v, err := httpapi.NewJWKSVerifier(httpapi.JWKSConfig{
-			JWKSURL:           jwksURL,
-			Issuer:            os.Getenv("CLERK_ISSUER"),
+			JWKSURL:           clerkJWKSURL,
+			Issuer:            clerkIssuer,
 			AuthorizedParties: authorizedParties,
 		})
 		if err != nil {
@@ -95,7 +208,7 @@ func main() {
 			os.Exit(1)
 		}
 		tokenVerifier = v
-		logger.Info("configured Clerk JWKS verifier", "jwksUrl", jwksURL)
+		logger.Info("configured Clerk JWKS verifier", "jwksUrl", clerkJWKSURL)
 	} else {
 		logger.Warn("CLERK_JWKS_URL not set; protected endpoints will reject bearer tokens")
 	}

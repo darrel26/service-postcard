@@ -1,0 +1,43 @@
+# Copy to /opt/infra/Caddyfile on the VPS and replace <your_name> with your DuckDNS domain.
+# Caddy acts as a single-VPS Ingress controller: automatic Let's Encrypt HTTPS per hostname,
+# routing by Host header + path to each app container on the shared `edge` Docker network.
+
+{
+	# Optional: set your email for Let's Encrypt expiration notices
+	# email you@example.com
+}
+
+postcard.<your_name>.duckdns.org {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Allow multipart uploads up to 25 MB (Go API enforces stricter per-type caps:
+	# 5 MB images, 2 MB fonts, 15 MB audio).
+	request_body {
+		max_size 25MB
+	}
+
+	handle /healthz {
+		reverse_proxy postcard-api:8080
+	}
+
+	handle /api/* {
+		reverse_proxy postcard-api:8080
+	}
+
+	handle {
+		reverse_proxy postcard-web:3000
+	}
+}
+
+# Example: adding a second application on the same VPS IP (zero extra DuckDNS records needed!)
+#
+# k8s-lab.<your_name>.duckdns.org {
+# 	encode zstd gzip
+# 	header -Server
+# 	reverse_proxy k8s-lab-api:8080
+# }

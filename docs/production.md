@@ -1,117 +1,193 @@
 # Production Deployment Guide
 
-How to build, configure, and deploy `service-postcard` on free-tier infrastructure.
+How to build, harden, and deploy `service-postcard` (`web/` + `api/`) onto a **single multi-app VPS** (Tencent Cloud Lighthouse, Debian 13.2, 2 vCPU / 2 GB RAM / 40 GB SSD) using **Docker Compose + shared Caddy Ingress + DuckDNS + Tailscale + GitHub Actions (GHCR)**, with a clean one-way migration path to **`k3s` / Kubernetes** later.
 
 Before deploying, complete the Clerk and Supabase (PostgreSQL + Storage) prerequisites in [Setup & Configuration](./setup.md).
 
-## 1. Production Architecture
+---
+
+## 1. Production Architecture (Multi-App VPS)
 
 ```text
-                       +-----------------------------------+
-                       |   Browser (Attender / Host /      |
-                       |            Admin)                 |
-                       +---+-------------+-------------+---+
-                           |             |             |
-            HTTPS (HTML/JS)|  HTTPS JSON |             | HTTPS (sanitized media:
-             + Clerk auth  |  & Uploads  |             |  images, .woff2, audio)
-                           v             |             v
-        +--------------------------+     |     +---------------------------+
-        |   Vercel Hobby (web/)    |     |     |  Supabase Storage Bucket  |
-        |   Next.js 15 App Router  |     |     |   Isolated Media Origin   |
-        |   + Clerk Middleware     |     |     |   (*.supabase.co)         |
-        +------------+-------------+     |     +-------------^-------------+
-                     |                   |                   | Storage REST API
-          HTTPS JSON | (SSR)             |                   | (validated /
-                     v                   v                   |  EXIF-stripped)
-        +----------------------------------------------------+-------------+
-        |      Go API Host (Fly.io / Oracle Free / Koyeb / Render)         |
-        |      api/ binary (router.go, Clerk JWKS, rate limit, sanitizer)  |
-        +------------------------------------+-----------------------------+
-                                             |
-                                             v
-                               +---------------------------+
-                               |   Supabase PostgreSQL     |
-                               |   (Supavisor Pooler + RLS)|
-                               +---------------------------+
+                       Internet (HTTPS :443 only)
+                                   │
+  postcard.<name>.duckdns.org ─────┼─────▶ Tencent Lighthouse VPS (Jakarta)
+  app2.<name>.duckdns.org     ─────┘       Firewall: ONLY 80/tcp & 443/tcp
+                                           (SSH port 22 closed — Tailscale only)
+                                                   │
+                                                   ▼
+                                   +-------------------------------+
+                                   |  /opt/infra (Shared Caddy)    | ~20 MB RAM
+                                   |  Auto Let's Encrypt HTTPS     |
+                                   |  External Docker net: `edge`  |
+                                   +-------+---------------+-------+
+                                           │               │
+                        /api/*, /healthz   │               │  /* (pages)
+                                           ▼               ▼
+                           +-------------------+       +-------------------+
+                           | postcard-api:8080 |◀─────▶| postcard-web:3000 |
+                           | Go 1.26 distroless|  SSR  | Next 15 + Bun     |
+                           | ~20 MB RAM        | (int) | distroless ~150MB |
+                           +---------+---------+       +-------------------+
+                                     │ HTTPS
+                       ┌─────────────┴─────────────┐
+                       ▼                           ▼
+             Supabase PostgreSQL           Supabase Storage
+             (Supavisor :6543 + RLS)      (Isolated Public Bucket)
 ```
 
-## 2. Building Production Artifacts
+**Why this layout:**
+- **Ingress-equivalent edge**: Caddy terminates TLS per hostname and routes by `Host` header + path over the shared `edge` network — identical in structure to a Kubernetes `Ingress` controller (`Traefik` in `k3s`).
+- **Zero exposed app ports**: Neither `:3000` nor `:8080` is published on the host.
+- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin`, so browser requests hit `/api/v1/...` on the current HTTPS origin while SSR calls `http://api:8080` over the private internal Docker network. Changing domains later requires **zero image rebuilds**.
+- **Off-VPS builds**: GitHub Actions builds the multi-stage distroless images (`~15–20 MB` API, `~80–110 MB` Web) and pushes them to GHCR so the 2 GB VPS never runs `next build`.
 
-Verify everything locally first with `make verify`, or build artifacts explicitly:
+---
 
-### Backend (`api/`)
+## 2. One-Time VPS Bootstrap (Debian 13.2 Lighthouse)
 
-Build a single static Go binary (no CGO required):
+### A. Add a 2 GB Swapfile (Memory Spike Safety Net)
 
 ```bash
-cd api
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
+sudo fallocate -l 2G /swapfile
+sudo chmod 600 /swapfile
+sudo mkswap /swapfile
+sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-To test the production binary locally with `api/.env`:
+### B. Install Docker Engine & Compose Plugin
 
 ```bash
-set -a; source .env; set +a
-./bin/server
+sudo apt-get update
+sudo apt-get install -y ca-certificates curl gnupg
+sudo install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+sudo chmod a+r /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+sudo apt-get update
+sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 ```
 
-### Frontend (`web/`)
+Create a dedicated non-root deploy user:
 
 ```bash
-cd web
-bun install --frozen-lockfile
-bun run build
-bun run start
+sudo useradd -m -s /bin/bash -G docker deploy
+sudo mkdir -p /opt/infra /opt/service-postcard
+sudo chown -R deploy:deploy /opt/infra /opt/service-postcard
 ```
 
-## 3. Hosting Setup
+### C. Install Tailscale & Lock Down Firewall (Close Public Port 22)
 
-### Frontend (`web/`) — Vercel Hobby
+```bash
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --ssh
+```
 
-1. Import the repository in Vercel and set **Root Directory** to `web`.
-2. Build settings (auto-detected via `web/bun.lock`, or set explicitly):
-   - **Install Command:** `bun install --frozen-lockfile`
-   - **Build Command:** `bun run build`
-   - **Framework Preset:** `Next.js`
-3. Set production environment variables (see [Setup §4](./setup.md#frontend-web)):
-   - `NEXT_PUBLIC_API_BASE_URL=https://api.example.com`
-   - `API_BASE_URL=https://api.example.com`
-   - `NEXT_PUBLIC_SITE_URL=https://postcards.example.com`
-   - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_...`
-   - `CLERK_SECRET_KEY=sk_live_...`
+1. Verify you can SSH into the VPS over its Tailscale IP/MagicDNS name (`ssh deploy@<tailscale-host>`).
+2. Harden `/etc/ssh/sshd_config` (`PasswordAuthentication no`, `PermitRootLogin no`) and restart `sshd`.
+3. In the **Tencent Cloud Lighthouse Console Firewall**, allow **only**:
+   - `TCP 80` (HTTP → ACME challenge & HTTPS redirect)
+   - `TCP 443` and `UDP 443` (HTTPS / HTTP3)
+   - **Remove `TCP 22`** from the public firewall once Tailscale SSH is verified.
 
-### Backend (`api/`) — Free-Tier Go Host (Fly.io / Oracle Free / Koyeb / Render)
+### D. Register DuckDNS (Multi-App Subdomains)
 
-1. Point the service to `api/` (build `./cmd/server` as above and run `./bin/server`). No persistent disk or volume is required because all state lives in Supabase PostgreSQL and Supabase Storage.
-2. Configure the health check endpoint: `GET /healthz` (`200 OK`, `{"status":"ok"}`).
-3. Set all required production environment variables (see [Setup §4](./setup.md#backend-api)):
-   - `PORT` (use your host's injected `PORT` if provided)
-   - `CORS_ALLOWED_ORIGINS=https://postcards.example.com` (exact frontend origin, no trailing slash)
-   - `DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` (Supavisor Transaction or Session Pooler)
-   - `CLERK_JWKS_URL=https://<your-clerk-domain>/.well-known/jwks.json`
-   - `CLERK_ISSUER=https://<your-clerk-domain>`
-   - `CLERK_AUTHORIZED_PARTIES=https://postcards.example.com` (recommended: restricts accepted Clerk JWT `azp` claim to your frontend origin)
-   - `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (plus optional `SUPABASE_STORAGE_BUCKET`, defaults to `service-postcard-media`, and optional `SUPABASE_PUBLIC_BASE_URL`)
-   - `UPLOAD_RATE_LIMIT_PER_MIN=10` (per IP and per authenticated user; adjust as needed)
-   - `RSVP_RATE_LIMIT_PER_MIN=20` (per IP; adjust as needed)
-   - `TRUSTED_PROXIES` (comma-separated reverse-proxy IPs/CIDRs; set this if your Go host runs behind a load balancer/proxy so `X-Forwarded-For` is trusted only from that proxy)
-4. **Clerk production instance:** Ensure you also configure the `public_metadata` session token claim and assign `{"role": "admin"}` to your admin user(s) in your **production** Clerk instance (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)).
+1. Go to [duckdns.org](https://www.duckdns.org) and register **one** personal domain: `<your_name>.duckdns.org` pointing to your Lighthouse public IPv4.
+2. DuckDNS automatically resolves **all sub-subdomains** to that same IP:
+   - `postcard.<your_name>.duckdns.org` → `service-postcard`
+   - `k8s-lab.<your_name>.duckdns.org` → future apps
+3. Caddy automatically provisions a separate Let's Encrypt certificate for each subdomain block.
 
-## 4. Database Operations & Supabase Notes
+### E. Start the Shared Edge Proxy (`/opt/infra`)
 
-- **Stateless Go API:** Because persistence lives in Supabase PostgreSQL, the Go API can be redeployed or scaled without persistent local volumes.
+```bash
+docker network create edge
+```
+
+Copy [`deploy/infra/compose.yaml`](../deploy/infra/compose.yaml) to `/opt/infra/compose.yaml` and [`deploy/infra/Caddyfile.example`](../deploy/infra/Caddyfile.example) to `/opt/infra/Caddyfile` (replace `<your_name>` with your DuckDNS domain), then start Caddy:
+
+```bash
+cd /opt/infra
+docker compose up -d
+```
+
+### F. Configure Application Secrets (`/opt/service-postcard/.env.prod`)
+
+Copy [`deploy/.env.prod.example`](../deploy/.env.prod.example) to `/opt/service-postcard/.env.prod`, fill in your Supabase, Clerk, and DuckDNS values, and lock down file permissions:
+
+```bash
+chmod 600 /opt/service-postcard/.env.prod
+```
+
+> **Production fail-fast guard:** `compose.prod.yaml` sets `APP_ENV=production`. The Go API will refuse to start if `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, or a valid non-localhost `CORS_ALLOWED_ORIGINS` are missing.
+
+---
+
+## 3. GitHub Actions CI/CD Setup
+
+The repository includes two workflows:
+- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): Runs Go tests (against a `postgres:16-alpine` service container), `go vet`, `bun test`, and `bun run build` on PRs and pushes to `main`.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml): Builds and pushes multi-stage images to GHCR (`ghcr.io/<owner>/service-postcard-{api,web}:<sha>` and `:latest`), connects over Tailscale, deploys `deploy/compose.prod.yaml` to `/opt/service-postcard/`, prunes dangling images, and runs live `/healthz` + `/api/v1/catalog` smoke checks.
+
+Configure these in **GitHub Repository Settings → Secrets and variables → Actions** (and create a `production` Environment):
+
+| Type | Name | Example / Purpose |
+| --- | --- | --- |
+| **Variable** | `NEXT_PUBLIC_SITE_URL` | `https://postcard.<your_name>.duckdns.org` |
+| **Secret** | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_test_...` (DuckDNS) or `pk_live_...` (custom domain) |
+| **Secret** | `TS_OAUTH_CLIENT_ID` | Tailscale OAuth client ID (scoped to `tag:ci`) |
+| **Secret** | `TS_OAUTH_SECRET` | Tailscale OAuth client secret |
+| **Secret** | `VPS_TAILSCALE_HOST` | Tailscale IP or MagicDNS name (e.g. `lighthouse-jkt`) |
+| **Secret** | `VPS_SSH_USER` | `deploy` |
+| **Secret** | `VPS_SSH_KEY` | Private SSH key authorized for `deploy` on the VPS |
+| **Secret** *(optional)* | `VPS_SSH_KNOWN_HOSTS` | Output of `ssh-keyscan <tailscale-host>` for strict host verification |
+
+---
+
+## 4. Rollback & Operations
+
+- **Rollback to a previous commit SHA:**
+  ```bash
+  cd /opt/service-postcard
+  IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml --env-file .env.prod pull
+  IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml --env-file .env.prod up -d
+  ```
+- **Adding a second app on the same VPS:**
+  1. Attach the new app's container to the external `edge` network.
+  2. Add a 4-line site block (`app2.<your_name>.duckdns.org { reverse_proxy app2:8080 }`) to `/opt/infra/Caddyfile`.
+  3. Reload Caddy without downtime: `docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile`.
+
+---
+
+## 5. Future Migration to `k3s` (Kubernetes)
+
+When you are ready to move the VPS to `k3s`:
+1. **Container images**: Reuse `ghcr.io/<owner>/service-postcard-api` and `ghcr.io/<owner>/service-postcard-web` unchanged — both are already non-root distroless images with `/healthz` and `output: "standalone"`.
+2. **Routing**: Replace `/opt/infra/Caddyfile` with a Kubernetes `Ingress` (Traefik) using the exact same DuckDNS/custom hostname and path rules (`/healthz` & `/api/*` → `api` Service, `/` → `web` Service).
+3. **Probes & limits**: Map `GET /healthz` to K8s `livenessProbe` / `readinessProbe`, and keep the same memory limits (`api: 256Mi`, `web: 512Mi`).
+
+---
+
+## 6. Database Operations & Supabase Notes
+
+- **Stateless Go API:** Because persistence lives in Supabase PostgreSQL, `api` can be redeployed or scaled without persistent local volumes.
 - **Automatic schema migrations, RLS & seeding:** On startup, `api/` idempotently ensures all 6 tables and indexes exist, enables Row-Level Security (`ENABLE ROW LEVEL SECURITY`) with zero public/anon policies, and seeds the six starter Theme Worlds and default fonts when empty.
-- **Connection pooling:** `pgx/v5` runs with `QueryExecModeSimpleProtocol` and `MaxOpenConns(10)`, making it compatible with both Supavisor Transaction Pooler (`:6543`) and Session Pooler (`:5432`).
-- **Backups & free-tier caveats:** Managed by Supabase (daily backups on paid plans; free-tier projects auto-pause after 7 days of inactivity).
+- **Connection pooling:** `pgx/v5` runs with `QueryExecModeSimpleProtocol` and `MaxOpenConns(10)`, compatible with both Supavisor Transaction Pooler (`:6543`) and Session Pooler (`:5432`).
+- **Free-tier caveat:** Supabase free-tier projects auto-pause after 7 days of inactivity.
 
-## 5. Pre-Launch Checklist
+---
 
-- [ ] `curl -fsS https://api.example.com/healthz` returns `{"status":"ok"}`
-- [ ] `curl -fsS https://api.example.com/api/v1/catalog` returns the seeded starter Theme Worlds and Fonts
-- [ ] Startup logs confirm both `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
-- [ ] `CORS_ALLOWED_ORIGINS` matches your exact `https://` frontend origin
+## 7. Pre-Launch Checklist
+
+- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/healthz` returns `{"status":"ok"}`
+- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog` returns the seeded starter Theme Worlds and Fonts
+- [ ] `docker logs postcard-api` confirms both `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
+- [ ] `CORS_ALLOWED_ORIGINS` matches your exact `https://` origin
+- [ ] Public port `22`, `3000`, and `8080` are closed on the Tencent Lighthouse Firewall (only `80`/`443` open)
 - [ ] Unauthenticated requests to `/create`, `/dashboard`, and `/admin` redirect to sign-in; non-admin users get `403` on `/admin`
-- [ ] Uploading a photo in `/create` returns a public Supabase Storage URL (or `SUPABASE_PUBLIC_BASE_URL`) with zero EXIF metadata (`exiftool` check)
-- [ ] Admin can publish a Font, Sticker Pack, or Theme World in `/admin` and see it immediately in `/create`
+- [ ] Uploading a photo in `/create` returns a public Supabase Storage URL with zero EXIF metadata (`exiftool` check)
+- [ ] Copy-link buttons work over HTTPS (`navigator.clipboard.writeText`)
 - [ ] Full recipient flow verified: `/p/<slug>` (unseal + flip + stickers + audio + RSVP) → `/manage/<slug>` (signed-in owner/admin and legacy `?token=`)
 - [ ] Supabase Dashboard confirms all 6 tables (`postcards`, `rsvps`, `fonts`, `sticker_packs`, `stickers`, `theme_worlds`) have Row-Level Security enabled with zero public/anon policies

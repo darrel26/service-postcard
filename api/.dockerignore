@@ -1,0 +1,13 @@
+# Local build & runtime artifacts
+bin/
+data/
+
+# Local secrets & env files
+.env
+.env.*
+!.env.example
+
+# Tests & VCS
+*_test.go
+.git/
+.gitignore
