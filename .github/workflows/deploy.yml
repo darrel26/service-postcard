@@ -1,12 +1,10 @@
 name: Build & Deploy to VPS
 
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [master]
-    paths-ignore:
-      - "docs/**"
-      - "openspec/**"
-      - "*.md"
   workflow_dispatch:
 
 concurrency:
@@ -15,36 +13,46 @@ concurrency:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  build-and-push:
-    name: Build & Push Images (GHCR)
+  build-api:
+    name: Build & Push API Image (GHCR)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      packages: write
     outputs:
       image_tag: ${{ steps.meta.outputs.sha_tag }}
       image_prefix: ${{ steps.meta.outputs.prefix }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
       - name: Compute image metadata
         id: meta
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
           OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           echo "prefix=ghcr.io/${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "sha_tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${DEPLOY_SHA::12}" >> "$GITHUB_OUTPUT"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
-      - uses: docker/login-action@v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and push API image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: ./api
           file: ./api/Dockerfile
@@ -56,8 +64,53 @@ jobs:
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
 
+  build-web:
+    name: Build & Push Web Image (GHCR)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Compute image metadata
+        id: meta
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          echo "prefix=ghcr.io/${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${DEPLOY_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Fetch Web build-time config from Infisical
+        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
+        with:
+          method: "oidc"
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
+          secret-path: "/web"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          export-type: "env"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Build and push Web image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: ./web
           file: ./web/Dockerfile
@@ -65,8 +118,8 @@ jobs:
           push: true
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=same-origin
-            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+            NEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           tags: |
             ${{ steps.meta.outputs.prefix }}/service-postcard-web:${{ steps.meta.outputs.sha_tag }}
             ${{ steps.meta.outputs.prefix }}/service-postcard-web:latest
@@ -75,14 +128,43 @@ jobs:
 
   deploy:
     name: Deploy to Lighthouse VPS (via Tailscale)
-    needs: build-and-push
+    needs: [build-api, build-web]
     runs-on: ubuntu-latest
     environment: production
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Export API secrets from Infisical
+        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
+        with:
+          method: "oidc"
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
+          secret-path: "/api"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          export-type: "file"
+          file-output-path: "/.env.api"
+
+      - name: Export Web secrets from Infisical
+        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
+        with:
+          method: "oidc"
+          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
+          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
+          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
+          secret-path: "/web"
+          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
+          export-type: "file"
+          file-output-path: "/.env.web"
 
       - name: Connect to Tailscale
-        uses: tailscale/github-action@v3
+        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # v3
         with:
           oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
@@ -103,25 +185,24 @@ jobs:
           fi
 
       - name: Sync compose manifest, runtime env files, and deploy containers
+        id: sync
         env:
           VPS_HOST: ${{ secrets.VPS_TAILSCALE_HOST }}
           VPS_USER: ${{ secrets.VPS_SSH_USER }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
-          IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
-          IMAGE_PREFIX: ${{ needs.build-and-push.outputs.image_prefix }}
-          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET }}
-          SUPABASE_PUBLIC_BASE_URL: ${{ vars.SUPABASE_PUBLIC_BASE_URL }}
-          CLERK_JWKS_URL: ${{ secrets.CLERK_JWKS_URL }}
-          CLERK_ISSUER: ${{ secrets.CLERK_ISSUER }}
-          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+          IMAGE_TAG: ${{ needs.build-api.outputs.image_tag }}
+          IMAGE_PREFIX: ${{ needs.build-api.outputs.image_prefix }}
         run: |
           set -euo pipefail
+          trap 'rm -f .env.api .env.web' EXIT
+
+          chmod 600 .env.api .env.web
+
+          # Extract public site URL for smoke checks (strip optional surrounding quotes)
+          PUBLIC_URL="$(grep -E '^NEXT_PUBLIC_SITE_URL=' .env.web | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
+          echo "public_url=${PUBLIC_URL%/}" >> "$GITHUB_OUTPUT"
+
           SSH_OPTS="-i ~/.ssh/deploy_key -o BatchMode=yes"
           if [ -s ~/.ssh/known_hosts ]; then
             SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=yes"
@@ -129,38 +210,8 @@ jobs:
             SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=accept-new"
           fi
 
-          SITE_ORIGIN="${PUBLIC_URL%/}"
-          BUCKET_NAME="${SUPABASE_STORAGE_BUCKET:-service-postcard-media}"
-
-          TMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TMP_DIR"' EXIT
-          chmod 700 "$TMP_DIR"
-
-          # Generate separated least-privilege env files locally (no shell expansion of secret values)
-          umask 077
-          {
-            printf 'CORS_ALLOWED_ORIGINS=%s\n' "$SITE_ORIGIN"
-            printf 'TRUSTED_PROXIES=%s\n' '172.16.0.0/12'
-            printf 'UPLOAD_RATE_LIMIT_PER_MIN=%s\n' '10'
-            printf 'RSVP_RATE_LIMIT_PER_MIN=%s\n' '20'
-            printf 'DATABASE_URL=%s\n' "$DATABASE_URL"
-            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
-            printf 'SUPABASE_SECRET_KEY=%s\n' "$SUPABASE_SECRET_KEY"
-            printf 'SUPABASE_STORAGE_BUCKET=%s\n' "$BUCKET_NAME"
-            printf 'SUPABASE_PUBLIC_BASE_URL=%s\n' "$SUPABASE_PUBLIC_BASE_URL"
-            printf 'CLERK_JWKS_URL=%s\n' "$CLERK_JWKS_URL"
-            printf 'CLERK_ISSUER=%s\n' "$CLERK_ISSUER"
-            printf 'CLERK_AUTHORIZED_PARTIES=%s\n' "$SITE_ORIGIN"
-          } > "$TMP_DIR/.env.api"
-
-          {
-            printf 'NEXT_PUBLIC_SITE_URL=%s\n' "$SITE_ORIGIN"
-            printf 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=%s\n' "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
-            printf 'CLERK_SECRET_KEY=%s\n' "$CLERK_SECRET_KEY"
-          } > "$TMP_DIR/.env.web"
-
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p /opt/service-postcard"
-          scp $SSH_OPTS deploy/compose.prod.yaml "$TMP_DIR/.env.api" "$TMP_DIR/.env.web" \
+          scp $SSH_OPTS deploy/compose.prod.yaml .env.api .env.web \
             "${VPS_USER}@${VPS_HOST}:/opt/service-postcard/"
 
           printf '%s\n' "$GHCR_TOKEN" | ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
@@ -171,6 +222,7 @@ jobs:
           set -euo pipefail
           cd /opt/service-postcard
           chmod 600 .env.api .env.web
+          docker network inspect edge >/dev/null 2>&1 || docker network create edge
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
             docker compose -f compose.prod.yaml pull
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
@@ -180,11 +232,15 @@ jobs:
 
       - name: Live HTTPS smoke checks
         env:
-          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
+          PUBLIC_URL: ${{ steps.sync.outputs.public_url }}
         run: |
-          BASE_URL="${PUBLIC_URL%/}"
+          set -euo pipefail
+          if [ -z "$PUBLIC_URL" ]; then
+            echo "NEXT_PUBLIC_SITE_URL is missing from Infisical /web secrets" >&2
+            exit 1
+          fi
           for i in $(seq 1 15); do
-            if curl -fsS "${BASE_URL}/healthz" | grep -q '"status":"ok"'; then
+            if curl -fsS "${PUBLIC_URL}/healthz" | grep -q '"status":"ok"'; then
               break
             fi
             if [ "$i" -eq 15 ]; then
@@ -193,5 +249,5 @@ jobs:
             fi
             sleep 2
           done
-          curl -fsS "${BASE_URL}/api/v1/catalog" >/dev/null
-          echo "Smoke checks passed against ${BASE_URL}"
+          curl -fsS "${PUBLIC_URL}/api/v1/catalog" >/dev/null
+          echo "Smoke checks passed against ${PUBLIC_URL}"

@@ -120,36 +120,44 @@ cd /opt/infra && docker compose up -d
 
 ---
 
-## 4. GitHub Actions CI/CD & Secrets
+## 4. GitHub Actions CI/CD & Secrets (Infisical OIDC)
 
 Workflows (triggered on **`master`**):
-- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Runs `go vet`, `go test -race` (with Postgres service), `bun test`, and `bun run build` on PRs and pushes to `master`.
-- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Builds & pushes `api` + `web` images to GHCR (`<sha>` and `latest`), connects via Tailscale, auto-generates separated `/opt/service-postcard/.env.api` and `.env.web` (`chmod 600`), restarts containers, prunes old images, and smoke-checks `/healthz` + `/api/v1/catalog`. *(Ignores docs-only pushes matching `docs/**`, `openspec/**`, or `*.md`.)*
+- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Runs `go vet`, `go test -race` (with Postgres service), `bun test`, and `bun run build` on PRs and pushes to `master`. Cancels stale in-progress runs per ref.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Triggered automatically only after **`CI` succeeds** on a push to `master` (or manually via `workflow_dispatch`). Builds & pushes `api` + `web` images in parallel to GHCR (`<sha>` and `latest`), fetches `/api` and `/web` secrets from **Infisical via GitHub OIDC** (no Infisical credentials stored in GitHub), connects via Tailscale, ensures the `edge` Docker network exists, syncs `compose.prod.yaml` + `.env.api` + `.env.web` (`chmod 600`), restarts containers, prunes old images, and smoke-checks `/healthz` + `/api/v1/catalog`.
 
-You do **not** create `.env.api` or `.env.web` manually on the VPS — GitHub Actions manages them from your **`production` Environment** secrets/variables (**Settings → Environments → `production`**):
+### A. Infisical Setup (One-Time)
+1. Create a project in [Infisical](https://app.infisical.com) with a **`prod`** environment and two folders:
+   - **`/api`** — `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), plus any future backend secrets.
+   - **`/web`** — `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, plus any future frontend secrets.
+2. Under **Access Control → Machine Identities**, create an identity (e.g., `service-postcard-deploy`):
+   - Add **OIDC Auth** with:
+     - **OIDC Discovery URL / Issuer:** `https://token.actions.githubusercontent.com`
+     - **Audiences:** `https://github.com/<your-github-owner>`
+     - **Subject:** `repo:<owner>/<repo>:environment:production` *(for repos created after July 15, 2026, check immutable subject format via `gh api repos/<owner>/<repo>/actions/oidc/customization/sub`)*
+   - Remove the default **Universal Auth** method so this identity can only authenticate via GitHub OIDC.
+   - Add the identity to your Infisical project with read-only access to `prod`.
+3. Copy the **Machine Identity ID** and **Project Slug** (both are public identifiers, not secrets).
+
+### B. GitHub `production` Environment Variables & Secrets
+Configure only CI/VPS plumbing in **Settings → Environments → `production`** — all application runtime secrets live in Infisical:
 
 | Name | Secret / Var | Value |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | Secret or Var | `https://postcard.<your_name>.duckdns.org` *(also sets `CORS_ALLOWED_ORIGINS` & `CLERK_AUTHORIZED_PARTIES`)* |
-| `DATABASE_URL` | Secret | Supabase Supavisor Transaction Pooler URL (`:6543`) |
-| `SUPABASE_URL` | Secret | `https://<project-ref>.supabase.co` |
-| `SUPABASE_SECRET_KEY` | Secret | `sb_secret_...` |
-| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Secret | `pk_test_...` (DuckDNS) or `pk_live_...` (custom domain) |
-| `CLERK_SECRET_KEY` | Secret | `sk_test_...` (DuckDNS) or `sk_live_...` (custom domain) |
-| `CLERK_JWKS_URL` | Secret | `https://<your-clerk-domain>/.well-known/jwks.json` |
-| `CLERK_ISSUER` | Secret | `https://<your-clerk-domain>` |
+| `INFISICAL_IDENTITY_ID` | Var | Machine Identity ID from Infisical |
+| `INFISICAL_PROJECT_SLUG` | Var | Project slug from Infisical |
+| `INFISICAL_ENV_SLUG` *(optional)* | Var | Defaults to `prod` |
+| `INFISICAL_DOMAIN` *(optional)* | Var | Defaults to `https://app.infisical.com` (set `https://eu.infisical.com` for EU Cloud or your self-hosted URL) |
 | `TS_OAUTH_CLIENT_ID` | Secret | Tailscale OAuth client ID (`auth_keys: write`, `tag:ci`) |
 | `TS_OAUTH_SECRET` | Secret | Tailscale OAuth client secret |
 | `VPS_TAILSCALE_HOST` | Secret | VPS Tailscale IP (`100.x.y.z`) |
 | `VPS_SSH_USER` | Secret | `deploy` |
 | `VPS_SSH_KEY` | Secret | Contents of private key `~/.ssh/lighthouse_deploy` |
 | `VPS_SSH_KNOWN_HOSTS` *(optional)* | Secret | Output of `ssh-keyscan <VPS_TAILSCALE_HOST>` |
-| `SUPABASE_STORAGE_BUCKET` *(optional)* | Var *(must be Var)* | Defaults to `service-postcard-media` |
-| `SUPABASE_PUBLIC_BASE_URL` *(optional)* | Var *(must be Var)* | Optional custom public media origin |
 
 > **Fail-fast guard:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go API aborts startup if Supabase Storage, Clerk JWKS/Issuer, or a non-localhost `CORS_ALLOWED_ORIGINS` are missing.
 
-**Triggering a deploy:** Push to `master`, or open **Actions → Build & Deploy to VPS → Run workflow**.
+**Triggering a deploy:** Push to `master` (auto-deploys after `CI` passes), or open **Actions → Build & Deploy to VPS → Run workflow**.
 
 ---
 

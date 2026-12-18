@@ -5,12 +5,12 @@ API_DIR := api
 WEB_DIR := web
 API_BIN := $(API_DIR)/bin/server
 
-.PHONY: help setup dev up run api web test lint build verify clean clean-data bundle-validate bundle-push
+.PHONY: help setup hooks dev up run api web test lint build verify clean clean-data bundle-validate bundle-push
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: ## First-time local setup (web/.env.local + web dependencies)
+setup: hooks ## First-time local setup (git hooks + web/.env.local + web dependencies)
 	@if [ ! -f "$(WEB_DIR)/.env.local" ]; then \
 		cp "$(WEB_DIR)/.env.example" "$(WEB_DIR)/.env.local"; \
 		echo "Created $(WEB_DIR)/.env.local from .env.example"; \
@@ -19,6 +19,11 @@ setup: ## First-time local setup (web/.env.local + web dependencies)
 		echo "Installing frontend dependencies..."; \
 		cd "$(WEB_DIR)" && bun install; \
 	fi
+
+hooks: ## Configure Git to use tracked .githooks/ (pre-commit test verification)
+	@git config core.hooksPath .githooks
+	@chmod +x .githooks/pre-commit
+	@echo "Git hooks enabled (.githooks)"
 
 dev: setup ## Launch both Go API (:8080) and Next.js frontend (:3000)
 	@set -euo pipefail; \
@@ -88,7 +93,7 @@ web: setup ## Run only the Next.js frontend (:3000)
 	@cd "$(WEB_DIR)" && exec bun run dev
 
 test: ## Run backend and frontend automated tests
-	@cd "$(API_DIR)" && go test ./...
+	@cd "$(API_DIR)" && go test -race ./...
 	@cd "$(WEB_DIR)" && bun test
 
 lint: ## Run Go vet and Next.js ESLint

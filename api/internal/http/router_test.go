@@ -353,9 +353,20 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 		t.Fatalf("expected 429 on rate limit exhaustion, got %d: %s", rlRec.Code, rlRec.Body.String())
 	}
 
-	// 4. Oversized upload from a different IP -> 413
+	// 4. Same user from a different IP still hits per-user rate limit (limit=2) -> 429
+	userRLBody, userRLCT := makeMultipartUpload(t, "ok2.jpg", "image/jpeg", jpgBytes)
+	userRLReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", userRLBody), "party-1")
+	userRLReq.Header.Set("Content-Type", userRLCT)
+	userRLReq.RemoteAddr = "198.51.100.98:9998"
+	userRLRec := httptest.NewRecorder()
+	h.ServeHTTP(userRLRec, userRLReq)
+	if userRLRec.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 on per-user rate limit exhaustion, got %d: %s", userRLRec.Code, userRLRec.Body.String())
+	}
+
+	// 5. Oversized upload from a different IP and user -> 413
 	bigPayload := make([]byte, media.MaxUploadBytes+100*1024)
-	bigReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", bytes.NewReader(bigPayload)), "party-1")
+	bigReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", bytes.NewReader(bigPayload)), "party-2")
 	bigReq.RemoteAddr = "198.51.100.99:9999"
 	bigRec := httptest.NewRecorder()
 	h.ServeHTTP(bigRec, bigReq)
