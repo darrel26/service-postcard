@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"net/http"
 	"strings"
@@ -57,26 +58,32 @@ func AuthUserFromContext(ctx context.Context) (*AuthUser, bool) {
 
 // JWKSConfig configures Clerk JWKS RS256 verification.
 type JWKSConfig struct {
-	JWKSURL    string
-	Issuer     string
-	HTTPClient *http.Client
-	CacheTTL   time.Duration
-	ClockSkew  time.Duration
-	Now        func() time.Time
+	JWKSURL           string
+	Issuer            string
+	AuthorizedParties []string
+	HTTPClient        *http.Client
+	CacheTTL          time.Duration
+	RefreshCooldown   time.Duration
+	ClockSkew         time.Duration
+	Now               func() time.Time
 }
 
 // JWKSVerifier verifies Clerk RS256 JWTs locally using cached JWKS public keys.
 type JWKSVerifier struct {
-	jwksURL   string
-	issuer    string
-	client    *http.Client
-	cacheTTL  time.Duration
-	clockSkew time.Duration
-	now       func() time.Time
+	jwksURL           string
+	issuer            string
+	authorizedParties map[string]bool
+	client            *http.Client
+	cacheTTL          time.Duration
+	refreshCooldown   time.Duration
+	clockSkew         time.Duration
+	now               func() time.Time
 
-	mu        sync.RWMutex
-	keys      map[string]*rsa.PublicKey
-	fetchedAt time.Time
+	refreshMu          sync.Mutex
+	mu                 sync.RWMutex
+	keys               map[string]*rsa.PublicKey
+	fetchedAt          time.Time
+	lastRefreshAttempt time.Time
 }
 
 func NewJWKSVerifier(cfg JWKSConfig) (*JWKSVerifier, error) {
@@ -92,6 +99,10 @@ func NewJWKSVerifier(cfg JWKSConfig) (*JWKSVerifier, error) {
 	if ttl <= 0 {
 		ttl = 5 * time.Minute
 	}
+	cooldown := cfg.RefreshCooldown
+	if cooldown <= 0 {
+		cooldown = 30 * time.Second
+	}
 	skew := cfg.ClockSkew
 	if skew <= 0 {
 		skew = 30 * time.Second
@@ -100,15 +111,24 @@ func NewJWKSVerifier(cfg JWKSConfig) (*JWKSVerifier, error) {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
+	azpSet := make(map[string]bool, len(cfg.AuthorizedParties))
+	for _, azp := range cfg.AuthorizedParties {
+		trimmed := strings.TrimRight(strings.TrimSpace(azp), "/")
+		if trimmed != "" {
+			azpSet[trimmed] = true
+		}
+	}
 
 	return &JWKSVerifier{
-		jwksURL:   jwksURL,
-		issuer:    strings.TrimRight(strings.TrimSpace(cfg.Issuer), "/"),
-		client:    client,
-		cacheTTL:  ttl,
-		clockSkew: skew,
-		now:       nowFn,
-		keys:      make(map[string]*rsa.PublicKey),
+		jwksURL:           jwksURL,
+		issuer:            strings.TrimRight(strings.TrimSpace(cfg.Issuer), "/"),
+		authorizedParties: azpSet,
+		client:            client,
+		cacheTTL:          ttl,
+		refreshCooldown:   cooldown,
+		clockSkew:         skew,
+		now:               nowFn,
+		keys:              make(map[string]*rsa.PublicKey),
 	}, nil
 }
 
@@ -121,6 +141,7 @@ type jwtHeader struct {
 type jwtClaims struct {
 	Sub            string         `json:"sub"`
 	Iss            string         `json:"iss"`
+	Azp            string         `json:"azp"`
 	Exp            int64          `json:"exp"`
 	Nbf            int64          `json:"nbf"`
 	Role           string         `json:"role"`
@@ -199,6 +220,12 @@ func (v *JWKSVerifier) VerifyToken(ctx context.Context, rawToken string) (*AuthU
 	if v.issuer != "" && strings.TrimRight(strings.TrimSpace(claims.Iss), "/") != v.issuer {
 		return nil, fmt.Errorf("%w: issuer mismatch", ErrInvalidToken)
 	}
+	if len(v.authorizedParties) > 0 {
+		azp := strings.TrimRight(strings.TrimSpace(claims.Azp), "/")
+		if azp == "" || !v.authorizedParties[azp] {
+			return nil, fmt.Errorf("%w: unauthorized party", ErrInvalidToken)
+		}
+	}
 	sub := strings.TrimSpace(claims.Sub)
 	if sub == "" {
 		return nil, fmt.Errorf("%w: missing subject", ErrInvalidToken)
@@ -228,14 +255,41 @@ func extractRoleFromClaims(claims jwtClaims) string {
 }
 
 func (v *JWKSVerifier) getPublicKey(ctx context.Context, kid string) (*rsa.PublicKey, error) {
+	now := v.now()
 	v.mu.RLock()
-	fresh := !v.fetchedAt.IsZero() && v.now().Sub(v.fetchedAt) < v.cacheTTL
+	fresh := !v.fetchedAt.IsZero() && now.Sub(v.fetchedAt) < v.cacheTTL
 	key := v.lookupLocked(kid)
+	recentlyAttempted := !v.lastRefreshAttempt.IsZero() && now.Sub(v.lastRefreshAttempt) < v.refreshCooldown
 	v.mu.RUnlock()
 
 	if fresh && key != nil {
 		return key, nil
 	}
+	// Prevent unauthenticated JWKS refresh amplification via random unknown `kid` values.
+	if key == nil && recentlyAttempted {
+		return nil, fmt.Errorf("unknown signing key %q", kid)
+	}
+
+	v.refreshMu.Lock()
+	defer v.refreshMu.Unlock()
+
+	now = v.now()
+	v.mu.RLock()
+	fresh = !v.fetchedAt.IsZero() && now.Sub(v.fetchedAt) < v.cacheTTL
+	key = v.lookupLocked(kid)
+	recentlyAttempted = !v.lastRefreshAttempt.IsZero() && now.Sub(v.lastRefreshAttempt) < v.refreshCooldown
+	v.mu.RUnlock()
+
+	if fresh && key != nil {
+		return key, nil
+	}
+	if key == nil && recentlyAttempted {
+		return nil, fmt.Errorf("unknown signing key %q", kid)
+	}
+
+	v.mu.Lock()
+	v.lastRefreshAttempt = now
+	v.mu.Unlock()
 
 	if err := v.refreshKeys(ctx); err != nil {
 		// Fall back to stale cached key if available when JWKS fetch transiently fails.
@@ -282,7 +336,7 @@ func (v *JWKSVerifier) refreshKeys(ctx context.Context) error {
 	}
 
 	var doc jwksResponse
-	if err := json.NewDecoder(resp.Body).Decode(&doc); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&doc); err != nil {
 		return fmt.Errorf("decode jwks: %w", err)
 	}
 

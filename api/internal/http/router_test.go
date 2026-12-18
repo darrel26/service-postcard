@@ -125,6 +125,9 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 	if strings.Contains(getRec.Body.String(), "hostToken") {
 		t.Fatalf("public postcard response must not leak hostToken")
 	}
+	if strings.Contains(getRec.Body.String(), "ownerUserId") {
+		t.Fatalf("public postcard response must not leak ownerUserId")
+	}
 
 	// 4. Submit personal RSVP
 	rsvpRec := httptest.NewRecorder()
@@ -221,15 +224,55 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 		}
 	}
 
+	// Query-string host token must be rejected to prevent secret leakage in logs/Referers.
+	queryTokenRec := httptest.NewRecorder()
+	h.ServeHTTP(queryTokenRec, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+groupCreated.Slug+"/manage?token="+groupCreated.HostToken, nil))
+	if queryTokenRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for group manage via query token, got %d", queryTokenRec.Code)
+	}
+
 	groupManageRec := httptest.NewRecorder()
-	h.ServeHTTP(groupManageRec, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+groupCreated.Slug+"/manage?token="+groupCreated.HostToken, nil))
+	groupManageReq := httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+groupCreated.Slug+"/manage", nil)
+	groupManageReq.Header.Set("X-Host-Token", groupCreated.HostToken)
+	h.ServeHTTP(groupManageRec, groupManageReq)
 	if groupManageRec.Code != http.StatusOK {
-		t.Fatalf("expected 200 for group manage via query token, got %d", groupManageRec.Code)
+		t.Fatalf("expected 200 for group manage via X-Host-Token header, got %d", groupManageRec.Code)
 	}
 	var groupManaged managePostcardResponse
 	_ = json.Unmarshal(groupManageRec.Body.Bytes(), &groupManaged)
 	if groupManaged.Summary.Total != 3 || groupManaged.Summary.Going != 1 || groupManaged.Summary.Maybe != 1 || groupManaged.Summary.Declined != 1 {
 		t.Fatalf("unexpected group summary: %+v", groupManaged.Summary)
+	}
+}
+
+func TestSecurityValidationAndClientIP(t *testing.T) {
+	// Validate theme CSS injection rejection and fail-closed unmarshaling
+	if err := validatePlacedStickers(json.RawMessage(`{"font":{"source":"woff2","cssFamily":"Bad\n} body{color:red}","fileUrl":"https://media.example/f.woff2"}}`)); err == nil {
+		t.Fatalf("expected error for CSS injection in font.cssFamily")
+	}
+	if err := validatePlacedStickers(json.RawMessage(`{"placedStickers":"not-an-array"}`)); err == nil {
+		t.Fatalf("expected fail-closed error for malformed placedStickers type")
+	}
+	if err := validatePlacedStickers(json.RawMessage(`{"surface":{"deskTextureUrl":"javascript:alert(1)"}}`)); err == nil {
+		t.Fatalf("expected error for non-http surface texture URL")
+	}
+
+	// Untrusted peer cannot spoof X-Forwarded-For
+	sNoProxy := &server{}
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "198.51.100.10:12345"
+	req.Header.Set("X-Forwarded-For", "203.0.113.99")
+	if got := sNoProxy.extractClientIP(req); got != "198.51.100.10" {
+		t.Fatalf("expected untrusted peer IP 198.51.100.10, got %q", got)
+	}
+
+	// Trusted proxy walks rightmost untrusted hop
+	sWithProxy := &server{trustedProxies: parseTrustedProxies([]string{"10.0.0.0/8"})}
+	req2 := httptest.NewRequest(http.MethodGet, "/", nil)
+	req2.RemoteAddr = "10.0.0.5:54321"
+	req2.Header.Set("X-Forwarded-For", "1.1.1.1, 203.0.113.42, 10.0.0.2")
+	if got := sWithProxy.extractClientIP(req2); got != "203.0.113.42" {
+		t.Fatalf("expected rightmost untrusted IP 203.0.113.42, got %q", got)
 	}
 }
 

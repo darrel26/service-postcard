@@ -90,8 +90,11 @@ bun run start
    - `DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` (Supavisor Transaction or Session Pooler)
    - `CLERK_JWKS_URL=https://<your-clerk-domain>/.well-known/jwks.json`
    - `CLERK_ISSUER=https://<your-clerk-domain>`
+   - `CLERK_AUTHORIZED_PARTIES=https://postcards.example.com` (recommended: restricts accepted Clerk JWT `azp` claim to your frontend origin)
    - `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (plus optional `SUPABASE_STORAGE_BUCKET`, defaults to `service-postcard-media`, and optional `SUPABASE_PUBLIC_BASE_URL`)
-   - `UPLOAD_RATE_LIMIT_PER_MIN=10` (adjust as needed)
+   - `UPLOAD_RATE_LIMIT_PER_MIN=10` (per IP and per authenticated user; adjust as needed)
+   - `RSVP_RATE_LIMIT_PER_MIN=20` (per IP; adjust as needed)
+   - `TRUSTED_PROXIES` (comma-separated reverse-proxy IPs/CIDRs; set this if your Go host runs behind a load balancer/proxy so `X-Forwarded-For` is trusted only from that proxy)
 4. **Clerk production instance:** Ensure you also configure the `public_metadata` session token claim and assign `{"role": "admin"}` to your admin user(s) in your **production** Clerk instance (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)).
 
 ## 4. Database Operations & Supabase Notes

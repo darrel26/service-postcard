@@ -17,8 +17,9 @@ import (
 const MaxPlacedStickers = 12
 
 var (
-	slugRegexp    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$`)
-	spotifyRegexp = regexp.MustCompile(`^https://open\.spotify\.com/(track|album|playlist)/[A-Za-z0-9]+(\?.*)?$`)
+	slugRegexp      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$`)
+	spotifyRegexp   = regexp.MustCompile(`^https://open\.spotify\.com/(track|album|playlist)/[A-Za-z0-9]+(\?.*)?$`)
+	cssFamilyRegexp = regexp.MustCompile(`^[A-Za-z0-9 _,'-]{1,100}$`)
 )
 
 type catalogResponse struct {
@@ -82,15 +83,45 @@ type themeConfigValidation struct {
 
 type placedStickerValidation struct {
 	Face        string  `json:"face"`
+	ImageURL    string  `json:"imageUrl,omitempty"`
 	XPct        float64 `json:"xPct"`
 	YPct        float64 `json:"yPct"`
 	Scale       float64 `json:"scale"`
 	RotationDeg float64 `json:"rotationDeg"`
 }
 
+type fontSnapshotValidation struct {
+	Source    string `json:"source,omitempty"`
+	CSSFamily string `json:"cssFamily,omitempty"`
+	FileURL   string `json:"fileUrl,omitempty"`
+}
+
+type surfaceSnapshotValidation struct {
+	DeskTextureURL string `json:"deskTextureUrl,omitempty"`
+	CardTextureURL string `json:"cardTextureUrl,omitempty"`
+}
+
+type envelopeSnapshotValidation struct {
+	LinerImageURL  string `json:"linerImageUrl,omitempty"`
+	WaxSealIconURL string `json:"waxSealIconUrl,omitempty"`
+}
+
+type layoutSnapshotValidation struct {
+	TextureOverlayURL string `json:"textureOverlayUrl,omitempty"`
+}
+
+type ambientSnapshotValidation struct {
+	SpriteURL string `json:"spriteUrl,omitempty"`
+}
+
 type snapshotValidation struct {
 	PlacedStickers []placedStickerValidation `json:"placedStickers,omitempty"`
 	Audio          *themeAudioConfig         `json:"audio,omitempty"`
+	Font           *fontSnapshotValidation   `json:"font,omitempty"`
+	Surface        json.RawMessage           `json:"surface,omitempty"`
+	Envelope       json.RawMessage           `json:"envelope,omitempty"`
+	LayoutConfig   *layoutSnapshotValidation `json:"layoutConfig,omitempty"`
+	AmbientEffect  *ambientSnapshotValidation `json:"ambientEffect,omitempty"`
 }
 
 func validatePlacedStickers(themeJSON json.RawMessage) error {
@@ -99,7 +130,7 @@ func validatePlacedStickers(themeJSON json.RawMessage) error {
 	}
 	var snap snapshotValidation
 	if err := json.Unmarshal(themeJSON, &snap); err != nil {
-		return nil
+		return errors.New("theme snapshot contains invalid field types")
 	}
 	if len(snap.PlacedStickers) > MaxPlacedStickers {
 		return errors.New("maximum of 12 placed stickers allowed per postcard")
@@ -107,6 +138,9 @@ func validatePlacedStickers(themeJSON json.RawMessage) error {
 	for _, st := range snap.PlacedStickers {
 		if st.Face != "front" && st.Face != "back" {
 			return errors.New("placed sticker face must be 'front' or 'back'")
+		}
+		if st.ImageURL != "" && !isSafeCSSURL(st.ImageURL) {
+			return errors.New("placed sticker imageUrl must be a valid http(s) URL")
 		}
 		if st.XPct < 0 || st.XPct > 100 || st.YPct < 0 || st.YPct > 100 {
 			return errors.New("placed sticker coordinates must be between 0 and 100")
@@ -122,6 +156,48 @@ func validatePlacedStickers(themeJSON json.RawMessage) error {
 		if err := validateAudioConfig(snap.Audio); err != nil {
 			return err
 		}
+	}
+	if snap.Font != nil {
+		if snap.Font.CSSFamily != "" && !cssFamilyRegexp.MatchString(strings.TrimSpace(snap.Font.CSSFamily)) {
+			return errors.New("theme font cssFamily contains invalid characters")
+		}
+		if snap.Font.Source != "" && snap.Font.Source != store.FontSourceGoogle && snap.Font.Source != store.FontSourceWOFF2 {
+			return errors.New("theme font source must be 'google' or 'woff2'")
+		}
+		if snap.Font.FileURL != "" && !isSafeCSSURL(snap.Font.FileURL) {
+			return errors.New("theme font fileUrl must be a valid http(s) URL")
+		}
+	}
+	// Surface and envelope may be strings (legacy MVP snapshots) or objects (v2 snapshots).
+	if len(snap.Surface) > 0 && snap.Surface[0] == '{' {
+		var surf surfaceSnapshotValidation
+		if err := json.Unmarshal(snap.Surface, &surf); err != nil {
+			return errors.New("theme surface configuration is invalid")
+		}
+		if surf.DeskTextureURL != "" && !isSafeCSSURL(surf.DeskTextureURL) {
+			return errors.New("theme surface deskTextureUrl must be a valid http(s) URL")
+		}
+		if surf.CardTextureURL != "" && !isSafeCSSURL(surf.CardTextureURL) {
+			return errors.New("theme surface cardTextureUrl must be a valid http(s) URL")
+		}
+	}
+	if len(snap.Envelope) > 0 && snap.Envelope[0] == '{' {
+		var env envelopeSnapshotValidation
+		if err := json.Unmarshal(snap.Envelope, &env); err != nil {
+			return errors.New("theme envelope configuration is invalid")
+		}
+		if env.LinerImageURL != "" && !isSafeCSSURL(env.LinerImageURL) {
+			return errors.New("theme envelope linerImageUrl must be a valid http(s) URL")
+		}
+		if env.WaxSealIconURL != "" && !isSafeCSSURL(env.WaxSealIconURL) {
+			return errors.New("theme envelope waxSealIconUrl must be a valid http(s) URL")
+		}
+	}
+	if snap.LayoutConfig != nil && snap.LayoutConfig.TextureOverlayURL != "" && !isSafeCSSURL(snap.LayoutConfig.TextureOverlayURL) {
+		return errors.New("theme layoutConfig textureOverlayUrl must be a valid http(s) URL")
+	}
+	if snap.AmbientEffect != nil && snap.AmbientEffect.SpriteURL != "" && !isSafeCSSURL(snap.AmbientEffect.SpriteURL) {
+		return errors.New("theme ambientEffect spriteUrl must be a valid http(s) URL")
 	}
 	return nil
 }
@@ -152,6 +228,19 @@ func isValidHTTPURL(raw string) bool {
 	}
 	parsed, err := url.Parse(trimmed)
 	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}
+
+// isSafeCSSURL validates an http(s) URL and rejects control characters or CSS url() breakout chars.
+func isSafeCSSURL(raw string) bool {
+	if !isValidHTTPURL(raw) {
+		return false
+	}
+	for _, r := range raw {
+		if r < 0x20 || r == 0x7f || r == '"' || r == '\'' || r == '(' || r == ')' || r == '\\' {
+			return false
+		}
+	}
+	return true
 }
 
 func isValidStatus(status string) bool {
@@ -311,13 +400,13 @@ func validateFontRequest(existingID string, req fontRequest) (*store.Font, strin
 	if name == "" || len(name) > 100 {
 		return nil, "name is required (max 100 chars)"
 	}
-	if cssFamily == "" || len(cssFamily) > 100 {
-		return nil, "cssFamily is required (max 100 chars)"
+	if cssFamily == "" || !cssFamilyRegexp.MatchString(cssFamily) {
+		return nil, "cssFamily is required (max 100 safe characters)"
 	}
 	if source != store.FontSourceGoogle && source != store.FontSourceWOFF2 {
 		return nil, "source must be 'google' or 'woff2'"
 	}
-	if source == store.FontSourceWOFF2 && !isValidHTTPURL(fileURL) {
+	if source == store.FontSourceWOFF2 && !isSafeCSSURL(fileURL) {
 		return nil, "fileUrl must be a valid http(s) URL for woff2 fonts"
 	}
 	if status == "" {

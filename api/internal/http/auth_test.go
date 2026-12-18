@@ -168,6 +168,84 @@ func TestJWKSVerifier_VerifyTokens(t *testing.T) {
 	})
 }
 
+func TestJWKSVerifier_UnknownKidCooldownAndAzp(t *testing.T) {
+	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatalf("generate rsa key: %v", err)
+	}
+	fetches := 0
+	eBytes := big.NewInt(int64(priv.PublicKey.E)).Bytes()
+	payload := map[string]any{
+		"keys": []map[string]string{
+			{
+				"kty": "RSA",
+				"kid": "known-key",
+				"use": "sig",
+				"alg": "RS256",
+				"n":   base64.RawURLEncoding.EncodeToString(priv.PublicKey.N.Bytes()),
+				"e":   base64.RawURLEncoding.EncodeToString(eBytes),
+			},
+		},
+	}
+	jwksSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fetches++
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(payload)
+	}))
+	defer jwksSrv.Close()
+
+	now := time.Unix(1700000000, 0)
+	verifier, err := NewJWKSVerifier(JWKSConfig{
+		JWKSURL:           jwksSrv.URL,
+		Issuer:            "https://clerk.example.com",
+		AuthorizedParties: []string{"https://postcards.example.com"},
+		HTTPClient:        jwksSrv.Client(),
+		RefreshCooldown:   30 * time.Second,
+		Now:               func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatalf("new verifier: %v", err)
+	}
+
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		badKidTok := signTestJWT(t, priv, "unknown-kid-"+string(rune('a'+i)), map[string]any{
+			"sub": "user_1",
+			"iss": "https://clerk.example.com",
+			"azp": "https://postcards.example.com",
+			"exp": now.Add(5 * time.Minute).Unix(),
+		})
+		if _, err := verifier.VerifyToken(ctx, badKidTok); !errors.Is(err, ErrInvalidToken) {
+			t.Fatalf("expected ErrInvalidToken for unknown kid, got %v", err)
+		}
+	}
+	if fetches != 1 {
+		t.Fatalf("expected cooldown to cap JWKS fetches to 1, got %d", fetches)
+	}
+
+	// Wrong azp must be rejected
+	wrongAzp := signTestJWT(t, priv, "known-key", map[string]any{
+		"sub": "user_1",
+		"iss": "https://clerk.example.com",
+		"azp": "https://other-app.example.com",
+		"exp": now.Add(5 * time.Minute).Unix(),
+	})
+	if _, err := verifier.VerifyToken(ctx, wrongAzp); !errors.Is(err, ErrInvalidToken) {
+		t.Fatalf("expected ErrInvalidToken for wrong azp, got %v", err)
+	}
+
+	// Matching azp must succeed
+	goodAzp := signTestJWT(t, priv, "known-key", map[string]any{
+		"sub": "user_1",
+		"iss": "https://clerk.example.com",
+		"azp": "https://postcards.example.com",
+		"exp": now.Add(5 * time.Minute).Unix(),
+	})
+	if _, err := verifier.VerifyToken(ctx, goodAzp); err != nil {
+		t.Fatalf("expected valid token with matching azp, got %v", err)
+	}
+}
+
 type staticTestVerifier struct {
 	tokens map[string]*AuthUser
 }

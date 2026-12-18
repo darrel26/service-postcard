@@ -325,6 +325,18 @@ func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) error {
 	return nil
 }
 
+func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (int, error) {
+	var count int
+	if err := s.db.QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM rsvps WHERE postcard_id = $1`,
+		postcardID,
+	).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count rsvps: %w", err)
+	}
+	return count, nil
+}
+
 func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) ([]RSVP, error) {
 	rows, err := s.db.QueryContext(
 		ctx,

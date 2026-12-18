@@ -386,6 +386,25 @@ function isValidMotionMood(v: unknown): v is MotionMood {
   return v === "gentle" || v === "crisp" || v === "playful";
 }
 
+function sanitizeHttpUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return undefined;
+    }
+    const href = parsed.toString();
+    if (/[\x00-\x1f\x7f"'()\\]/.test(href)) {
+      return undefined;
+    }
+    return href;
+  } catch {
+    return undefined;
+  }
+}
+
 function sanitizePlacedStickers(raw: unknown): PlacedSticker[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -394,14 +413,14 @@ function sanitizePlacedStickers(raw: unknown): PlacedSticker[] {
       (item): item is PlacedSticker =>
         Boolean(item) &&
         typeof item === "object" &&
-        typeof (item as PlacedSticker).imageUrl === "string" &&
+        Boolean(sanitizeHttpUrl((item as PlacedSticker).imageUrl)) &&
         ((item as PlacedSticker).face === "front" ||
           (item as PlacedSticker).face === "back")
     )
     .map((item, idx) => ({
       id: typeof item.id === "string" && item.id ? item.id : `stk-${idx}`,
       stickerId: typeof item.stickerId === "string" ? item.stickerId : "",
-      imageUrl: item.imageUrl,
+      imageUrl: sanitizeHttpUrl(item.imageUrl) as string,
       label: typeof item.label === "string" ? item.label : "Sticker",
       face: item.face,
       xPct: clamp(Number(item.xPct) || 50, 0, 100),
@@ -448,14 +467,19 @@ export function normalizeThemeSnapshot(
       surface: {
         ...FALLBACK_SNAPSHOT.surface,
         ...(snap.surface ?? {}),
+        deskTextureUrl: sanitizeHttpUrl(snap.surface?.deskTextureUrl),
+        cardTextureUrl: sanitizeHttpUrl(snap.surface?.cardTextureUrl),
       },
       envelope: {
         ...FALLBACK_SNAPSHOT.envelope,
         ...(snap.envelope ?? {}),
+        linerImageUrl: sanitizeHttpUrl(snap.envelope?.linerImageUrl),
+        waxSealIconUrl: sanitizeHttpUrl(snap.envelope?.waxSealIconUrl),
       },
       layoutConfig: {
         ...FALLBACK_SNAPSHOT.layoutConfig,
         ...(snap.layoutConfig ?? {}),
+        textureOverlayUrl: sanitizeHttpUrl(snap.layoutConfig?.textureOverlayUrl),
       },
       font:
         snap.font && typeof snap.font === "object" && snap.font.cssFamily
@@ -467,15 +491,25 @@ export function normalizeThemeSnapshot(
               googleWeights: Array.isArray(snap.font.googleWeights)
                 ? snap.font.googleWeights
                 : [400, 700],
-              fileUrl: snap.font.fileUrl,
+              fileUrl: sanitizeHttpUrl(snap.font.fileUrl),
             }
           : FALLBACK_SNAPSHOT.font,
       labels: {
         ...FALLBACK_SNAPSHOT.labels,
         ...(snap.labels ?? {}),
       },
-      ambientEffect: snap.ambientEffect ?? { kind: "none" },
-      audio: snap.audio ?? { kind: "none" },
+      ambientEffect: snap.ambientEffect
+        ? {
+            ...snap.ambientEffect,
+            spriteUrl: sanitizeHttpUrl(snap.ambientEffect.spriteUrl),
+          }
+        : { kind: "none" },
+      audio: snap.audio
+        ? {
+            ...snap.audio,
+            audioUrl: sanitizeHttpUrl(snap.audio.audioUrl),
+          }
+        : { kind: "none" },
       motionMood: isValidMotionMood(snap.motionMood) ? snap.motionMood : "crisp",
       placedStickers: sanitizePlacedStickers(snap.placedStickers),
     };

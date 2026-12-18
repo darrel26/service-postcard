@@ -22,10 +22,34 @@ export function HostManageClient({
   token: string;
 }) {
   const { isLoaded, isSignedIn, getToken } = useAppAuth();
+  const [effectiveToken, setEffectiveToken] = useState(token);
   const [data, setData] = useState<HostManageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Support #token=... fragments (never sent to servers) and immediately strip
+  // legacy ?token= / #token= secrets from the browser address bar and history.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    let resolved = token;
+    if (!resolved && window.location.hash) {
+      const hashParams = new URLSearchParams(window.location.hash.slice(1));
+      const hashToken = hashParams.get("token")?.trim();
+      if (hashToken) {
+        resolved = hashToken;
+      }
+    }
+    if (resolved && resolved !== effectiveToken) {
+      setEffectiveToken(resolved);
+    }
+    if (
+      window.location.search.includes("token=") ||
+      window.location.hash.includes("token=")
+    ) {
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, [token, effectiveToken]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -36,7 +60,7 @@ export function HostManageClient({
       setError(null);
       try {
         const authToken = isSignedIn ? await getToken() : null;
-        if (!token && !authToken) {
+        if (!effectiveToken && !authToken) {
           if (active) {
             setUnauthorized(true);
             setLoading(false);
@@ -44,7 +68,7 @@ export function HostManageClient({
           return;
         }
         const res = await getHostManage(slug, {
-          hostToken: token || undefined,
+          hostToken: effectiveToken || undefined,
           authToken,
         });
         if (active) {
@@ -69,7 +93,7 @@ export function HostManageClient({
     return () => {
       active = false;
     };
-  }, [slug, token, isLoaded, isSignedIn, getToken]);
+  }, [slug, effectiveToken, isLoaded, isSignedIn, getToken]);
 
   if (loading) {
     return (

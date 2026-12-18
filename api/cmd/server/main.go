@@ -30,10 +30,18 @@ func main() {
 		os.Exit(1)
 	}
 	allowedOrigins := strings.Split(envOrDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
+	trustedProxies := splitNonEmptyCSV(os.Getenv("TRUSTED_PROXIES"))
+	authorizedParties := splitNonEmptyCSV(os.Getenv("CLERK_AUTHORIZED_PARTIES"))
 	rateLimit := 10
 	if rawLimit := os.Getenv("UPLOAD_RATE_LIMIT_PER_MIN"); rawLimit != "" {
 		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
 			rateLimit = n
+		}
+	}
+	rsvpRateLimit := 20
+	if rawLimit := os.Getenv("RSVP_RATE_LIMIT_PER_MIN"); rawLimit != "" {
+		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
+			rsvpRateLimit = n
 		}
 	}
 
@@ -78,8 +86,9 @@ func main() {
 	var tokenVerifier httpapi.TokenVerifier
 	if jwksURL := strings.TrimSpace(os.Getenv("CLERK_JWKS_URL")); jwksURL != "" {
 		v, err := httpapi.NewJWKSVerifier(httpapi.JWKSConfig{
-			JWKSURL: jwksURL,
-			Issuer:  os.Getenv("CLERK_ISSUER"),
+			JWKSURL:           jwksURL,
+			Issuer:            os.Getenv("CLERK_ISSUER"),
+			AuthorizedParties: authorizedParties,
 		})
 		if err != nil {
 			logger.Error("failed to initialize Clerk JWKS verifier", "error", err)
@@ -97,8 +106,11 @@ func main() {
 		TokenVerifier:   tokenVerifier,
 		LocalMediaDir:   localMediaDir,
 		AllowedOrigins:  allowedOrigins,
+		TrustedProxies:  trustedProxies,
 		UploadRateLimit: rateLimit,
 		UploadWindow:    time.Minute,
+		RSVPRateLimit:   rsvpRateLimit,
+		RSVPWindow:      time.Minute,
 	})
 
 	srv := &http.Server{
@@ -136,4 +148,18 @@ func envOrDefault(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func splitNonEmptyCSV(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	return out
 }

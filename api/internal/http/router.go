@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -18,13 +19,18 @@ import (
 )
 
 type Config struct {
-	Store           *store.Store
-	MediaStore      media.ObjectStore
-	TokenVerifier   TokenVerifier
-	LocalMediaDir   string
-	AllowedOrigins  []string
-	UploadRateLimit int
-	UploadWindow    time.Duration
+	Store            *store.Store
+	MediaStore       media.ObjectStore
+	TokenVerifier    TokenVerifier
+	LocalMediaDir    string
+	AllowedOrigins   []string
+	TrustedProxies   []string
+	UploadRateLimit  int
+	UploadWindow     time.Duration
+	RSVPRateLimit    int
+	RSVPWindow       time.Duration
+	MaxRSVPsPersonal int
+	MaxRSVPsGroup    int
 }
 
 type PostcardContent struct {
@@ -73,13 +79,17 @@ type errorResponse struct {
 }
 
 type server struct {
-	store          *store.Store
-	mediaStore     media.ObjectStore
-	tokenVerifier  TokenVerifier
-	localMediaDir  string
-	allowedOrigins map[string]bool
-	allowAllOrigin bool
-	uploadLimiter  *IPRateLimiter
+	store            *store.Store
+	mediaStore       media.ObjectStore
+	tokenVerifier    TokenVerifier
+	localMediaDir    string
+	allowedOrigins   map[string]bool
+	allowAllOrigin   bool
+	trustedProxies   []netip.Prefix
+	uploadLimiter    *IPRateLimiter
+	rsvpLimiter      *IPRateLimiter
+	maxRSVPsPersonal int
+	maxRSVPsGroup    int
 }
 
 // NewRouter constructs the HTTP handler for the service-postcard API.
@@ -98,14 +108,35 @@ func NewRouter(cfg Config) http.Handler {
 		origins["http://localhost:3000"] = true
 	}
 
+	rsvpLimit := cfg.RSVPRateLimit
+	if rsvpLimit <= 0 {
+		rsvpLimit = 20
+	}
+	rsvpWindow := cfg.RSVPWindow
+	if rsvpWindow <= 0 {
+		rsvpWindow = time.Minute
+	}
+	maxPersonal := cfg.MaxRSVPsPersonal
+	if maxPersonal <= 0 {
+		maxPersonal = 20
+	}
+	maxGroup := cfg.MaxRSVPsGroup
+	if maxGroup <= 0 {
+		maxGroup = 500
+	}
+
 	s := &server{
-		store:          cfg.Store,
-		mediaStore:     cfg.MediaStore,
-		tokenVerifier:  cfg.TokenVerifier,
-		localMediaDir:  cfg.LocalMediaDir,
-		allowedOrigins: origins,
-		allowAllOrigin: allowAll,
-		uploadLimiter:  NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
+		store:            cfg.Store,
+		mediaStore:       cfg.MediaStore,
+		tokenVerifier:    cfg.TokenVerifier,
+		localMediaDir:    cfg.LocalMediaDir,
+		allowedOrigins:   origins,
+		allowAllOrigin:   allowAll,
+		trustedProxies:   parseTrustedProxies(cfg.TrustedProxies),
+		uploadLimiter:    NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
+		rsvpLimiter:      NewIPRateLimiter(rsvpLimit, rsvpWindow),
+		maxRSVPsPersonal: maxPersonal,
+		maxRSVPsGroup:    maxGroup,
 	}
 
 	mux := http.NewServeMux()
@@ -302,10 +333,19 @@ func (s *server) handleGetPostcard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, card)
+	// Omit ownerUserId from public unauthenticated postcard reads.
+	publicCard := *card
+	publicCard.OwnerUserID = ""
+	writeJSON(w, http.StatusOK, &publicCard)
 }
 
 func (s *server) handleCreateRSVP(w http.ResponseWriter, r *http.Request) {
+	clientIP := s.extractClientIP(r)
+	if !s.rsvpLimiter.Allow(clientIP) {
+		writeError(w, http.StatusTooManyRequests, "RSVP rate limit exceeded; please try again shortly")
+		return
+	}
+
 	slug := r.PathValue("slug")
 	card, err := s.store.GetPostcardBySlug(r.Context(), slug)
 	if errors.Is(err, store.ErrNotFound) {
@@ -314,6 +354,20 @@ func (s *server) handleCreateRSVP(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "failed to load postcard")
+		return
+	}
+
+	maxRSVPs := s.maxRSVPsGroup
+	if card.Mode == store.ModePersonal {
+		maxRSVPs = s.maxRSVPsPersonal
+	}
+	existingCount, err := s.store.CountRSVPsByPostcardID(r.Context(), card.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to check RSVP capacity")
+		return
+	}
+	if existingCount >= maxRSVPs {
+		writeError(w, http.StatusConflict, "this postcard has reached its maximum number of responses")
 		return
 	}
 
@@ -384,10 +438,9 @@ func (s *server) handleManagePostcard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !authorized {
+		// Accept host token only via X-Host-Token header (never URL query strings)
+		// to prevent secret leakage into access logs, proxy logs, and Referer headers.
 		token := strings.TrimSpace(r.Header.Get("X-Host-Token"))
-		if token == "" {
-			token = strings.TrimSpace(r.URL.Query().Get("token"))
-		}
 		if store.VerifyHostToken(token, card.HostTokenHash) {
 			authorized = true
 		}
@@ -421,10 +474,16 @@ func (s *server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clientIP := extractClientIP(r)
-	if !s.uploadLimiter.Allow(clientIP) {
+	clientIP := s.extractClientIP(r)
+	if !s.uploadLimiter.Allow("ip:" + clientIP) {
 		writeError(w, http.StatusTooManyRequests, "upload rate limit exceeded; please try again shortly")
 		return
+	}
+	if user, ok := AuthUserFromContext(r.Context()); ok && user.UserID != "" {
+		if !s.uploadLimiter.Allow("user:" + user.UserID) {
+			writeError(w, http.StatusTooManyRequests, "upload rate limit exceeded; please try again shortly")
+			return
+		}
 	}
 
 	// Hard cap body at 5 MB + 64 KB multipart framing overhead.
@@ -490,16 +549,37 @@ func (s *server) handleServeLocalMedia(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	fullPath := filepath.Join(s.localMediaDir, rel)
-	data, err := os.ReadFile(fullPath)
+	root, err := os.OpenRoot(s.localMediaDir)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	defer root.Close()
+
+	f, err := root.Open(rel)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+
+	var sniff [512]byte
+	n, _ := io.ReadFull(f, sniff[:])
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Type", contentTypeForExt(filepath.Ext(fullPath), data))
-	_, _ = w.Write(data)
+	w.Header().Set("Content-Type", contentTypeForExt(filepath.Ext(rel), sniff[:n]))
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 func contentTypeForExt(ext string, data []byte) string {
@@ -523,18 +603,63 @@ func contentTypeForExt(ext string, data []byte) string {
 	}
 }
 
-func extractClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		first := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if first != "" {
-			return first
+func parseTrustedProxies(raw []string) []netip.Prefix {
+	out := make([]netip.Prefix, 0, len(raw))
+	for _, entry := range raw {
+		trimmed := strings.TrimSpace(entry)
+		if trimmed == "" {
+			continue
+		}
+		if prefix, err := netip.ParsePrefix(trimmed); err == nil {
+			out = append(out, prefix)
+			continue
+		}
+		if addr, err := netip.ParseAddr(trimmed); err == nil {
+			out = append(out, netip.PrefixFrom(addr, addr.BitLen()))
 		}
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err == nil && host != "" {
-		return host
+	return out
+}
+
+func (s *server) isTrustedProxy(ipStr string) bool {
+	if len(s.trustedProxies) == 0 {
+		return false
 	}
-	return r.RemoteAddr
+	addr, err := netip.ParseAddr(strings.TrimSpace(ipStr))
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, prefix := range s.trustedProxies {
+		if prefix.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *server) extractClientIP(r *http.Request) string {
+	remoteIP := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && host != "" {
+		remoteIP = host
+	}
+	if !s.isTrustedProxy(remoteIP) {
+		return remoteIP
+	}
+	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+		parts := strings.Split(xff, ",")
+		// Walk from rightmost hop to find the first untrusted client IP.
+		for i := len(parts) - 1; i >= 0; i-- {
+			candidate := strings.TrimSpace(parts[i])
+			if candidate == "" {
+				continue
+			}
+			if !s.isTrustedProxy(candidate) {
+				return candidate
+			}
+		}
+	}
+	return remoteIP
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

@@ -34,6 +34,8 @@ func NewIPRateLimiter(limit int, window time.Duration) *IPRateLimiter {
 	}
 }
 
+const maxRateLimiterEntries = 4096
+
 func (l *IPRateLimiter) Allow(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -41,16 +43,30 @@ func (l *IPRateLimiter) Allow(ip string) bool {
 	now := l.nowFunc()
 	entry, ok := l.entries[ip]
 	if !ok || now.After(entry.resetAt) {
-		l.entries[ip] = &ipWindow{
-			count:   1,
-			resetAt: now.Add(l.window),
-		}
-		if len(l.entries) > 4096 {
+		if !ok && len(l.entries) >= maxRateLimiterEntries {
 			for k, v := range l.entries {
 				if now.After(v.resetAt) {
 					delete(l.entries, k)
 				}
 			}
+			// Hard-cap active entries to prevent unbounded memory growth under spoofed-IP floods.
+			if len(l.entries) >= maxRateLimiterEntries {
+				var oldestKey string
+				var oldestReset time.Time
+				for k, v := range l.entries {
+					if oldestKey == "" || v.resetAt.Before(oldestReset) {
+						oldestKey = k
+						oldestReset = v.resetAt
+					}
+				}
+				if oldestKey != "" {
+					delete(l.entries, oldestKey)
+				}
+			}
+		}
+		l.entries[ip] = &ipWindow{
+			count:   1,
+			resetAt: now.Add(l.window),
 		}
 		return true
 	}
