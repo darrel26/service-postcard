@@ -3,11 +3,11 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { getMoodSprings } from "@/lib/motion-presets";
-import { ENVELOPE_TOKENS, type EnvelopeId, type MotionMood } from "@/lib/themes";
+import type { EnvelopeConfig, MotionMood } from "@/lib/themes";
 import { WaxSeal } from "./WaxSeal";
 
 interface EnvelopeSceneProps {
-  envelopeId: EnvelopeId;
+  envelope: EnvelopeConfig;
   motionMood: MotionMood;
   recipientLabel?: string;
   senderLabel?: string;
@@ -17,7 +17,7 @@ interface EnvelopeSceneProps {
 }
 
 export function EnvelopeScene({
-  envelopeId,
+  envelope,
   motionMood,
   recipientLabel,
   senderLabel,
@@ -26,7 +26,6 @@ export function EnvelopeScene({
   children,
 }: EnvelopeSceneProps) {
   const prefersReduced = useReducedMotion();
-  const envelope = ENVELOPE_TOKENS[envelopeId];
   const springs = getMoodSprings(motionMood);
 
   if (prefersReduced) {
@@ -78,7 +77,10 @@ export function EnvelopeScene({
   }
 
   return (
-    <div className="relative mx-auto w-full max-w-2xl" data-reduced-motion="false">
+    <div
+      className="relative mx-auto w-full max-w-2xl"
+      data-reduced-motion="false"
+    >
       {/* Sealed envelope backing that softly recedes once opened */}
       <motion.div
         initial={{ y: 24, rotate: -2, opacity: 0 }}
@@ -109,6 +111,17 @@ export function EnvelopeScene({
           />
         )}
 
+        {/* Envelope Liner visible inside the pocket when the flap hinges open */}
+        {envelope.linerImageUrl && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-cover bg-center opacity-70"
+            style={{
+              backgroundImage: `url("${envelope.linerImageUrl}")`,
+            }}
+          />
+        )}
+
         {/* Top Flap Hinge */}
         <motion.div
           animate={{ rotateX: isUnsealed ? -180 : 0 }}
@@ -130,7 +143,7 @@ export function EnvelopeScene({
 
         {/* Center Wax Seal */}
         {!isUnsealed && (
-          <div className="flex flex-col items-center justify-center py-10">
+          <div className="relative z-10 flex flex-col items-center justify-center py-10">
             <AnimatePresence>
               {!isUnsealed && (
                 <WaxSeal

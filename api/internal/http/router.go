@@ -20,6 +20,7 @@ import (
 type Config struct {
 	Store           *store.Store
 	MediaStore      media.ObjectStore
+	TokenVerifier   TokenVerifier
 	LocalMediaDir   string
 	AllowedOrigins  []string
 	UploadRateLimit int
@@ -74,6 +75,7 @@ type errorResponse struct {
 type server struct {
 	store          *store.Store
 	mediaStore     media.ObjectStore
+	tokenVerifier  TokenVerifier
 	localMediaDir  string
 	allowedOrigins map[string]bool
 	allowAllOrigin bool
@@ -99,6 +101,7 @@ func NewRouter(cfg Config) http.Handler {
 	s := &server{
 		store:          cfg.Store,
 		mediaStore:     cfg.MediaStore,
+		tokenVerifier:  cfg.TokenVerifier,
 		localMediaDir:  cfg.LocalMediaDir,
 		allowedOrigins: origins,
 		allowAllOrigin: allowAll,
@@ -107,11 +110,41 @@ func NewRouter(cfg Config) http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
-	mux.HandleFunc("POST /api/v1/postcards", s.handleCreatePostcard)
+	mux.HandleFunc("GET /api/v1/catalog", s.handleGetCatalog)
+
+	// Authenticated partyholder routes
+	mux.HandleFunc("POST /api/v1/postcards", s.requireAuth(s.handleCreatePostcard))
+	mux.HandleFunc("GET /api/v1/me/postcards", s.requireAuth(s.handleListMyPostcards))
+	mux.HandleFunc("POST /api/v1/uploads", s.requireAuth(s.handleUpload))
+
+	// Public attender routes (and hybrid owner/admin/legacy-token manage route)
 	mux.HandleFunc("GET /api/v1/postcards/{slug}", s.handleGetPostcard)
 	mux.HandleFunc("POST /api/v1/postcards/{slug}/rsvps", s.handleCreateRSVP)
 	mux.HandleFunc("GET /api/v1/postcards/{slug}/manage", s.handleManagePostcard)
-	mux.HandleFunc("POST /api/v1/uploads", s.handleUpload)
+
+	// Admin-only backoffice routes
+	mux.HandleFunc("GET /api/v1/admin/fonts", s.requireAdmin(s.handleAdminListFonts))
+	mux.HandleFunc("POST /api/v1/admin/fonts", s.requireAdmin(s.handleAdminCreateFont))
+	mux.HandleFunc("PUT /api/v1/admin/fonts/{id}", s.requireAdmin(s.handleAdminUpdateFont))
+	mux.HandleFunc("DELETE /api/v1/admin/fonts/{id}", s.requireAdmin(s.handleAdminDeleteFont))
+
+	mux.HandleFunc("GET /api/v1/admin/sticker-packs", s.requireAdmin(s.handleAdminListStickerPacks))
+	mux.HandleFunc("POST /api/v1/admin/sticker-packs", s.requireAdmin(s.handleAdminCreateStickerPack))
+	mux.HandleFunc("PUT /api/v1/admin/sticker-packs/{id}", s.requireAdmin(s.handleAdminUpdateStickerPack))
+	mux.HandleFunc("DELETE /api/v1/admin/sticker-packs/{id}", s.requireAdmin(s.handleAdminDeleteStickerPack))
+	mux.HandleFunc("POST /api/v1/admin/sticker-packs/{id}/stickers", s.requireAdmin(s.handleAdminCreateSticker))
+	mux.HandleFunc("PUT /api/v1/admin/stickers/{id}", s.requireAdmin(s.handleAdminUpdateSticker))
+	mux.HandleFunc("DELETE /api/v1/admin/stickers/{id}", s.requireAdmin(s.handleAdminDeleteSticker))
+
+	mux.HandleFunc("GET /api/v1/admin/themes", s.requireAdmin(s.handleAdminListThemes))
+	mux.HandleFunc("POST /api/v1/admin/themes", s.requireAdmin(s.handleAdminCreateTheme))
+	mux.HandleFunc("PUT /api/v1/admin/themes/{id}", s.requireAdmin(s.handleAdminUpdateTheme))
+	mux.HandleFunc("DELETE /api/v1/admin/themes/{id}", s.requireAdmin(s.handleAdminDeleteTheme))
+
+	mux.HandleFunc("POST /api/v1/admin/uploads/image", s.requireAdmin(s.handleAdminUploadImage))
+	mux.HandleFunc("POST /api/v1/admin/uploads/font", s.requireAdmin(s.handleAdminUploadFont))
+	mux.HandleFunc("POST /api/v1/admin/uploads/audio", s.requireAdmin(s.handleAdminUploadAudio))
+
 	if cfg.LocalMediaDir != "" {
 		mux.HandleFunc("GET /media/{path...}", s.handleServeLocalMedia)
 	}
@@ -127,8 +160,8 @@ func (s *server) withMiddleware(next http.Handler) http.Handler {
 		if origin != "" && (s.allowAllOrigin || s.allowedOrigins[origin]) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Host-Token")
+			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Host-Token")
 		}
 
 		if r.Method == http.MethodOptions {
@@ -200,6 +233,16 @@ func (s *server) handleCreatePostcard(w http.ResponseWriter, r *http.Request) {
 	if len(req.Theme) == 0 || !json.Valid(req.Theme) {
 		req.Theme = json.RawMessage(`{}`)
 	}
+	if err := validatePlacedStickers(req.Theme); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	user, _ := AuthUserFromContext(r.Context())
+	ownerID := ""
+	if user != nil {
+		ownerID = user.UserID
+	}
 
 	contentBytes, err := json.Marshal(req.Content)
 	if err != nil {
@@ -225,6 +268,7 @@ func (s *server) handleCreatePostcard(w http.ResponseWriter, r *http.Request) {
 		ThemeJSON:     req.Theme,
 		ContentJSON:   contentBytes,
 		PhotoURL:      req.PhotoURL,
+		OwnerUserID:   ownerID,
 		HostTokenHash: tokenHash,
 		CreatedAt:     time.Now().UTC(),
 	}
@@ -330,12 +374,31 @@ func (s *server) handleManagePostcard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token := strings.TrimSpace(r.Header.Get("X-Host-Token"))
-	if token == "" {
-		token = strings.TrimSpace(r.URL.Query().Get("token"))
+	authorized := false
+	hasAuthUser := false
+	if user, err := s.authenticateRequest(r); err == nil && user != nil {
+		hasAuthUser = true
+		if user.IsAdmin() || (card.OwnerUserID != "" && card.OwnerUserID == user.UserID) {
+			authorized = true
+		}
 	}
-	if !store.VerifyHostToken(token, card.HostTokenHash) {
-		writeError(w, http.StatusUnauthorized, "invalid or missing host token")
+
+	if !authorized {
+		token := strings.TrimSpace(r.Header.Get("X-Host-Token"))
+		if token == "" {
+			token = strings.TrimSpace(r.URL.Query().Get("token"))
+		}
+		if store.VerifyHostToken(token, card.HostTokenHash) {
+			authorized = true
+		}
+	}
+
+	if !authorized {
+		if hasAuthUser {
+			writeError(w, http.StatusForbidden, "you do not have permission to manage this postcard")
+		} else {
+			writeError(w, http.StatusUnauthorized, "invalid or missing credentials")
+		}
 		return
 	}
 
@@ -435,8 +498,29 @@ func (s *server) handleServeLocalMedia(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Type", http.DetectContentType(data))
+	w.Header().Set("Content-Type", contentTypeForExt(filepath.Ext(fullPath), data))
 	_, _ = w.Write(data)
+}
+
+func contentTypeForExt(ext string, data []byte) string {
+	switch strings.ToLower(ext) {
+	case ".woff2":
+		return "font/woff2"
+	case ".mp3":
+		return "audio/mpeg"
+	case ".ogg":
+		return "audio/ogg"
+	case ".m4a":
+		return "audio/mp4"
+	case ".png":
+		return "image/png"
+	case ".jpg", ".jpeg":
+		return "image/jpeg"
+	case ".webp":
+		return "image/webp"
+	default:
+		return http.DetectContentType(data)
+	}
 }
 
 func extractClientIP(r *http.Request) string {

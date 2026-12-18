@@ -1,52 +1,112 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
-  ACCENT_TOKENS,
-  ENVELOPE_TOKENS,
-  LAYOUT_OPTIONS,
-  SURFACE_TOKENS,
-  THEME_PRESETS,
-  TYPOGRAPHY_TOKENS,
-  normalizeThemeRecipe,
+  DEFAULT_FONTS,
+  FALLBACK_SNAPSHOT,
+  normalizeThemeSnapshot,
+  parseSpotifyEmbedUrl,
+  resolveSnapshotFromThemeWorld,
 } from "./themes";
 
-describe("ThemeRecipe presets", () => {
-  it("defines all 6 curated starter presets with valid 6-layer recipes", () => {
-    expect(THEME_PRESETS.length).toBe(6);
+describe("Theme World snapshot normalization & Spotify validation", () => {
+  test("normalizes legacy MVP ThemeRecipe into a v2 PostcardThemeSnapshot", () => {
+    const snap = normalizeThemeSnapshot({
+      presetId: "midnight-candlelight",
+      surface: "midnight-velvet",
+      envelope: "velvet-gold",
+      layout: "candlelight-arch",
+      typography: "serif-editorial",
+      motionMood: "gentle",
+    });
 
-    const expectedNames = [
-      "Vintage Air Mail",
-      "Scrapbook Washi",
-      "Midnight Candlelight",
-      "Window Seat Polaroid",
-      "Botanical Pressed",
-      "Minimalist Editorial",
-    ];
-    expect(THEME_PRESETS.map((p) => p.name)).toEqual(expectedNames);
-
-    const layoutIds = new Set(LAYOUT_OPTIONS.map((l) => l.id));
-    for (const preset of THEME_PRESETS) {
-      const r = preset.recipe;
-      expect(r.presetId).toBe(preset.id);
-      expect(r.surface in SURFACE_TOKENS).toBe(true);
-      expect(r.envelope in ENVELOPE_TOKENS).toBe(true);
-      expect(layoutIds.has(r.layout)).toBe(true);
-      expect(r.typography in TYPOGRAPHY_TOKENS).toBe(true);
-      expect(["gentle", "crisp", "playful"]).toContain(r.motionMood);
-      expect(r.accents.length).toBeGreaterThan(0);
-      for (const accent of r.accents) {
-        expect(accent in ACCENT_TOKENS).toBe(true);
-      }
-    }
+    expect(snap.version).toBe(2);
+    expect(snap.surface.deskBg).toBe("#151722");
+    expect(snap.surface.isDark).toBe(true);
+    expect(snap.envelope.sealBg).toBe("#c99643");
+    expect(snap.layoutConfig.frameShape).toBe("arch");
+    expect(snap.font.cssFamily).toBe("Playfair Display");
+    expect(snap.motionMood).toBe("gentle");
   });
 
-  it("normalizes partial overrides while preserving other layers", () => {
-    const base = THEME_PRESETS[2].recipe; // Midnight Candlelight
-    const overridden = normalizeThemeRecipe({
-      ...base,
-      envelope: "kraft-clasp",
-    });
-    expect(overridden.surface).toBe("midnight-velvet");
-    expect(overridden.typography).toBe("serif-editorial");
-    expect(overridden.envelope).toBe("kraft-clasp");
+  test("preserves v2 PostcardThemeSnapshot and caps placedStickers at 12", () => {
+    const stickers = Array.from({ length: 15 }, (_, i) => ({
+      id: `s-${i}`,
+      stickerId: `stk-${i}`,
+      imageUrl: `https://media.example.com/${i}.png`,
+      label: `S${i}`,
+      face: i % 2 === 0 ? "front" : "back",
+      xPct: 120, // should clamp to 100
+      yPct: -10, // should clamp to 0
+      scale: 5, // should clamp to 2.2
+      rotationDeg: 15,
+      zIndex: i,
+    }));
+
+    const snap = normalizeThemeSnapshot({
+      ...FALLBACK_SNAPSHOT,
+      placedStickers: stickers,
+    } as unknown as Record<string, unknown>);
+
+    expect(snap.placedStickers.length).toBe(12);
+    expect(snap.placedStickers[0].xPct).toBe(100);
+    expect(snap.placedStickers[0].yPct).toBe(0);
+    expect(snap.placedStickers[0].scale).toBe(2.2);
+  });
+
+  test("resolves a catalog ThemeWorld into a PostcardThemeSnapshot", () => {
+    const snap = resolveSnapshotFromThemeWorld(
+      {
+        id: "tw-1",
+        slug: "hong-kong",
+        name: "Hong Kong",
+        tagline: "Neon rain",
+        status: "published",
+        sortOrder: 1,
+        config: {
+          surface: {
+            deskBg: "#0d0f18",
+            cardBg: "#171a29",
+            cardBorder: "#ff3e7f",
+            textPrimary: "#ffffff",
+            textMuted: "#b9c2d6",
+            accentColor: "#00f0ff",
+            isDark: true,
+          },
+          fontSlug: "modern-clean",
+          labels: {
+            airMail: "HONG KONG",
+            correspondence: "NEON POST",
+            stampLabel: "HK",
+          },
+          motionMood: "crisp",
+        },
+      },
+      DEFAULT_FONTS.map((f, i) => ({
+        id: `f-${i}`,
+        slug: f.slug,
+        name: f.name,
+        source: f.source,
+        cssFamily: f.cssFamily,
+        googleWeights: f.googleWeights ?? [400],
+        status: "published",
+        sortOrder: i,
+      }))
+    );
+
+    expect(snap.themeWorldSlug).toBe("hong-kong");
+    expect(snap.surface.accentColor).toBe("#00f0ff");
+    expect(snap.labels.airMail).toBe("HONG KONG");
+    expect(snap.font.cssFamily).toBe("Plus Jakarta Sans");
+  });
+
+  test("validates Spotify track/album/playlist URLs and rejects others", () => {
+    expect(
+      parseSpotifyEmbedUrl(
+        "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT?si=abc"
+      )
+    ).toBe(
+      "https://open.spotify.com/embed/track/4cOdK2wGLETKBW3PvgPWqT?utm_source=generator&theme=0"
+    );
+    expect(parseSpotifyEmbedUrl("https://evil.example.com/track/123")).toBeNull();
+    expect(parseSpotifyEmbedUrl("javascript:alert(1)")).toBeNull();
   });
 });

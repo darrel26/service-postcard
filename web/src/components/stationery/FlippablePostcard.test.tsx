@@ -64,8 +64,17 @@ describe("FlippablePostcard", () => {
 
     const wrapper = container.querySelector('[data-reduced-motion="false"]');
     expect(wrapper).not.toBeNull();
-    expect(container.querySelector('[data-face="front"]')).not.toBeNull();
-    expect(container.querySelector('[data-face="back"]')).not.toBeNull();
+
+    const frontFace = container.querySelector<HTMLElement>('[data-face="front"]');
+    const backFace = container.querySelector<HTMLElement>('[data-face="back"]');
+    expect(frontFace).not.toBeNull();
+    expect(backFace).not.toBeNull();
+    expect(frontFace?.style.transform).toContain("rotateY(0deg)");
+    expect(frontFace?.style.backfaceVisibility).toBe("hidden");
+    expect(frontFace?.style.pointerEvents).toBe("auto");
+    expect(backFace?.style.transform).toContain("rotateY(180deg)");
+    expect(backFace?.style.backfaceVisibility).toBe("hidden");
+    expect(backFace?.style.pointerEvents).toBe("none");
   });
 
   it("uses opacity crossfade fallback without 3D rotation when reduced motion is enabled", async () => {

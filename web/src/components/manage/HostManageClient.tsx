@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
+  ArrowLeft,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ApiError, getHostManage, type HostManageResponse } from "@/lib/api";
+import { useAppAuth } from "@/components/AppAuthContext";
 
 export function HostManageClient({
   slug,
@@ -19,30 +21,38 @@ export function HostManageClient({
   slug: string;
   token: string;
 }) {
+  const { isLoaded, isSignedIn, getToken } = useAppAuth();
   const [data, setData] = useState<HostManageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isLoaded) return;
     let active = true;
     async function load() {
-      if (!token) {
-        setUnauthorized(true);
-        setLoading(false);
-        return;
-      }
       setLoading(true);
       setUnauthorized(false);
       setError(null);
       try {
-        const res = await getHostManage(slug, token);
+        const authToken = isSignedIn ? await getToken() : null;
+        if (!token && !authToken) {
+          if (active) {
+            setUnauthorized(true);
+            setLoading(false);
+          }
+          return;
+        }
+        const res = await getHostManage(slug, {
+          hostToken: token || undefined,
+          authToken,
+        });
         if (active) {
           setData(res);
         }
       } catch (err) {
         if (!active) return;
-        if (err instanceof ApiError && err.status === 401) {
+        if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
           setUnauthorized(true);
         } else {
           setError(
@@ -59,7 +69,7 @@ export function HostManageClient({
     return () => {
       active = false;
     };
-  }, [slug, token]);
+  }, [slug, token, isLoaded, isSignedIn, getToken]);
 
   if (loading) {
     return (
@@ -78,15 +88,23 @@ export function HostManageClient({
           </div>
           <h1 className="font-serif text-2xl">Unauthorized Host Access</h1>
           <p className="text-sm text-[#6c5b4b]">
-            This management page requires the private host token generated when
-            the postcard was published.
+            Sign in as the postcard owner (or admin), or open the private legacy
+            management link generated when the postcard was published.
           </p>
-          <Link
-            href="/"
-            className="inline-flex rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb]"
-          >
-            Return Home
-          </Link>
+          <div className="flex items-center justify-center gap-3">
+            <Link
+              href="/sign-in"
+              className="inline-flex rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb]"
+            >
+              Sign In
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex rounded-full border border-[#d9ccb8] px-5 py-2.5 text-xs font-medium text-[#29221d]"
+            >
+              Return Home
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -110,8 +128,17 @@ export function HostManageClient({
       <div className="mx-auto max-w-3xl space-y-8">
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dfd4c1] pb-6">
           <div>
+            {isSignedIn && (
+              <Link
+                href="/dashboard"
+                className="mb-2 inline-flex items-center gap-1 text-xs text-[#6c5b4b] hover:text-[#29221d]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                Back to Dashboard
+              </Link>
+            )}
             <p className="text-xs uppercase tracking-[0.2em] text-[#8b6b4a]">
-              Private Host Dashboard · {postcard.mode} mode
+              Host Dashboard · {postcard.mode} mode
             </p>
             <h1 className="mt-1 font-serif text-3xl">
               {postcard.content.title}

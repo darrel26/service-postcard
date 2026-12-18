@@ -1,65 +1,17 @@
-export type SurfaceId =
-  | "warm-linen"
-  | "kraft-paper"
-  | "midnight-velvet"
-  | "polaroid-matte"
-  | "botanical-cotton"
-  | "editorial-ivory";
-
-export type EnvelopeId =
-  | "air-mail-stripe"
-  | "kraft-clasp"
-  | "velvet-gold"
-  | "sky-linen"
-  | "sage-deckle"
-  | "minimal-ivory";
-
-export type LayoutId =
-  | "classic-split"
-  | "scrapbook-collage"
-  | "candlelight-arch"
-  | "polaroid-drop"
-  | "botanical-border"
-  | "editorial-frame";
-
-export type AccentId =
-  | "airmail-stamp"
-  | "washi-tape"
-  | "wax-seal-rose"
-  | "wax-seal-gold"
-  | "pressed-fern"
-  | "postmark-circle"
-  | "gold-stars"
-  | "vintage-ticket";
-
-export type TypographyId =
-  | "serif-editorial"
-  | "handwritten-note"
-  | "typewriter-postal"
-  | "modern-clean";
+import type { CatalogFont, CatalogThemeWorld, FontSource } from "./api";
 
 export type MotionMood = "gentle" | "crisp" | "playful";
+export type FrameShape = "rect" | "arch" | "polaroid" | "editorial";
+export type InnerBorderStyle = "none" | "dashed" | "double" | "botanical";
+export type PhotoPlacement = "center" | "split" | "full-bleed";
+export type AmbientEffectKind =
+  | "none"
+  | "falling-particles"
+  | "twinkling-field"
+  | "soft-glow";
+export type ThemeAudioKind = "none" | "spotify" | "uploaded";
 
-export interface ThemeRecipe {
-  presetId: string;
-  surface: SurfaceId;
-  envelope: EnvelopeId;
-  layout: LayoutId;
-  accents: AccentId[];
-  typography: TypographyId;
-  motionMood: MotionMood;
-}
-
-export interface ThemePreset {
-  id: string;
-  name: string;
-  tagline: string;
-  recipe: ThemeRecipe;
-}
-
-export interface SurfaceToken {
-  id: SurfaceId;
-  label: string;
+export interface SurfaceConfig {
   deskBg: string;
   cardBg: string;
   cardBorder: string;
@@ -67,51 +19,203 @@ export interface SurfaceToken {
   textMuted: string;
   accentColor: string;
   isDark?: boolean;
+  deskTextureUrl?: string;
+  cardTextureUrl?: string;
 }
 
-export interface EnvelopeToken {
-  id: EnvelopeId;
-  label: string;
+export interface EnvelopeConfig {
   bodyBg: string;
   flapBg: string;
   borderColor: string;
   sealBg: string;
   sealText: string;
   stripeBorder?: boolean;
+  linerImageUrl?: string;
+  waxSealIconUrl?: string;
 }
 
-export interface TypographyToken {
-  id: TypographyId;
+export interface LayoutConfig {
+  frameShape: FrameShape;
+  innerBorder: InnerBorderStyle;
+  photoPlacement: PhotoPlacement;
+  textureOverlayUrl?: string;
+  textureOpacity?: number;
+}
+
+export interface FontConfig {
+  slug: string;
+  name: string;
+  source: FontSource;
+  cssFamily: string;
+  googleWeights?: number[];
+  fileUrl?: string;
+}
+
+export interface ThemeLabels {
+  airMail: string;
+  correspondence: string;
+  stampLabel: string;
+  frontBadge?: string;
+}
+
+export interface AmbientEffectConfig {
+  kind: AmbientEffectKind;
+  color?: string;
+  spriteUrl?: string;
+  intensity?: number;
+  count?: number;
+}
+
+export interface ThemeAudioConfig {
+  kind: ThemeAudioKind;
+  spotifyUrl?: string;
+  audioUrl?: string;
+  title?: string;
+}
+
+export interface PlacedSticker {
+  id: string;
+  stickerId: string;
+  imageUrl: string;
   label: string;
-  headingClass: string;
-  bodyClass: string;
-  fontFamily: string;
+  face: "front" | "back";
+  xPct: number;
+  yPct: number;
+  scale: number;
+  rotationDeg: number;
+  zIndex: number;
 }
 
-export interface AccentToken {
-  id: AccentId;
-  label: string;
-  badgeText: string;
-  tiltDeg: number;
-  bgColor: string;
-  textColor: string;
-  borderColor: string;
+export interface ThemeWorldConfig {
+  surface: SurfaceConfig;
+  envelope: EnvelopeConfig;
+  layoutConfig: LayoutConfig;
+  fontSlug?: string;
+  featuredPackSlugs?: string[];
+  labels: ThemeLabels;
+  ambientEffect: AmbientEffectConfig;
+  audio: ThemeAudioConfig;
+  motionMood: MotionMood;
 }
 
-export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
-  "warm-linen": {
-    id: "warm-linen",
-    label: "Warm Linen",
+export interface PostcardThemeSnapshot {
+  version: 2;
+  themeWorldSlug?: string;
+  themeWorldName?: string;
+  surface: SurfaceConfig;
+  envelope: EnvelopeConfig;
+  layoutConfig: LayoutConfig;
+  font: FontConfig;
+  labels: ThemeLabels;
+  ambientEffect: AmbientEffectConfig;
+  audio: ThemeAudioConfig;
+  motionMood: MotionMood;
+  placedStickers: PlacedSticker[];
+}
+
+export const MAX_PLACED_STICKERS = 12;
+
+export const MOTION_MOOD_OPTIONS: { id: MotionMood; label: string }[] = [
+  { id: "crisp", label: "Crisp" },
+  { id: "gentle", label: "Gentle" },
+  { id: "playful", label: "Playful" },
+];
+
+export const FRAME_SHAPE_OPTIONS: { id: FrameShape; label: string }[] = [
+  { id: "rect", label: "Classic Rect" },
+  { id: "arch", label: "Arch Frame" },
+  { id: "polaroid", label: "Polaroid" },
+  { id: "editorial", label: "Editorial" },
+];
+
+export const INNER_BORDER_OPTIONS: { id: InnerBorderStyle; label: string }[] = [
+  { id: "none", label: "None" },
+  { id: "dashed", label: "Dashed" },
+  { id: "double", label: "Double" },
+  { id: "botanical", label: "Botanical" },
+];
+
+export const PHOTO_PLACEMENT_OPTIONS: { id: PhotoPlacement; label: string }[] = [
+  { id: "center", label: "Centered" },
+  { id: "split", label: "Split" },
+  { id: "full-bleed", label: "Full Bleed" },
+];
+
+export const DEFAULT_FONTS: FontConfig[] = [
+  {
+    slug: "serif-editorial",
+    name: "Editorial Serif",
+    source: "google",
+    cssFamily: "Playfair Display",
+    googleWeights: [400, 600, 700],
+  },
+  {
+    slug: "handwritten-note",
+    name: "Handwritten Note",
+    source: "google",
+    cssFamily: "Caveat",
+    googleWeights: [400, 600, 700],
+  },
+  {
+    slug: "typewriter-postal",
+    name: "Postal Typewriter",
+    source: "google",
+    cssFamily: "Special Elite",
+    googleWeights: [400],
+  },
+  {
+    slug: "modern-clean",
+    name: "Modern Clean",
+    source: "google",
+    cssFamily: "Plus Jakarta Sans",
+    googleWeights: [400, 500, 600, 700],
+  },
+];
+
+export const FALLBACK_SNAPSHOT: PostcardThemeSnapshot = {
+  version: 2,
+  themeWorldSlug: "vintage-air-mail",
+  themeWorldName: "Vintage Air Mail",
+  surface: {
     deskBg: "#efe7da",
     cardBg: "#fcf9f2",
     cardBorder: "#d9ccb8",
     textPrimary: "#2b2119",
     textMuted: "#6c5b4b",
     accentColor: "#a8382b",
+    isDark: false,
   },
+  envelope: {
+    bodyBg: "#f8f4ea",
+    flapBg: "#efe7d6",
+    borderColor: "#c8baa0",
+    sealBg: "#a8382b",
+    sealText: "#fdf7ef",
+    stripeBorder: true,
+  },
+  layoutConfig: {
+    frameShape: "rect",
+    innerBorder: "dashed",
+    photoPlacement: "center",
+    textureOpacity: 0.12,
+  },
+  font: DEFAULT_FONTS[2],
+  labels: {
+    airMail: "PAR AVION",
+    correspondence: "POST CARD",
+    stampLabel: "STAMP",
+    frontBadge: "AIR MAIL",
+  },
+  ambientEffect: { kind: "none" },
+  audio: { kind: "none" },
+  motionMood: "crisp",
+  placedStickers: [],
+};
+
+// Legacy lookup tables for backward compatibility with MVP postcards stored before v2 snapshots.
+const LEGACY_SURFACES: Record<string, SurfaceConfig> = {
+  "warm-linen": FALLBACK_SNAPSHOT.surface,
   "kraft-paper": {
-    id: "kraft-paper",
-    label: "Kraft Paper",
     deskBg: "#e8dcc9",
     cardBg: "#f5ead6",
     cardBorder: "#c8b08e",
@@ -120,8 +224,6 @@ export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
     accentColor: "#b85d38",
   },
   "midnight-velvet": {
-    id: "midnight-velvet",
-    label: "Midnight Velvet",
     deskBg: "#151722",
     cardBg: "#1f2233",
     cardBorder: "#453d56",
@@ -131,8 +233,6 @@ export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
     isDark: true,
   },
   "polaroid-matte": {
-    id: "polaroid-matte",
-    label: "Polaroid Matte",
     deskBg: "#e4ebf0",
     cardBg: "#ffffff",
     cardBorder: "#d4dce2",
@@ -141,8 +241,6 @@ export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
     accentColor: "#2f6b8a",
   },
   "botanical-cotton": {
-    id: "botanical-cotton",
-    label: "Botanical Cotton",
     deskBg: "#e6ece4",
     cardBg: "#fafbf8",
     cardBorder: "#c4d1bf",
@@ -151,8 +249,6 @@ export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
     accentColor: "#486b4e",
   },
   "editorial-ivory": {
-    id: "editorial-ivory",
-    label: "Editorial Ivory",
     deskBg: "#f0eee9",
     cardBg: "#fffdf9",
     cardBorder: "#dad4c8",
@@ -162,20 +258,9 @@ export const SURFACE_TOKENS: Record<SurfaceId, SurfaceToken> = {
   },
 };
 
-export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
-  "air-mail-stripe": {
-    id: "air-mail-stripe",
-    label: "Air Mail Stripe",
-    bodyBg: "#f8f4ea",
-    flapBg: "#efe7d6",
-    borderColor: "#c8baa0",
-    sealBg: "#a8382b",
-    sealText: "#fdf7ef",
-    stripeBorder: true,
-  },
+const LEGACY_ENVELOPES: Record<string, EnvelopeConfig> = {
+  "air-mail-stripe": FALLBACK_SNAPSHOT.envelope,
   "kraft-clasp": {
-    id: "kraft-clasp",
-    label: "Kraft Clasp",
     bodyBg: "#d6b88d",
     flapBg: "#c9a777",
     borderColor: "#a8875a",
@@ -183,8 +268,6 @@ export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
     sealText: "#fff5ea",
   },
   "velvet-gold": {
-    id: "velvet-gold",
-    label: "Velvet & Gold",
     bodyBg: "#25293f",
     flapBg: "#1d2033",
     borderColor: "#5b4f6e",
@@ -192,8 +275,6 @@ export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
     sealText: "#1b1610",
   },
   "sky-linen": {
-    id: "sky-linen",
-    label: "Sky Linen",
     bodyBg: "#dce7ef",
     flapBg: "#cddbe6",
     borderColor: "#acc2d3",
@@ -201,8 +282,6 @@ export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
     sealText: "#f5fbff",
   },
   "sage-deckle": {
-    id: "sage-deckle",
-    label: "Sage Deckle",
     bodyBg: "#d5e0d1",
     flapBg: "#c5d3bf",
     borderColor: "#a3b69c",
@@ -210,8 +289,6 @@ export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
     sealText: "#f7faf6",
   },
   "minimal-ivory": {
-    id: "minimal-ivory",
-    label: "Minimal Ivory",
     bodyBg: "#f6f3ec",
     flapBg: "#ece7dc",
     borderColor: "#d3ccc0",
@@ -220,265 +297,230 @@ export const ENVELOPE_TOKENS: Record<EnvelopeId, EnvelopeToken> = {
   },
 };
 
-export const TYPOGRAPHY_TOKENS: Record<TypographyId, TypographyToken> = {
-  "serif-editorial": {
-    id: "serif-editorial",
-    label: "Editorial Serif",
-    headingClass: "font-serif tracking-tight",
-    bodyClass: "font-serif",
-    fontFamily: "var(--font-serif-display)",
+const LEGACY_LAYOUTS: Record<string, LayoutConfig> = {
+  "classic-split": {
+    frameShape: "rect",
+    innerBorder: "dashed",
+    photoPlacement: "center",
   },
-  "handwritten-note": {
-    id: "handwritten-note",
-    label: "Handwritten",
-    headingClass: "font-serif italic",
-    bodyClass: "italic",
-    fontFamily: "var(--font-handwriting)",
+  "scrapbook-collage": {
+    frameShape: "rect",
+    innerBorder: "dashed",
+    photoPlacement: "split",
   },
-  "typewriter-postal": {
-    id: "typewriter-postal",
-    label: "Postal Typewriter",
-    headingClass: "font-mono uppercase tracking-wider",
-    bodyClass: "font-mono",
-    fontFamily: "var(--font-typewriter)",
+  "candlelight-arch": {
+    frameShape: "arch",
+    innerBorder: "double",
+    photoPlacement: "center",
   },
-  "modern-clean": {
-    id: "modern-clean",
-    label: "Modern Clean",
-    headingClass: "font-sans font-semibold tracking-tight",
-    bodyClass: "font-sans",
-    fontFamily: "var(--font-sans-clean)",
+  "polaroid-drop": {
+    frameShape: "polaroid",
+    innerBorder: "none",
+    photoPlacement: "center",
   },
-};
-
-export const ACCENT_TOKENS: Record<AccentId, AccentToken> = {
-  "airmail-stamp": {
-    id: "airmail-stamp",
-    label: "Air Mail Stamp",
-    badgeText: "PAR AVION",
-    tiltDeg: -3,
-    bgColor: "#264f73",
-    textColor: "#f8f4ea",
-    borderColor: "#b84035",
+  "botanical-border": {
+    frameShape: "rect",
+    innerBorder: "botanical",
+    photoPlacement: "center",
   },
-  "washi-tape": {
-    id: "washi-tape",
-    label: "Washi Tape",
-    badgeText: "WASHI",
-    tiltDeg: 4,
-    bgColor: "#e6b89c",
-    textColor: "#4a2c1d",
-    borderColor: "#d39e7e",
-  },
-  "wax-seal-rose": {
-    id: "wax-seal-rose",
-    label: "Rose Seal",
-    badgeText: "SEALED",
-    tiltDeg: -2,
-    bgColor: "#a8382b",
-    textColor: "#fff4eb",
-    borderColor: "#80261c",
-  },
-  "wax-seal-gold": {
-    id: "wax-seal-gold",
-    label: "Gold Seal",
-    badgeText: "RSVP",
-    tiltDeg: 2,
-    bgColor: "#c99643",
-    textColor: "#23190c",
-    borderColor: "#9c7029",
-  },
-  "pressed-fern": {
-    id: "pressed-fern",
-    label: "Pressed Fern",
-    badgeText: "BOTANICAL",
-    tiltDeg: -4,
-    bgColor: "#d7e4d2",
-    textColor: "#2c4631",
-    borderColor: "#8fab88",
-  },
-  "postmark-circle": {
-    id: "postmark-circle",
-    label: "Postmark",
-    badgeText: "POSTMARK",
-    tiltDeg: 3,
-    bgColor: "transparent",
-    textColor: "#6c5b4b",
-    borderColor: "#8a7866",
-  },
-  "gold-stars": {
-    id: "gold-stars",
-    label: "Gold Stars",
-    badgeText: "★ ★ ★",
-    tiltDeg: -1,
-    bgColor: "#302b46",
-    textColor: "#e6be72",
-    borderColor: "#8c7442",
-  },
-  "vintage-ticket": {
-    id: "vintage-ticket",
-    label: "Boarding Pass",
-    badgeText: "ADMIT ONE",
-    tiltDeg: 3,
-    bgColor: "#f1dfba",
-    textColor: "#4c3921",
-    borderColor: "#c2a56c",
+  "editorial-frame": {
+    frameShape: "editorial",
+    innerBorder: "none",
+    photoPlacement: "split",
   },
 };
 
-export const LAYOUT_OPTIONS: { id: LayoutId; label: string }[] = [
-  { id: "classic-split", label: "Classic Split" },
-  { id: "scrapbook-collage", label: "Scrapbook" },
-  { id: "candlelight-arch", label: "Arch Frame" },
-  { id: "polaroid-drop", label: "Polaroid" },
-  { id: "botanical-border", label: "Botanical" },
-  { id: "editorial-frame", label: "Editorial" },
-];
-
-export const MOTION_MOOD_OPTIONS: { id: MotionMood; label: string }[] = [
-  { id: "crisp", label: "Crisp" },
-  { id: "gentle", label: "Gentle" },
-  { id: "playful", label: "Playful" },
-];
-
-export const THEME_PRESETS: ThemePreset[] = [
-  {
-    id: "vintage-air-mail",
-    name: "Vintage Air Mail",
-    tagline: "Striped postal edges, typewriter notes, and crisp stamps",
-    recipe: {
-      presetId: "vintage-air-mail",
-      surface: "warm-linen",
-      envelope: "air-mail-stripe",
-      layout: "classic-split",
-      accents: ["airmail-stamp", "postmark-circle"],
-      typography: "typewriter-postal",
-      motionMood: "crisp",
-    },
-  },
-  {
-    id: "scrapbook-washi",
-    name: "Scrapbook Washi",
-    tagline: "Warm kraft stationery taped together with playful keepsakes",
-    recipe: {
-      presetId: "scrapbook-washi",
-      surface: "kraft-paper",
-      envelope: "kraft-clasp",
-      layout: "scrapbook-collage",
-      accents: ["washi-tape", "vintage-ticket"],
-      typography: "handwritten-note",
-      motionMood: "playful",
-    },
-  },
-  {
-    id: "midnight-candlelight",
-    name: "Midnight Candlelight",
-    tagline: "Deep velvet evening stock with gilded wax and gentle motion",
-    recipe: {
-      presetId: "midnight-candlelight",
-      surface: "midnight-velvet",
-      envelope: "velvet-gold",
-      layout: "candlelight-arch",
-      accents: ["wax-seal-gold", "gold-stars"],
-      typography: "serif-editorial",
-      motionMood: "gentle",
-    },
-  },
-  {
-    id: "window-seat-polaroid",
-    name: "Window Seat Polaroid",
-    tagline: "Snapshot matte framing with sky linen and bouncy stickers",
-    recipe: {
-      presetId: "window-seat-polaroid",
-      surface: "polaroid-matte",
-      envelope: "sky-linen",
-      layout: "polaroid-drop",
-      accents: ["vintage-ticket", "washi-tape"],
-      typography: "handwritten-note",
-      motionMood: "playful",
-    },
-  },
-  {
-    id: "botanical-pressed",
-    name: "Botanical Pressed",
-    tagline: "Cotton rag paper, sage deckle envelope, and pressed foliage",
-    recipe: {
-      presetId: "botanical-pressed",
-      surface: "botanical-cotton",
-      envelope: "sage-deckle",
-      layout: "botanical-border",
-      accents: ["pressed-fern", "wax-seal-rose"],
-      typography: "serif-editorial",
-      motionMood: "gentle",
-    },
-  },
-  {
-    id: "minimalist-editorial",
-    name: "Minimalist Editorial",
-    tagline: "Gallery ivory stock with crisp typography and clean geometry",
-    recipe: {
-      presetId: "minimalist-editorial",
-      surface: "editorial-ivory",
-      envelope: "minimal-ivory",
-      layout: "editorial-frame",
-      accents: ["postmark-circle"],
-      typography: "modern-clean",
-      motionMood: "crisp",
-    },
-  },
-];
-
-export const DEFAULT_THEME_RECIPE: ThemeRecipe = THEME_PRESETS[0].recipe;
-
-export function getPresetById(id: string): ThemePreset | undefined {
-  return THEME_PRESETS.find((p) => p.id === id);
+export function fontFromCatalog(font: CatalogFont): FontConfig {
+  return {
+    slug: font.slug,
+    name: font.name,
+    source: font.source,
+    cssFamily: font.cssFamily,
+    googleWeights: font.googleWeights,
+    fileUrl: font.fileUrl,
+  };
 }
 
-export function normalizeThemeRecipe(
-  input: Partial<ThemeRecipe> | null | undefined
-): ThemeRecipe {
-  const base =
-    (input?.presetId ? getPresetById(input.presetId)?.recipe : undefined) ??
-    DEFAULT_THEME_RECIPE;
+export function resolveSnapshotFromThemeWorld(
+  world: CatalogThemeWorld,
+  fonts: CatalogFont[],
+  existingStickers: PlacedSticker[] = []
+): PostcardThemeSnapshot {
+  const cfg = (world.config ?? {}) as Partial<ThemeWorldConfig>;
+  const matchedFont =
+    fonts.find((f) => f.slug === cfg.fontSlug) ?? fonts[0] ?? null;
 
-  const surface: SurfaceId =
-    input?.surface && input.surface in SURFACE_TOKENS
-      ? input.surface
-      : base.surface;
-
-  const envelope: EnvelopeId =
-    input?.envelope && input.envelope in ENVELOPE_TOKENS
-      ? input.envelope
-      : base.envelope;
-
-  const validLayouts = new Set(LAYOUT_OPTIONS.map((l) => l.id));
-  const layout: LayoutId =
-    input?.layout && validLayouts.has(input.layout)
-      ? input.layout
-      : base.layout;
-
-  const typography: TypographyId =
-    input?.typography && input.typography in TYPOGRAPHY_TOKENS
-      ? input.typography
-      : base.typography;
-
-  const validMoods = new Set<MotionMood>(["gentle", "crisp", "playful"]);
-  const motionMood: MotionMood =
-    input?.motionMood && validMoods.has(input.motionMood)
-      ? input.motionMood
-      : base.motionMood;
-
-  const accents: AccentId[] = Array.isArray(input?.accents)
-    ? input.accents.filter((a): a is AccentId => a in ACCENT_TOKENS)
-    : base.accents;
+  const font: FontConfig = matchedFont
+    ? fontFromCatalog(matchedFont)
+    : DEFAULT_FONTS.find((f) => f.slug === cfg.fontSlug) ?? DEFAULT_FONTS[0];
 
   return {
-    presetId: input?.presetId ?? base.presetId,
-    surface,
-    envelope,
-    layout,
-    accents,
-    typography,
-    motionMood,
+    version: 2,
+    themeWorldSlug: world.slug,
+    themeWorldName: world.name,
+    surface: {
+      ...FALLBACK_SNAPSHOT.surface,
+      ...(cfg.surface ?? {}),
+    },
+    envelope: {
+      ...FALLBACK_SNAPSHOT.envelope,
+      ...(cfg.envelope ?? {}),
+    },
+    layoutConfig: {
+      ...FALLBACK_SNAPSHOT.layoutConfig,
+      ...(cfg.layoutConfig ?? {}),
+    },
+    font,
+    labels: {
+      ...FALLBACK_SNAPSHOT.labels,
+      ...(cfg.labels ?? {}),
+    },
+    ambientEffect: cfg.ambientEffect ?? { kind: "none" },
+    audio: cfg.audio ?? { kind: "none" },
+    motionMood: isValidMotionMood(cfg.motionMood) ? cfg.motionMood : "crisp",
+    placedStickers: existingStickers,
   };
+}
+
+function isValidMotionMood(v: unknown): v is MotionMood {
+  return v === "gentle" || v === "crisp" || v === "playful";
+}
+
+function sanitizePlacedStickers(raw: unknown): PlacedSticker[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .slice(0, MAX_PLACED_STICKERS)
+    .filter(
+      (item): item is PlacedSticker =>
+        Boolean(item) &&
+        typeof item === "object" &&
+        typeof (item as PlacedSticker).imageUrl === "string" &&
+        ((item as PlacedSticker).face === "front" ||
+          (item as PlacedSticker).face === "back")
+    )
+    .map((item, idx) => ({
+      id: typeof item.id === "string" && item.id ? item.id : `stk-${idx}`,
+      stickerId: typeof item.stickerId === "string" ? item.stickerId : "",
+      imageUrl: item.imageUrl,
+      label: typeof item.label === "string" ? item.label : "Sticker",
+      face: item.face,
+      xPct: clamp(Number(item.xPct) || 50, 0, 100),
+      yPct: clamp(Number(item.yPct) || 50, 0, 100),
+      scale: clamp(Number(item.scale) || 1, 0.4, 2.2),
+      rotationDeg: clamp(Number(item.rotationDeg) || 0, -180, 180),
+      zIndex: Number.isFinite(Number(item.zIndex)) ? Number(item.zIndex) : idx + 1,
+    }));
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+/**
+ * Normalizes either a v2 PostcardThemeSnapshot or a legacy MVP ThemeRecipe
+ * into a complete PostcardThemeSnapshot so older postcards continue rendering cleanly.
+ */
+export function normalizeThemeSnapshot(
+  input: Record<string, unknown> | null | undefined
+): PostcardThemeSnapshot {
+  if (!input || typeof input !== "object") {
+    return FALLBACK_SNAPSHOT;
+  }
+
+  // v2 snapshot path (has object surface & envelope)
+  if (
+    typeof input.surface === "object" &&
+    input.surface !== null &&
+    typeof input.envelope === "object" &&
+    input.envelope !== null
+  ) {
+    const snap = input as Partial<PostcardThemeSnapshot>;
+    return {
+      version: 2,
+      themeWorldSlug:
+        typeof snap.themeWorldSlug === "string"
+          ? snap.themeWorldSlug
+          : undefined,
+      themeWorldName:
+        typeof snap.themeWorldName === "string"
+          ? snap.themeWorldName
+          : undefined,
+      surface: {
+        ...FALLBACK_SNAPSHOT.surface,
+        ...(snap.surface ?? {}),
+      },
+      envelope: {
+        ...FALLBACK_SNAPSHOT.envelope,
+        ...(snap.envelope ?? {}),
+      },
+      layoutConfig: {
+        ...FALLBACK_SNAPSHOT.layoutConfig,
+        ...(snap.layoutConfig ?? {}),
+      },
+      font:
+        snap.font && typeof snap.font === "object" && snap.font.cssFamily
+          ? {
+              slug: snap.font.slug || "custom",
+              name: snap.font.name || snap.font.cssFamily,
+              source: snap.font.source === "woff2" ? "woff2" : "google",
+              cssFamily: snap.font.cssFamily,
+              googleWeights: Array.isArray(snap.font.googleWeights)
+                ? snap.font.googleWeights
+                : [400, 700],
+              fileUrl: snap.font.fileUrl,
+            }
+          : FALLBACK_SNAPSHOT.font,
+      labels: {
+        ...FALLBACK_SNAPSHOT.labels,
+        ...(snap.labels ?? {}),
+      },
+      ambientEffect: snap.ambientEffect ?? { kind: "none" },
+      audio: snap.audio ?? { kind: "none" },
+      motionMood: isValidMotionMood(snap.motionMood) ? snap.motionMood : "crisp",
+      placedStickers: sanitizePlacedStickers(snap.placedStickers),
+    };
+  }
+
+  // Legacy MVP ThemeRecipe path ({ surface: "warm-linen", envelope: "air-mail-stripe", layout: "...", typography: "..." })
+  const legacySurfaceId =
+    typeof input.surface === "string" ? input.surface : "warm-linen";
+  const legacyEnvelopeId =
+    typeof input.envelope === "string" ? input.envelope : "air-mail-stripe";
+  const legacyLayoutId =
+    typeof input.layout === "string" ? input.layout : "classic-split";
+  const legacyTypoId =
+    typeof input.typography === "string"
+      ? input.typography
+      : "typewriter-postal";
+
+  return {
+    version: 2,
+    themeWorldSlug:
+      typeof input.presetId === "string" ? input.presetId : "vintage-air-mail",
+    surface: LEGACY_SURFACES[legacySurfaceId] ?? FALLBACK_SNAPSHOT.surface,
+    envelope: LEGACY_ENVELOPES[legacyEnvelopeId] ?? FALLBACK_SNAPSHOT.envelope,
+    layoutConfig: LEGACY_LAYOUTS[legacyLayoutId] ?? FALLBACK_SNAPSHOT.layoutConfig,
+    font:
+      DEFAULT_FONTS.find((f) => f.slug === legacyTypoId) ??
+      FALLBACK_SNAPSHOT.font,
+    labels: FALLBACK_SNAPSHOT.labels,
+    ambientEffect: { kind: "none" },
+    audio: { kind: "none" },
+    motionMood: isValidMotionMood(input.motionMood) ? input.motionMood : "crisp",
+    placedStickers: sanitizePlacedStickers(input.placedStickers),
+  };
+}
+
+const SPOTIFY_URL_REGEX =
+  /^https:\/\/open\.spotify\.com\/(track|album|playlist)\/([A-Za-z0-9]+)(\?.*)?$/;
+
+/**
+ * Validates a Spotify URL and returns its canonical official embed URL, or null if invalid.
+ */
+export function parseSpotifyEmbedUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl) return null;
+  const match = SPOTIFY_URL_REGEX.exec(rawUrl.trim());
+  if (!match) return null;
+  const [, kind, id] = match;
+  return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`;
 }

@@ -71,10 +71,12 @@ export function FlippablePostcard({
         style={{ transformStyle: "preserve-3d" }}
       >
         <div
-          className="backface-hidden w-full"
+          className="backface-hidden relative w-full"
           style={{
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",
+            transform: "rotateY(0deg) translateZ(1px)",
+            pointerEvents: isFlipped ? "none" : "auto",
           }}
           aria-hidden={isFlipped}
           data-face="front"
@@ -86,7 +88,8 @@ export function FlippablePostcard({
           style={{
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",
-            transform: "rotateY(180deg)",
+            transform: "rotateY(180deg) translateZ(1px)",
+            pointerEvents: isFlipped ? "auto" : "none",
           }}
           aria-hidden={!isFlipped}
           data-face="back"

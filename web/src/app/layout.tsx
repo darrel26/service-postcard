@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { MotionProvider } from "@/components/MotionProvider";
+import { ClerkAuthBridge } from "@/components/AppAuthContext";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,10 +15,20 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const publishableKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
+
   return (
     <html lang="en">
       <body className="min-h-screen antialiased">
-        <MotionProvider>{children}</MotionProvider>
+        {publishableKey ? (
+          <ClerkProvider publishableKey={publishableKey}>
+            <ClerkAuthBridge>
+              <MotionProvider>{children}</MotionProvider>
+            </ClerkAuthBridge>
+          </ClerkProvider>
+        ) : (
+          <MotionProvider>{children}</MotionProvider>
+        )}
       </body>
     </html>
   );

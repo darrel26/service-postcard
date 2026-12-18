@@ -70,9 +70,26 @@ func main() {
 		logger.Info("R2 credentials not set; using local disk media store", "dir", localMediaDir)
 	}
 
+	var tokenVerifier httpapi.TokenVerifier
+	if jwksURL := strings.TrimSpace(os.Getenv("CLERK_JWKS_URL")); jwksURL != "" {
+		v, err := httpapi.NewJWKSVerifier(httpapi.JWKSConfig{
+			JWKSURL: jwksURL,
+			Issuer:  os.Getenv("CLERK_ISSUER"),
+		})
+		if err != nil {
+			logger.Error("failed to initialize Clerk JWKS verifier", "error", err)
+			os.Exit(1)
+		}
+		tokenVerifier = v
+		logger.Info("configured Clerk JWKS verifier", "jwksUrl", jwksURL)
+	} else {
+		logger.Warn("CLERK_JWKS_URL not set; protected endpoints will reject bearer tokens")
+	}
+
 	router := httpapi.NewRouter(httpapi.Config{
 		Store:           st,
 		MediaStore:      mediaStore,
+		TokenVerifier:   tokenVerifier,
 		LocalMediaDir:   localMediaDir,
 		AllowedOrigins:  allowedOrigins,
 		UploadRateLimit: rateLimit,

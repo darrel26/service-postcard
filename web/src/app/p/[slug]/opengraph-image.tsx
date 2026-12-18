@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import { getPostcard } from "@/lib/api";
-import { normalizeThemeRecipe, SURFACE_TOKENS } from "@/lib/themes";
+import { normalizeThemeSnapshot } from "@/lib/themes";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -18,12 +18,13 @@ export default async function OpenGraphImage({
   let cardBg = "#fcf9f2";
   let textColor = "#2b2119";
   let accentColor = "#a8382b";
+  let airMailLabel = "AIR MAIL";
+  let correspondenceLabel = "POSTCARD INVITATION";
 
   try {
     const postcard = await getPostcard(slug);
     if (postcard) {
-      const theme = normalizeThemeRecipe(postcard.theme);
-      const surface = SURFACE_TOKENS[theme.surface];
+      const snap = normalizeThemeSnapshot(postcard.theme);
       title = postcard.content.title || title;
       sender = postcard.content.senderName
         ? `From ${postcard.content.senderName}`
@@ -32,10 +33,12 @@ export default async function OpenGraphImage({
         [postcard.content.eventDate, postcard.content.location]
           .filter(Boolean)
           .join(" · ") || subtitle;
-      bg = surface.deskBg;
-      cardBg = surface.cardBg;
-      textColor = surface.textPrimary;
-      accentColor = surface.accentColor;
+      bg = snap.surface.deskBg;
+      cardBg = snap.surface.cardBg;
+      textColor = snap.surface.textPrimary;
+      accentColor = snap.surface.accentColor;
+      airMailLabel = snap.labels.airMail || airMailLabel;
+      correspondenceLabel = snap.labels.correspondence || correspondenceLabel;
     }
   } catch {
     // Use fallback stationery styling if API is unreachable
@@ -79,8 +82,8 @@ export default async function OpenGraphImage({
               color: accentColor,
             }}
           >
-            <span>POSTCARD INVITATION</span>
-            <span>AIR MAIL</span>
+            <span>{correspondenceLabel}</span>
+            <span>{airMailLabel}</span>
           </div>
 
           <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>

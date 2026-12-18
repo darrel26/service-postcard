@@ -111,3 +111,90 @@ func TestSanitizeAcceptsPNGAndResizesLargeImage(t *testing.T) {
 		t.Fatalf("expected resized 1600x800, got %dx%d", clean.Width, clean.Height)
 	}
 }
+
+func TestSanitizePreservesPNGAlphaTransparency(t *testing.T) {
+	img := image.NewNRGBA(image.Rect(0, 0, 16, 16))
+	// Half transparent, half opaque red
+	img.SetNRGBA(0, 0, color.NRGBA{R: 0, G: 0, B: 0, A: 0})
+	img.SetNRGBA(1, 1, color.NRGBA{R: 255, G: 0, B: 0, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatalf("encode transparent png: %v", err)
+	}
+
+	clean, err := SanitizeBytes(buf.Bytes())
+	if err != nil {
+		t.Fatalf("SanitizeBytes failed: %v", err)
+	}
+	if clean.ContentType != "image/png" {
+		t.Fatalf("expected image/png, got %s", clean.ContentType)
+	}
+	decoded, err := png.Decode(bytes.NewReader(clean.Data))
+	if err != nil {
+		t.Fatalf("decode sanitized png: %v", err)
+	}
+	_, _, _, a0 := decoded.At(0, 0).RGBA()
+	_, _, _, a1 := decoded.At(1, 1).RGBA()
+	if a0 != 0 || a1 != 0xFFFF {
+		t.Fatalf("alpha channel not preserved: (0,0)=%d (1,1)=%d", a0, a1)
+	}
+}
+
+func TestValidateFontBytes(t *testing.T) {
+	validWoff2 := make([]byte, 64)
+	copy(validWoff2[:4], []byte("wOF2"))
+	asset, err := ValidateFontBytes(validWoff2)
+	if err != nil {
+		t.Fatalf("expected valid woff2, got %v", err)
+	}
+	if asset.ContentType != "font/woff2" || asset.Ext != ".woff2" {
+		t.Fatalf("unexpected font asset: %+v", asset)
+	}
+
+	// Disguised HTML
+	if _, err := ValidateFontBytes([]byte("<html><script>alert(1)</script></html>")); !errors.Is(err, ErrUnsupportedFontType) {
+		t.Fatalf("expected ErrUnsupportedFontType for HTML, got %v", err)
+	}
+
+	// Oversized
+	oversized := make([]byte, MaxFontBytes+1)
+	copy(oversized[:4], []byte("wOF2"))
+	if _, err := ValidateFontBytes(oversized); !errors.Is(err, ErrFontTooLarge) {
+		t.Fatalf("expected ErrFontTooLarge, got %v", err)
+	}
+}
+
+func TestValidateAudioBytes(t *testing.T) {
+	cases := []struct {
+		name string
+		data []byte
+		ct   string
+		ext  string
+	}{
+		{"mp3-id3", append([]byte("ID3\x03\x00"), make([]byte, 16)...), "audio/mpeg", ".mp3"},
+		{"mp3-sync", append([]byte{0xFF, 0xFB, 0x90, 0x00}, make([]byte, 16)...), "audio/mpeg", ".mp3"},
+		{"ogg", append([]byte("OggS"), make([]byte, 16)...), "audio/ogg", ".ogg"},
+		{"m4a", append([]byte{0x00, 0x00, 0x00, 0x20, 'f', 't', 'y', 'p', 'M', '4', 'A', ' '}, make([]byte, 16)...), "audio/mp4", ".m4a"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			asset, err := ValidateAudioBytes(tc.data)
+			if err != nil {
+				t.Fatalf("expected valid %s, got %v", tc.name, err)
+			}
+			if asset.ContentType != tc.ct || asset.Ext != tc.ext {
+				t.Fatalf("unexpected audio result: %+v", asset)
+			}
+		})
+	}
+
+	if _, err := ValidateAudioBytes([]byte("<html>not audio</html>")); !errors.Is(err, ErrUnsupportedAudioType) {
+		t.Fatalf("expected ErrUnsupportedAudioType for HTML, got %v", err)
+	}
+
+	oversized := make([]byte, MaxAudioBytes+1)
+	copy(oversized[:3], []byte("ID3"))
+	if _, err := ValidateAudioBytes(oversized); !errors.Is(err, ErrAudioTooLarge) {
+		t.Fatalf("expected ErrAudioTooLarge, got %v", err)
+	}
+}

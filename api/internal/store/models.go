@@ -20,9 +20,19 @@ const (
 	RSVPStatusGoing    = "going"
 	RSVPStatusMaybe    = "maybe"
 	RSVPStatusDeclined = "declined"
+
+	StatusDraft     = "draft"
+	StatusPublished = "published"
+	StatusArchived  = "archived"
+
+	FontSourceGoogle = "google"
+	FontSourceWOFF2  = "woff2"
 )
 
-var ErrNotFound = errors.New("not found")
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
+)
 
 type Postcard struct {
 	ID            string          `json:"id"`
@@ -31,8 +41,66 @@ type Postcard struct {
 	ThemeJSON     json.RawMessage `json:"theme"`
 	ContentJSON   json.RawMessage `json:"content"`
 	PhotoURL      string          `json:"photoUrl,omitempty"`
+	OwnerUserID   string          `json:"ownerUserId,omitempty"`
 	HostTokenHash string          `json:"-"`
 	CreatedAt     time.Time       `json:"createdAt"`
+}
+
+type PostcardWithSummary struct {
+	Postcard Postcard    `json:"postcard"`
+	Summary  RSVPSummary `json:"summary"`
+}
+
+type Font struct {
+	ID            string          `json:"id"`
+	Slug          string          `json:"slug"`
+	Name          string          `json:"name"`
+	Source        string          `json:"source"`
+	CSSFamily     string          `json:"cssFamily"`
+	GoogleWeights json.RawMessage `json:"googleWeights"`
+	FileURL       string          `json:"fileUrl,omitempty"`
+	Status        string          `json:"status"`
+	SortOrder     int             `json:"sortOrder"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+}
+
+type StickerPack struct {
+	ID          string    `json:"id"`
+	Slug        string    `json:"slug"`
+	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
+	CoverURL    string    `json:"coverUrl,omitempty"`
+	Status      string    `json:"status"`
+	SortOrder   int       `json:"sortOrder"`
+	Stickers    []Sticker `json:"stickers"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+}
+
+type Sticker struct {
+	ID             string    `json:"id"`
+	PackID         string    `json:"packId"`
+	Label          string    `json:"label"`
+	ImageURL       string    `json:"imageUrl"`
+	Width          int       `json:"width"`
+	Height         int       `json:"height"`
+	DefaultScale   float64   `json:"defaultScale"`
+	DefaultTiltDeg float64   `json:"defaultTiltDeg"`
+	SortOrder      int       `json:"sortOrder"`
+	CreatedAt      time.Time `json:"createdAt"`
+}
+
+type ThemeWorld struct {
+	ID        string          `json:"id"`
+	Slug      string          `json:"slug"`
+	Name      string          `json:"name"`
+	Tagline   string          `json:"tagline"`
+	Status    string          `json:"status"`
+	SortOrder int             `json:"sortOrder"`
+	Config    json.RawMessage `json:"config"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
 }
 
 type RSVP struct {

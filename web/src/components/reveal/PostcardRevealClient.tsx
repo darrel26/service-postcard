@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { CheckCircle2, RotateCw, Send } from "lucide-react";
 import {
@@ -9,22 +9,29 @@ import {
   type PostcardRecord,
   type RSVPStatus,
 } from "@/lib/api";
-import { normalizeThemeRecipe, SURFACE_TOKENS } from "@/lib/themes";
+import { normalizeThemeSnapshot } from "@/lib/themes";
+import { AmbientLayer } from "@/components/stationery/AmbientLayer";
 import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
 import { FlippablePostcard } from "@/components/stationery/FlippablePostcard";
 import {
   PostcardBackFace,
   PostcardFrontFace,
 } from "@/components/stationery/PostcardCardFaces";
+import { StickerCanvas } from "@/components/stationery/StickerCanvas";
+import {
+  ThemeAudioPlayer,
+  type ThemeAudioHandle,
+} from "@/components/stationery/ThemeAudioPlayer";
 
 export function PostcardRevealClient({
   postcard,
 }: {
   postcard: PostcardRecord;
 }) {
-  const theme = normalizeThemeRecipe(postcard.theme);
-  const surface = SURFACE_TOKENS[theme.surface];
+  const snapshot = normalizeThemeSnapshot(postcard.theme);
+  const { surface, envelope } = snapshot;
 
+  const audioRef = useRef<ThemeAudioHandle | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
 
@@ -36,6 +43,12 @@ export function PostcardRevealClient({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function handleUnseal() {
+    setIsUnsealed(true);
+    // Start uploaded R2 audio synchronously inside the wax-seal tap gesture.
+    audioRef.current?.playFromGesture();
+  }
 
   async function handleSubmitRSVP(e: FormEvent) {
     e.preventDefault();
@@ -65,20 +78,26 @@ export function PostcardRevealClient({
 
   return (
     <main
-      className="min-h-screen px-4 py-12 sm:px-6 transition-colors duration-300"
+      className="relative min-h-screen px-4 py-12 sm:px-6 transition-colors duration-300"
       style={{
         backgroundColor: surface.deskBg,
+        backgroundImage: surface.deskTextureUrl
+          ? `url("${surface.deskTextureUrl}")`
+          : undefined,
+        backgroundSize: "cover",
         color: surface.textPrimary,
       }}
     >
-      <div className="mx-auto max-w-2xl space-y-8">
+      <AmbientLayer effect={snapshot.ambientEffect} />
+
+      <div className="relative z-10 mx-auto max-w-2xl space-y-8">
         <EnvelopeScene
-          envelopeId={theme.envelope}
-          motionMood={theme.motionMood}
+          envelope={envelope}
+          motionMood={snapshot.motionMood}
           senderLabel={postcard.content.senderName}
           recipientLabel={postcard.content.recipientName}
           isUnsealed={isUnsealed}
-          onUnseal={() => setIsUnsealed(true)}
+          onUnseal={handleUnseal}
         >
           <div className="space-y-4">
             <div className="flex justify-end">
@@ -94,20 +113,44 @@ export function PostcardRevealClient({
 
             <FlippablePostcard
               isFlipped={isFlipped}
-              motionMood={theme.motionMood}
+              motionMood={snapshot.motionMood}
               front={
                 <PostcardFrontFace
-                  theme={theme}
+                  theme={snapshot}
                   content={postcard.content}
                   photoUrl={postcard.photoUrl}
+                  overlay={
+                    <StickerCanvas
+                      face="front"
+                      stickers={snapshot.placedStickers}
+                      motionMood={snapshot.motionMood}
+                    />
+                  }
                 />
               }
               back={
-                <PostcardBackFace theme={theme} content={postcard.content} />
+                <PostcardBackFace
+                  theme={snapshot}
+                  content={postcard.content}
+                  overlay={
+                    <StickerCanvas
+                      face="back"
+                      stickers={snapshot.placedStickers}
+                      motionMood={snapshot.motionMood}
+                    />
+                  }
+                />
               }
             />
           </div>
         </EnvelopeScene>
+
+        {/* Theme Audio Player (R2 wax-seal audio control or validated Spotify compact embed) */}
+        <ThemeAudioPlayer
+          ref={audioRef}
+          audio={snapshot.audio}
+          accentColor={surface.accentColor}
+        />
 
         {isUnsealed && (
           <section

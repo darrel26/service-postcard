@@ -2,10 +2,10 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { getMoodSprings } from "@/lib/motion-presets";
-import type { EnvelopeToken, MotionMood } from "@/lib/themes";
+import type { EnvelopeConfig, MotionMood } from "@/lib/themes";
 
 interface WaxSealProps {
-  envelope: EnvelopeToken;
+  envelope: EnvelopeConfig;
   motionMood: MotionMood;
   label?: string;
   onBreak: () => void;
@@ -45,8 +45,17 @@ export function WaxSeal({
           "inset 0 2px 6px rgba(255,255,255,0.28), inset 0 -4px 8px rgba(0,0,0,0.28), 0 8px 20px rgba(0,0,0,0.24)",
       }}
     >
-      <span className="flex h-14 w-14 flex-col items-center justify-center rounded-full border border-current/35 text-[11px] font-serif uppercase tracking-[0.18em]">
-        {label}
+      <span className="flex h-14 w-14 flex-col items-center justify-center overflow-hidden rounded-full border border-current/35 text-[11px] font-serif uppercase tracking-[0.18em]">
+        {envelope.waxSealIconUrl ? (
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src={envelope.waxSealIconUrl}
+            alt="Wax seal emblem"
+            className="h-9 w-9 object-contain"
+          />
+        ) : (
+          label
+        )}
       </span>
     </motion.button>
   );

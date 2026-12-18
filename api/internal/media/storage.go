@@ -25,6 +25,15 @@ func NewObjectKey(ext string) string {
 	return "uploads/" + uuid.NewString() + ext
 }
 
+// NewPrefixedObjectKey returns a random UUID object key under the given clean prefix.
+func NewPrefixedObjectKey(prefix, ext string) string {
+	cleanPrefix := strings.Trim(prefix, "/")
+	if cleanPrefix == "" {
+		cleanPrefix = "uploads"
+	}
+	return cleanPrefix + "/" + uuid.NewString() + ext
+}
+
 type R2Config struct {
 	AccountID       string
 	AccessKeyID     string

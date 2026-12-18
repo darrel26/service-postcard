@@ -47,8 +47,15 @@ func newTestRouter(t *testing.T, uploadLimit int) (http.Handler, *mockObjectStor
 
 	ms := &mockObjectStore{}
 	h := NewRouter(Config{
-		Store:           st,
-		MediaStore:      ms,
+		Store:      st,
+		MediaStore: ms,
+		TokenVerifier: &staticTestVerifier{
+			tokens: map[string]*AuthUser{
+				"party-1": {UserID: "user_party_1", Role: RolePartyholder},
+				"party-2": {UserID: "user_party_2", Role: RolePartyholder},
+				"admin-1": {UserID: "user_admin_1", Role: RoleAdmin},
+			},
+		},
 		AllowedOrigins:  []string{"http://localhost:3000"},
 		UploadRateLimit: uploadLimit,
 		UploadWindow:    time.Minute,
@@ -56,14 +63,30 @@ func newTestRouter(t *testing.T, uploadLimit int) (http.Handler, *mockObjectStor
 	return h, ms
 }
 
+func withBearer(req *http.Request, token string) *http.Request {
+	req.Header.Set("Authorization", "Bearer "+token)
+	return req
+}
+
 func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 	h, _ := newTestRouter(t, 10)
 
+	// 0. Unauthenticated postcard creation must fail with 401
+	unauthCreate := httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+		"mode": "personal",
+		"content": {"title": "Coffee?", "message": "Hi"}
+	}`))
+	unauthCreateRec := httptest.NewRecorder()
+	h.ServeHTTP(unauthCreateRec, unauthCreate)
+	if unauthCreateRec.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for unauthenticated postcard creation, got %d", unauthCreateRec.Code)
+	}
+
 	// 1. Validation error: empty message
-	badReq := httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+	badReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
 		"mode": "personal",
 		"content": {"title": "Coffee?", "message": "   "}
-	}`))
+	}`)), "party-1")
 	badRec := httptest.NewRecorder()
 	h.ServeHTTP(badRec, badReq)
 	if badRec.Code != http.StatusBadRequest {
@@ -71,7 +94,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 	}
 
 	// 2. Create personal postcard
-	createPersonal := httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+	createPersonal := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
 		"mode": "personal",
 		"theme": {"presetId": "vintage-air-mail"},
 		"content": {
@@ -82,7 +105,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 			"eventDate": "Sunday 10:30 AM",
 			"location": "Blue Bottle Cafe"
 		}
-	}`))
+	}`)), "party-1")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, createPersonal)
 	if rec.Code != http.StatusCreated {
@@ -156,9 +179,26 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 		t.Fatalf("unexpected manage payload: %+v", managed)
 	}
 
+	// 7b. Authorized host manage via owner JWT, forbidden for other partyholder, allowed for admin
+	ownerRec := httptest.NewRecorder()
+	h.ServeHTTP(ownerRec, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug+"/manage", nil), "party-1"))
+	if ownerRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for owner JWT manage, got %d", ownerRec.Code)
+	}
+	otherRec := httptest.NewRecorder()
+	h.ServeHTTP(otherRec, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug+"/manage", nil), "party-2"))
+	if otherRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-owner JWT manage, got %d", otherRec.Code)
+	}
+	adminRec := httptest.NewRecorder()
+	h.ServeHTTP(adminRec, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug+"/manage", nil), "admin-1"))
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for admin JWT manage, got %d", adminRec.Code)
+	}
+
 	// 8. Group postcard with multiple guests
 	groupRec := httptest.NewRecorder()
-	h.ServeHTTP(groupRec, httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+	h.ServeHTTP(groupRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
 		"mode": "group",
 		"theme": {"presetId": "midnight-candlelight"},
 		"content": {
@@ -166,7 +206,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 			"message": "Celebrate under the stars.",
 			"senderName": "Jordan"
 		}
-	}`)))
+	}`)), "party-2"))
 	if groupRec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 for group postcard, got %d", groupRec.Code)
 	}
@@ -231,7 +271,7 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 
 	// 1. Disguised SVG labeled as image/png must be rejected with 415 and write nothing
 	svgBody, svgCT := makeMultipartUpload(t, "evil.png", "image/png", []byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`))
-	svgReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads", svgBody)
+	svgReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", svgBody), "party-1")
 	svgReq.Header.Set("Content-Type", svgCT)
 	svgReq.RemoteAddr = "198.51.100.10:1234"
 	svgRec := httptest.NewRecorder()
@@ -246,7 +286,7 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 	// 2. Valid JPEG upload succeeds with UUID key and isolated media origin
 	jpgBytes := makeTinyJPEG(t)
 	jpgBody, jpgCT := makeMultipartUpload(t, "../../etc/passwd.jpg", "image/jpeg", jpgBytes)
-	jpgReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads", jpgBody)
+	jpgReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", jpgBody), "party-1")
 	jpgReq.Header.Set("Content-Type", jpgCT)
 	jpgReq.RemoteAddr = "198.51.100.10:1235"
 	jpgRec := httptest.NewRecorder()
@@ -265,7 +305,7 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 
 	// 3. Third request from same IP hits rate limit (limit=2) -> 429
 	rlBody, rlCT := makeMultipartUpload(t, "ok.jpg", "image/jpeg", jpgBytes)
-	rlReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads", rlBody)
+	rlReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", rlBody), "party-1")
 	rlReq.Header.Set("Content-Type", rlCT)
 	rlReq.RemoteAddr = "198.51.100.10:1236"
 	rlRec := httptest.NewRecorder()
@@ -276,11 +316,229 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 
 	// 4. Oversized upload from a different IP -> 413
 	bigPayload := make([]byte, media.MaxUploadBytes+100*1024)
-	bigReq := httptest.NewRequest(http.MethodPost, "/api/v1/uploads", bytes.NewReader(bigPayload))
+	bigReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/uploads", bytes.NewReader(bigPayload)), "party-1")
 	bigReq.RemoteAddr = "198.51.100.99:9999"
 	bigRec := httptest.NewRecorder()
 	h.ServeHTTP(bigRec, bigReq)
 	if bigRec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("expected 413 for oversized upload, got %d: %s", bigRec.Code, bigRec.Body.String())
+	}
+}
+
+func TestCatalogAdminRBACAndCRUD(t *testing.T) {
+	h, _ := newTestRouter(t, 10)
+
+	// 1. Public catalog returns seeded 6 themes and 4 fonts
+	catRec := httptest.NewRecorder()
+	h.ServeHTTP(catRec, httptest.NewRequest(http.MethodGet, "/api/v1/catalog", nil))
+	if catRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on catalog, got %d", catRec.Code)
+	}
+	var cat catalogResponse
+	if err := json.Unmarshal(catRec.Body.Bytes(), &cat); err != nil {
+		t.Fatalf("decode catalog: %v", err)
+	}
+	if len(cat.Themes) != 6 || len(cat.Fonts) != 4 {
+		t.Fatalf("expected 6 themes & 4 fonts, got %d themes & %d fonts", len(cat.Themes), len(cat.Fonts))
+	}
+
+	// 2. RBAC on admin endpoints: 401 without token, 403 for partyholder
+	rec401 := httptest.NewRecorder()
+	h.ServeHTTP(rec401, httptest.NewRequest(http.MethodGet, "/api/v1/admin/themes", nil))
+	if rec401.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on admin endpoint without token, got %d", rec401.Code)
+	}
+	rec403 := httptest.NewRecorder()
+	h.ServeHTTP(rec403, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/admin/themes", nil), "party-1"))
+	if rec403.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on admin endpoint for partyholder, got %d", rec403.Code)
+	}
+
+	// 3. Admin creates font, sticker pack + sticker, and theme world
+	fontRec := httptest.NewRecorder()
+	h.ServeHTTP(fontRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/fonts", strings.NewReader(`{
+		"slug":"noto-serif-jp","name":"Noto Serif JP","source":"google","cssFamily":"Noto Serif JP","googleWeights":[400,700],"status":"published"
+	}`)), "admin-1"))
+	if fontRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating font, got %d: %s", fontRec.Code, fontRec.Body.String())
+	}
+
+	packRec := httptest.NewRecorder()
+	h.ServeHTTP(packRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs", strings.NewReader(`{
+		"slug":"hk-neon","name":"Hong Kong Neon","status":"published"
+	}`)), "admin-1"))
+	if packRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating pack, got %d: %s", packRec.Code, packRec.Body.String())
+	}
+	var pack store.StickerPack
+	_ = json.Unmarshal(packRec.Body.Bytes(), &pack)
+
+	stkRec := httptest.NewRecorder()
+	h.ServeHTTP(stkRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs/"+pack.ID+"/stickers", strings.NewReader(`{
+		"label":"Neon Sign","imageUrl":"https://media.postcard.example/assets/neon.png","defaultScale":1.0,"defaultTiltDeg":-3
+	}`)), "admin-1"))
+	if stkRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating sticker, got %d: %s", stkRec.Code, stkRec.Body.String())
+	}
+
+	// 4. Reject invalid Spotify URL on theme creation
+	badThemeRec := httptest.NewRecorder()
+	h.ServeHTTP(badThemeRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/themes", strings.NewReader(`{
+		"slug":"bad-spotify","name":"Bad Spotify","status":"published",
+		"config":{"audio":{"kind":"spotify","spotifyUrl":"https://evil.example/track/123"}}
+	}`)), "admin-1"))
+	if badThemeRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid Spotify URL, got %d: %s", badThemeRec.Code, badThemeRec.Body.String())
+	}
+
+	// 5. Accept valid Spotify URL on theme creation
+	goodThemeRec := httptest.NewRecorder()
+	h.ServeHTTP(goodThemeRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/themes", strings.NewReader(`{
+		"slug":"hk-night","name":"Hong Kong Night","status":"published",
+		"config":{"audio":{"kind":"spotify","spotifyUrl":"https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"}}
+	}`)), "admin-1"))
+	if goodThemeRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid theme, got %d: %s", goodThemeRec.Code, goodThemeRec.Body.String())
+	}
+
+	// 6. Enforce 12-sticker cap on postcard creation
+	stickers := make([]string, 13)
+	for i := range stickers {
+		stickers[i] = `{"face":"front","xPct":50,"yPct":50,"scale":1,"rotationDeg":0}`
+	}
+	tooManyStickersRec := httptest.NewRecorder()
+	h.ServeHTTP(tooManyStickersRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+		"mode":"personal",
+		"theme":{"placedStickers":[`+strings.Join(stickers, ",")+`]},
+		"content":{"title":"Hi","message":"Hello"}
+	}`)), "party-1"))
+	if tooManyStickersRec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for 13 stickers, got %d: %s", tooManyStickersRec.Code, tooManyStickersRec.Body.String())
+	}
+
+	// 7. Admin font & audio upload validation
+	woff2 := make([]byte, 64)
+	copy(woff2[:4], []byte("wOF2"))
+	fontUpRec := httptest.NewRecorder()
+	h.ServeHTTP(fontUpRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/font", bytes.NewReader(woff2)), "admin-1"))
+	if fontUpRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid woff2 upload, got %d: %s", fontUpRec.Code, fontUpRec.Body.String())
+	}
+
+	badAudioRec := httptest.NewRecorder()
+	h.ServeHTTP(badAudioRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/audio", strings.NewReader("<html>nope</html>")), "admin-1"))
+	if badAudioRec.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("expected 415 for disguised HTML audio upload, got %d", badAudioRec.Code)
+	}
+}
+
+func TestEndToEndAdminCatalogToAttenderSnapshotPreservation(t *testing.T) {
+	h, _ := newTestRouter(t, 20)
+
+	// 1. Admin creates Font, Sticker Pack + Stickers, and Theme World
+	fontRec := httptest.NewRecorder()
+	h.ServeHTTP(fontRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/fonts", strings.NewReader(`{
+		"slug":"hk-display","name":"HK Display","source":"google","cssFamily":"Noto Sans HK","googleWeights":[400,700],"status":"published"
+	}`)), "admin-1"))
+	if fontRec.Code != http.StatusCreated {
+		t.Fatalf("create font failed: %d %s", fontRec.Code, fontRec.Body.String())
+	}
+
+	packRec := httptest.NewRecorder()
+	h.ServeHTTP(packRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs", strings.NewReader(`{
+		"slug":"hk-pack","name":"HK Pack","status":"published"
+	}`)), "admin-1"))
+	if packRec.Code != http.StatusCreated {
+		t.Fatalf("create pack failed: %d %s", packRec.Code, packRec.Body.String())
+	}
+	var pack store.StickerPack
+	_ = json.Unmarshal(packRec.Body.Bytes(), &pack)
+
+	stkRec := httptest.NewRecorder()
+	h.ServeHTTP(stkRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs/"+pack.ID+"/stickers", strings.NewReader(`{
+		"label":"Tram","imageUrl":"https://media.postcard.example/assets/tram.png","defaultScale":1,"defaultTiltDeg":-4
+	}`)), "admin-1"))
+	if stkRec.Code != http.StatusCreated {
+		t.Fatalf("create sticker failed: %d %s", stkRec.Code, stkRec.Body.String())
+	}
+
+	themeRec := httptest.NewRecorder()
+	h.ServeHTTP(themeRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/themes", strings.NewReader(`{
+		"slug":"hk-neon-world","name":"Hong Kong Neon","tagline":"Electric harbor nights","status":"published",
+		"config":{
+			"surface":{"deskBg":"#0d0f18","cardBg":"#171a29","cardBorder":"#ff3e7f","textPrimary":"#ffffff","textMuted":"#c3c9d9","accentColor":"#00f0ff","isDark":true},
+			"audio":{"kind":"spotify","spotifyUrl":"https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"},
+			"ambientEffect":{"kind":"soft-glow","color":"#ff3e7f","intensity":0.35}
+		}
+	}`)), "admin-1"))
+	if themeRec.Code != http.StatusCreated {
+		t.Fatalf("create theme failed: %d %s", themeRec.Code, themeRec.Body.String())
+	}
+	var theme store.ThemeWorld
+	_ = json.Unmarshal(themeRec.Body.Bytes(), &theme)
+
+	// 2. Partyholder publishes a postcard mixing stickers on both front and back faces
+	createRec := httptest.NewRecorder()
+	h.ServeHTTP(createRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+		"mode":"group",
+		"theme":{
+			"version":2,
+			"themeWorldSlug":"hk-neon-world",
+			"surface":{"deskBg":"#0d0f18","cardBg":"#171a29","cardBorder":"#ff3e7f","textPrimary":"#ffffff","textMuted":"#c3c9d9","accentColor":"#00f0ff","isDark":true},
+			"audio":{"kind":"spotify","spotifyUrl":"https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"},
+			"placedStickers":[
+				{"id":"p1","stickerId":"s1","imageUrl":"https://media.postcard.example/assets/tram.png","label":"Tram","face":"front","xPct":25,"yPct":30,"scale":1.1,"rotationDeg":-4,"zIndex":1},
+				{"id":"p2","stickerId":"s2","imageUrl":"https://media.postcard.example/assets/neon.png","label":"Neon","face":"back","xPct":75,"yPct":70,"scale":0.9,"rotationDeg":6,"zIndex":2}
+			]
+		},
+		"content":{"title":"Midnight Dim Sum","message":"Meet at Central Pier!","senderName":"Kai"}
+	}`)), "party-1"))
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("publish postcard failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	var created createPostcardResponse
+	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+
+	// 3. Anonymous attender views postcard and submits RSVP
+	rsvpRec := httptest.NewRecorder()
+	h.ServeHTTP(rsvpRec, httptest.NewRequest(http.MethodPost, "/api/v1/postcards/"+created.Slug+"/rsvps", strings.NewReader(`{
+		"guestName":"Mei","status":"going","note":"Can't wait!"
+	}`)))
+	if rsvpRec.Code != http.StatusCreated {
+		t.Fatalf("anonymous RSVP failed: %d %s", rsvpRec.Code, rsvpRec.Body.String())
+	}
+
+	// 4. Admin archives the Theme World
+	archiveRec := httptest.NewRecorder()
+	h.ServeHTTP(archiveRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/themes/"+theme.ID, strings.NewReader(`{
+		"slug":"hk-neon-world","name":"Hong Kong Neon","tagline":"Archived","status":"archived",
+		"config":{"surface":{"deskBg":"#0d0f18"}}
+	}`)), "admin-1"))
+	if archiveRec.Code != http.StatusOK {
+		t.Fatalf("archive theme failed: %d %s", archiveRec.Code, archiveRec.Body.String())
+	}
+
+	// 5. Public catalog omits the archived theme, while the sent postcard snapshot remains intact
+	catRec := httptest.NewRecorder()
+	h.ServeHTTP(catRec, httptest.NewRequest(http.MethodGet, "/api/v1/catalog", nil))
+	if strings.Contains(catRec.Body.String(), "hk-neon-world") {
+		t.Fatalf("expected archived theme to be omitted from public catalog")
+	}
+
+	cardRec := httptest.NewRecorder()
+	h.ServeHTTP(cardRec, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug, nil))
+	if cardRec.Code != http.StatusOK {
+		t.Fatalf("fetch sent postcard after archive failed: %d", cardRec.Code)
+	}
+	body := cardRec.Body.String()
+	if !strings.Contains(body, "hk-neon-world") || !strings.Contains(body, "tram.png") || !strings.Contains(body, "neon.png") {
+		t.Fatalf("sent postcard frozen snapshot did not remain intact: %s", body)
+	}
+
+	// 6. Partyholder sees their postcard & RSVP count on /api/v1/me/postcards
+	meRec := httptest.NewRecorder()
+	h.ServeHTTP(meRec, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/me/postcards", nil), "party-1"))
+	if meRec.Code != http.StatusOK || !strings.Contains(meRec.Body.String(), "Midnight Dim Sum") {
+		t.Fatalf("expected partyholder dashboard to list postcard, got %d: %s", meRec.Code, meRec.Body.String())
 	}
 }
