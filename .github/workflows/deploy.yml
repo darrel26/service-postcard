@@ -126,9 +126,9 @@ jobs:
           cd /opt/service-postcard
           printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
-            docker compose -f compose.prod.yaml --env-file .env.prod pull
+            docker compose -f compose.prod.yaml pull
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
-            docker compose -f compose.prod.yaml --env-file .env.prod up -d --remove-orphans
+            docker compose -f compose.prod.yaml up -d --remove-orphans
           docker image prune -f
           EOF
 

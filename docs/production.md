@@ -113,12 +113,16 @@ cd /opt/infra
 docker compose up -d
 ```
 
-### F. Configure Application Secrets (`/opt/service-postcard/.env.prod`)
+### F. Configure Separated Application Secrets (`/opt/service-postcard/`)
 
-Copy [`deploy/.env.prod.example`](../deploy/.env.prod.example) to `/opt/service-postcard/.env.prod`, fill in your Supabase, Clerk, and DuckDNS values, and lock down file permissions:
+Keep backend and frontend secrets strictly isolated (least privilege — `web` never receives `DATABASE_URL` or `SUPABASE_SECRET_KEY`, and `api` never receives `CLERK_SECRET_KEY`):
+
+1. Copy [`deploy/.env.api.example`](../deploy/.env.api.example) → `/opt/service-postcard/.env.api`
+2. Copy [`deploy/.env.web.example`](../deploy/.env.web.example) → `/opt/service-postcard/.env.web`
+3. Restrict permissions on both files:
 
 ```bash
-chmod 600 /opt/service-postcard/.env.prod
+chmod 600 /opt/service-postcard/.env.api /opt/service-postcard/.env.web
 ```
 
 > **Production fail-fast guard:** `compose.prod.yaml` sets `APP_ENV=production`. The Go API will refuse to start if `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, or a valid non-localhost `CORS_ALLOWED_ORIGINS` are missing.
@@ -151,8 +155,8 @@ Configure these in **GitHub Repository Settings → Secrets and variables → Ac
 - **Rollback to a previous commit SHA:**
   ```bash
   cd /opt/service-postcard
-  IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml --env-file .env.prod pull
-  IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml --env-file .env.prod up -d
+  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml pull
+  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml up -d
   ```
 - **Adding a second app on the same VPS:**
   1. Attach the new app's container to the external `edge` network.
