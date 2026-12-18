@@ -1,6 +1,6 @@
 # Local Development Guide
 
-Run the full `service-postcard` stack locally using the root [`Makefile`](../Makefile). By default, `api/` creates a local SQLite database (`api/data/postcards.db`), seeds the six starter Theme Worlds and default fonts automatically, and stores uploaded media on local disk (`api/data/uploads`).
+Run the full `service-postcard` stack locally using the root [`Makefile`](../Makefile). Connect `api/` to a local PostgreSQL instance (`supabase start` or Docker Postgres via `DATABASE_URL`)—on startup it creates all 6 tables with RLS enabled and seeds the six starter Theme Worlds and default fonts automatically. Uploaded media defaults to local disk (`api/data/uploads`) unless `SUPABASE_URL` and `SUPABASE_SECRET_KEY` are set.
 
 Make sure you have completed [Setup & Configuration](./setup.md) (Go `1.26+`, Bun `1.3+`, and Clerk keys).
 
@@ -16,8 +16,8 @@ Make sure you have completed [Setup & Configuration](./setup.md) (Go `1.26+`, Bu
      │                   v
      └── JSON API & Uploads (NEXT_PUBLIC_API_BASE_URL) ──> Go API (api/, :8080)
                                                              ├── Clerk JWKS verifier
-                                                             ├── SQLite: api/data/postcards.db
-                                                             └── Media:  api/data/uploads
+                                                             ├── PostgreSQL: Supabase / local Postgres (DATABASE_URL)
+                                                             └── Media:  api/data/uploads (or Supabase Storage)
                                                                          (served at /media/*)
 ```
 
@@ -46,7 +46,7 @@ Edit `web/.env.local` with your Clerk keys (`NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`,
 | `make lint` | Run `go vet ./...` and `bun run lint`. |
 | `make build` | Build `api/bin/server` and run `bun run build`. |
 | `make verify` | Run `make test`, `make lint`, and `make build` in sequence. |
-| `make clean-data` | Delete `api/data` (local SQLite DB + local uploads; re-seeded on next startup). |
+| `make clean-data` | Delete `api/data` (local uploads directory). |
 | `make clean` | Delete build artifacts (`api/bin`, `web/.next`). |
 
 Start the full stack in one terminal:
@@ -96,6 +96,7 @@ curl -i -X POST http://localhost:8080/api/v1/postcards \
 | `403 Forbidden` on `/admin` | Clerk user lacks `public_metadata.role = "admin"` or session token doesn't include `public_metadata` | Follow [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin), then sign out and sign back in. |
 | Changes in `api/.env` have no effect | Running `go run ./cmd/server` directly instead of `make dev` / `make api` | Use `make dev` or `make api`, or run `set -a; source api/.env; set +a` before `go run`. |
 | Browser shows CORS error calling `:8080` | Frontend origin differs from `CORS_ALLOWED_ORIGINS` (e.g. `127.0.0.1` vs `localhost`) | Open `http://localhost:3000` or add your origin to `CORS_ALLOWED_ORIGINS`. |
-| `failed to initialize R2 store: incomplete R2 configuration` | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` are set, but `R2_PUBLIC_BASE_URL` is empty | Set `R2_PUBLIC_BASE_URL`, or unset the `R2_*` vars to use local disk fallback. |
+| `failed to initialize Supabase Storage store: incomplete Supabase Storage configuration` | Only one of `SUPABASE_URL` or `SUPABASE_SECRET_KEY` is set | Set both `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, or unset both to use local disk fallback. |
 | `address already in use` on `:8080` or `:3000` | Another local process is bound to the port | Stop the conflicting process, or override `PORT` in `api/.env` (and `NEXT_PUBLIC_API_BASE_URL` in `web/.env.local`). For `:3000`, run `cd web && bun run dev -- -p 3001` and update `CORS_ALLOWED_ORIGINS` (in `api/.env`) + `NEXT_PUBLIC_SITE_URL` (in `web/.env.local`). |
-| Want a fresh local database & uploads | Stale local dev data | Stop the server and run `make clean-data` (recreated and re-seeded on next start). |
+| `DATABASE_URL is required` on startup | `DATABASE_URL` is unset or not a `postgres://` URL in `api/.env` | Start local Postgres (`supabase start` or Docker `postgres:16`) and set `DATABASE_URL` in `api/.env`. |
+| Want a fresh local uploads directory | Stale local uploaded files | Stop the server and run `make clean-data`. |

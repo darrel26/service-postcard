@@ -1,16 +1,16 @@
 # Setup & Configuration
 
-Prerequisites, external service setup (Clerk and Cloudflare R2), and environment variable reference for both `api/` and `web/`.
+Prerequisites, external service setup (Clerk and Supabase), and environment variable reference for both `api/` and `web/`.
 
 ## 1. Local Prerequisites (Linux & macOS)
 
 | Tool | Version | Required | Notes |
 | --- | --- | --- | --- |
-| **Go** | `1.26.0+` | Yes | Uses pure-Go SQLite (`modernc.org/sqlite`); no C compiler / CGO required. |
+| **Go** | `1.26.0+` | Yes | Pure-Go PostgreSQL driver (`pgx/v5`); no C compiler / CGO required. |
 | **Bun** | `1.3.0+` | Yes | Manages `web/bun.lock`, runs Next.js 15, ESLint, and `bun test`. |
 | **Make** | Any | Recommended | Powers `make setup`, `make dev`, `make verify`, etc. |
 | `curl` | Any | Required for `make dev` | Used by `make dev` health checks and API smoke tests. |
-| `sqlite3` | Any | Optional | Inspecting or backing up `api/data/postcards.db`. |
+| **Supabase CLI** or **Docker** | Any | Required for local dev/tests | Runs local PostgreSQL (`supabase start` on `:54322` or `docker run postgres:16`). |
 | `exiftool` | Any | Optional | Verifying EXIF stripping on uploaded images. |
 
 ```bash
@@ -54,28 +54,42 @@ Both `web/src/middleware.ts` and `api/internal/http/auth.go` check Clerk JWT ses
 
 ---
 
-## 3. Media Storage & Cloudflare R2 Setup
+## 3. Supabase Database & Media Storage Setup
+
+### A. PostgreSQL Database (`DATABASE_URL`)
+`api/` requires a PostgreSQL connection URL in `DATABASE_URL` and automatically initializes all 6 tables (`postcards`, `rsvps`, `fonts`, `sticker_packs`, `stickers`, `theme_worlds`), enables default-deny Row-Level Security (`ENABLE ROW LEVEL SECURITY`) on every table, and seeds starter fonts and Theme Worlds on startup.
+
+- **Local development & tests:** Run `supabase start` (default DB URL `postgres://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable`) or start a local Docker Postgres container:
+  ```bash
+  docker run --name postcard-pg -e POSTGRES_PASSWORD=postgres -p 54322:5432 -d postgres:16
+  ```
+- **Production (Supabase):** Open Supabase Dashboard → **Connect** → copy the **Transaction Pooler** (`:6543`) or **Session Pooler** (`:5432`) connection string with `?sslmode=require` into `DATABASE_URL`. The Go store uses `pgx/v5` simple protocol mode so it works safely with both poolers.
+- **RLS safety:** All 6 tables have RLS enabled with zero public/anon policies so Supabase's PostgREST Data API cannot read `postcards.host_token_hash` or `rsvps`.
+
+### B. Media Storage (Supabase Storage)
 
 On startup, `api/` automatically selects its media backend from environment variables:
 
 ```text
-  R2_ACCOUNT_ID + R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY all set?
-       ├── YES ──> Cloudflare R2 (also requires R2_PUBLIC_BASE_URL)
-       └── NO  ──> Local disk fallback (./data/uploads served at /media/*)
+  SUPABASE_URL and SUPABASE_SECRET_KEY:
+       ├── BOTH SET ──> Supabase Storage (bucket: SUPABASE_STORAGE_BUCKET)
+       ├── ONE SET  ──> Fail fast (startup error to prevent silent misconfiguration)
+       └── NEITHER  ──> Local disk fallback (./data/uploads served at /media/*)
 ```
 
-Local development works out of the box with zero cloud storage setup. For production (or testing R2 locally), configure a Cloudflare R2 bucket (10 GB free tier):
+Local development works out of the box with zero cloud storage setup. For production (or testing Supabase Storage locally), configure a Supabase Storage bucket:
 
-1. **Create the bucket:** Cloudflare Dashboard → **R2 Object Storage** → **Create bucket** (e.g., `service-postcard-media`).
-2. **Attach an isolated public media origin:** Open bucket → **Settings** → **Public Access**:
-   - **Production:** Click **Connect Domain** and attach a dedicated subdomain (e.g., `media.example.com`) so uploaded media is isolated from your app's cookies and DOM.
-   - **Staging only:** Enable the `r2.dev` subdomain (`https://pub-<id>.r2.dev`).
-   - Save the base URL (no trailing slash) as `R2_PUBLIC_BASE_URL`.
-3. **Create a scoped API token:** **R2 Object Storage** → **Overview** → **Manage R2 API Tokens** → **Create API token**:
-   - Permissions: **Object Read & Write**
-   - Scope: **Apply to specific buckets only** → select your bucket
-   - Save **Access Key ID** (`R2_ACCESS_KEY_ID`), **Secret Access Key** (`R2_SECRET_ACCESS_KEY`), and **Account ID** (`R2_ACCOUNT_ID`).
-4. **No bucket CORS or expiry rules needed:** Clients upload through the Go API (never directly to R2), which validates/sanitizes files server-side and stores them permanently under random UUID keys with `Cache-Control: public, max-age=31536000, immutable` and `X-Content-Type-Options: nosniff`.
+1. **Create a public bucket:** Supabase Dashboard → **Storage** → **New bucket**:
+   - Name: `service-postcard-media` (or set `SUPABASE_STORAGE_BUCKET` to match)
+   - Toggle **Public bucket** **ON** so recipients can load photos, stickers, fonts, and audio directly from Supabase's isolated public origin (`https://<project-ref>.supabase.co/storage/v1/object/public/<bucket>/...`).
+   - *(Optional MIME allowlist)* If you restrict allowed MIME types on the bucket, include all 7 supported types: `image/jpeg`, `image/png`, `image/webp`, `font/woff2`, `audio/mpeg`, `audio/ogg`, `audio/mp4`.
+2. **Keep write access server-only (RLS):** Do **not** add `INSERT`, `UPDATE`, or `DELETE` RLS policies for `anon` or `authenticated` roles. Clients upload through the Go API (never directly to Supabase), which validates/sanitizes files server-side and writes using your secret/service-role key under random UUID keys with `Cache-Control: public, max-age=31536000, immutable`. Supabase's public storage endpoint serves objects with `X-Content-Type-Options: nosniff` and `Access-Control-Allow-Origin: *` (supporting cross-origin `.woff2` font loading).
+3. **Copy credentials into `api/.env`:** Supabase Dashboard → **Project Settings** → **API**:
+   - **Project URL** → `SUPABASE_URL`
+   - **Secret key** (`sb_secret_...`) or legacy `service_role` key → `SUPABASE_SECRET_KEY`
+   - *(Optional)* `SUPABASE_PUBLIC_BASE_URL` if serving the bucket through a custom domain or CDN (defaults to `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_STORAGE_BUCKET}`).
+
+> **Supabase free-tier caveats:** The Supabase Free plan includes 1 GB storage, 5 GB egress/month (+ 5 GB cached egress), and auto-pauses inactive projects after 7 days (which breaks media URLs until unpaused). Immutable `Cache-Control` headers maximize CDN cache hits; consider a paid Supabase plan for production traffic.
 
 ---
 
@@ -91,19 +105,19 @@ Template: [`api/.env.example`](../api/.env.example)
 | --- | --- | --- | --- | --- |
 | `PORT` | `8080` | Optional | Optional | HTTP listen port. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Optional | **Required** | Comma-separated allowed browser origins (no trailing slash). |
-| `DATABASE_URL` | `./data/postcards.db` | Optional | **Required** | Local SQLite file path (auto-migrated in WAL mode; seeds starter themes & fonts on fresh DB). |
+| `DATABASE_URL` | *(empty)* | **Required** | **Required** | PostgreSQL connection URL (`postgres://` or `postgresql://`; local Supabase/Docker in dev, Supavisor pooler in prod). |
+| `TEST_DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable` | Optional | Unused | PostgreSQL URL used by `go test ./...` (creates and drops an isolated schema per test). |
 | `CLERK_JWKS_URL` | *(empty)* | Required for auth | **Required** | Clerk JWKS endpoint used for stateless JWT verification. |
 | `CLERK_ISSUER` | *(empty)* | Optional | Recommended | Expected JWT `iss` claim (enforced when set). |
 | `UPLOAD_RATE_LIMIT_PER_MIN` | `10` | Optional | Optional | Max `POST /api/v1/uploads` requests per client IP per minute. |
-| `LOCAL_MEDIA_DIR` | `./data/uploads` | Optional | Unused\* | Local disk directory for uploads when R2 is unset. |
-| `LOCAL_MEDIA_BASE_URL` | `http://localhost:<PORT>/media` | Optional | Unused\* | Public base URL for local uploads when R2 is unset. |
-| `R2_ACCOUNT_ID` | *(empty)* | Optional | **Required** | Cloudflare Account ID. |
-| `R2_ACCESS_KEY_ID` | *(empty)* | Optional | **Required** | R2 S3-compatible Access Key ID. |
-| `R2_SECRET_ACCESS_KEY` | *(empty)* | Optional | **Required** | R2 S3-compatible Secret Access Key. |
-| `R2_BUCKET_NAME` | `service-postcard-media` | Optional | Optional | Target R2 bucket name. |
-| `R2_PUBLIC_BASE_URL` | *(empty)* | Optional | **Required** | Isolated public R2 origin (startup fails if R2 creds are set without this). |
+| `LOCAL_MEDIA_DIR` | `./data/uploads` | Optional | Unused\* | Local disk directory for uploads when Supabase Storage is unset. |
+| `LOCAL_MEDIA_BASE_URL` | `http://localhost:<PORT>/media` | Optional | Unused\* | Public base URL for local uploads when Supabase Storage is unset. |
+| `SUPABASE_URL` | *(empty)* | Optional | **Required** | Supabase project URL (e.g. `https://<project-ref>.supabase.co`). |
+| `SUPABASE_SECRET_KEY` | *(empty)* | Optional | **Required** | Server-side Supabase secret API key (`sb_secret_...`) or legacy `service_role` key. |
+| `SUPABASE_STORAGE_BUCKET` | `service-postcard-media` | Optional | Optional | Target public Supabase Storage bucket name. |
+| `SUPABASE_PUBLIC_BASE_URL` | `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_STORAGE_BUCKET}` | Optional | Optional | Optional custom public media origin override. |
 
-*\*Ignored when R2 credentials are configured.*
+*\*Ignored when Supabase Storage credentials are configured.*
 
 ### Frontend (`web/`)
 

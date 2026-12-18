@@ -20,9 +20,12 @@ make build  # go build ./cmd/server && bun run build
 
 ## 2. Automated Backend Tests (`api/`)
 
-All Go tests run against in-memory SQLite (`:memory:`), `httptest`, and mock object stores/JWT verifiers—no external Clerk or R2 services required.
+Go backend tests run against a real PostgreSQL instance configured via `TEST_DATABASE_URL` (defaulting to local Supabase Postgres at `postgres://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable`), using an isolated temporary schema per test that is dropped automatically on cleanup. No external Clerk or Supabase Storage services are required.
 
 ```bash
+# Start local Postgres if not already running (or use `supabase start`)
+docker run --name postcard-pg -e POSTGRES_PASSWORD=postgres -p 54322:5432 -d postgres:16
+
 cd api
 go test ./...
 
@@ -32,7 +35,7 @@ go test -race -v ./...
 
 | Package | Coverage |
 | --- | --- |
-| `internal/store` | SQLite migrations, starter theme/font seeding, postcard CRUD, RSVP summaries, SHA-256 legacy host tokens, catalog CRUD (fonts, sticker packs, themes) |
+| `internal/store` | PostgreSQL schema initialization & RLS verification (`rowsecurity = true`), starter theme/font seeding, postcard CRUD, RSVP summaries, SHA-256 legacy host tokens, catalog CRUD, SQLSTATE `23505` conflict mapping |
 | `internal/media` | 5 MB image cap, JPEG/PNG/WebP magic-byte checks, alpha preservation for PNG/WebP, SVG/HTML/PDF/GIF rejection, 4096px bomb guard, EXIF stripping, `.woff2` (2 MB) and `MP3/OGG/M4A` (5 MB) validation |
 | `internal/http` | `router.go` endpoints, Clerk JWKS verification & role extraction (`401`/`403`), `personal` & `group` modes, hybrid owner/admin/legacy-token management auth, Spotify URL validation, admin catalog CRUD, `429` upload rate limiting |
 
@@ -81,5 +84,5 @@ Acquire a valid bearer token (`TOKEN`) from an active Clerk session (or test via
 ### C. Full User, Admin & Accessibility Flow
 - [ ] **Backoffice live sync:** In `/admin`, publish a new Font, Sticker Pack, or Theme World and confirm it appears immediately in `/create` without restarting or redeploying.
 - [ ] **Studio & both-sides stickers:** In `/create`, pick a Theme World, place stickers on both front and back faces (verify 12-sticker cap), and publish in both `personal` and `group` modes.
-- [ ] **Reveal, 3D flip & audio:** Open `/p/<slug>`, tap the wax seal (confirm uploaded R2 audio starts with mute toggle, or Spotify embed renders), flip to the back face (verify no front-face bleed-through and back stickers render cleanly), and submit an RSVP.
+- [ ] **Reveal, 3D flip & audio:** Open `/p/<slug>`, tap the wax seal (confirm uploaded audio starts with mute toggle, or Spotify embed renders), flip to the back face (verify no front-face bleed-through and back stickers render cleanly), and submit an RSVP.
 - [ ] **Reduced motion:** Enable `prefers-reduced-motion: reduce` in OS/DevTools, reload `/p/<slug>`, and verify opacity crossfades replace 3D flips and ambient particle effects do not animate.

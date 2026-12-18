@@ -34,7 +34,7 @@ Every catalog entity (Font, Sticker Pack, Theme World) has a status:
 ### Fonts (`Fonts` tab)
 Add typography options selectable in Theme Worlds and the studio:
 - **Google Fonts (`source: "google"`):** Provide a display name, CSS font family (e.g., `Noto Serif JP`), and weights (e.g., `[400, 700]`).
-- **Custom `.woff2` Fonts (`source: "woff2"`):** Upload a `.woff2` file via the upload control (stored in R2/local media) and save the CSS family name.
+- **Custom `.woff2` Fonts (`source: "woff2"`):** Upload a `.woff2` file via the upload control (stored in Supabase Storage/local media) and save the CSS family name.
 
 ### Sticker Packs (`Sticker Packs` tab)
 Create themed collections of transparent stickers (partyholders can mix stickers from any published pack on both front and back faces, up to 12 stickers per postcard):

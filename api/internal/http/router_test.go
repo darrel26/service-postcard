@@ -39,11 +39,7 @@ func (m *mockObjectStore) Put(_ context.Context, key string, data []byte, conten
 
 func newTestRouter(t *testing.T, uploadLimit int) (http.Handler, *mockObjectStore) {
 	t.Helper()
-	st, err := store.Open(context.Background(), ":memory:")
-	if err != nil {
-		t.Fatalf("open memory store: %v", err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
+	st := store.OpenTest(t)
 
 	ms := &mockObjectStore{}
 	h := NewRouter(Config{

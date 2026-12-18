@@ -6,15 +6,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func isUniqueConstraintErr(err error) bool {
 	if err == nil {
 		return false
 	}
-	return strings.Contains(strings.ToLower(err.Error()), "unique constraint")
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 // --- Fonts ---
@@ -36,7 +38,7 @@ func (s *Store) CreateFont(ctx context.Context, f *Font) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO fonts (id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
 		f.ID, f.Slug, f.Name, f.Source, f.CSSFamily, string(f.GoogleWeights), f.FileURL, f.Status, f.SortOrder,
 		f.CreatedAt.UTC().Format(time.RFC3339Nano),
 		f.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -58,8 +60,8 @@ func (s *Store) UpdateFont(ctx context.Context, f *Font) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE fonts
-		 SET slug = ?, name = ?, source = ?, css_family = ?, google_weights_json = ?, file_url = ?, status = ?, sort_order = ?, updated_at = ?
-		 WHERE id = ?`,
+		 SET slug = $1, name = $2, source = $3, css_family = $4, google_weights_json = $5, file_url = $6, status = $7, sort_order = $8, updated_at = $9
+		 WHERE id = $10`,
 		f.Slug, f.Name, f.Source, f.CSSFamily, string(f.GoogleWeights), f.FileURL, f.Status, f.SortOrder,
 		f.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		f.ID,
@@ -81,7 +83,7 @@ func (s *Store) UpdateFont(ctx context.Context, f *Font) error {
 }
 
 func (s *Store) DeleteFont(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM fonts WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM fonts WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete font: %w", err)
 	}
@@ -99,7 +101,7 @@ func (s *Store) GetFontByID(ctx context.Context, id string) (*Font, error) {
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at
-		 FROM fonts WHERE id = ?`,
+		 FROM fonts WHERE id = $1`,
 		id,
 	)
 	return scanFontRow(row)
@@ -179,7 +181,7 @@ func (s *Store) CreateStickerPack(ctx context.Context, p *StickerPack) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO sticker_packs (id, slug, name, description, cover_url, status, sort_order, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		p.ID, p.Slug, p.Name, p.Description, p.CoverURL, p.Status, p.SortOrder,
 		p.CreatedAt.UTC().Format(time.RFC3339Nano),
 		p.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -201,8 +203,8 @@ func (s *Store) UpdateStickerPack(ctx context.Context, p *StickerPack) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE sticker_packs
-		 SET slug = ?, name = ?, description = ?, cover_url = ?, status = ?, sort_order = ?, updated_at = ?
-		 WHERE id = ?`,
+		 SET slug = $1, name = $2, description = $3, cover_url = $4, status = $5, sort_order = $6, updated_at = $7
+		 WHERE id = $8`,
 		p.Slug, p.Name, p.Description, p.CoverURL, p.Status, p.SortOrder,
 		p.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		p.ID,
@@ -224,7 +226,7 @@ func (s *Store) UpdateStickerPack(ctx context.Context, p *StickerPack) error {
 }
 
 func (s *Store) DeleteStickerPack(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM sticker_packs WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sticker_packs WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete sticker pack: %w", err)
 	}
@@ -242,7 +244,7 @@ func (s *Store) GetStickerPackByID(ctx context.Context, id string) (*StickerPack
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, name, description, cover_url, status, sort_order, created_at, updated_at
-		 FROM sticker_packs WHERE id = ?`,
+		 FROM sticker_packs WHERE id = $1`,
 		id,
 	)
 	pack, err := scanStickerPackRow(row)
@@ -327,7 +329,7 @@ func (s *Store) CreateSticker(ctx context.Context, st *Sticker) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO stickers (id, pack_id, label, image_url, width, height, default_scale, default_tilt_deg, sort_order, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		st.ID, st.PackID, st.Label, st.ImageURL, st.Width, st.Height, st.DefaultScale, st.DefaultTiltDeg, st.SortOrder,
 		st.CreatedAt.UTC().Format(time.RFC3339Nano),
 	)
@@ -344,8 +346,8 @@ func (s *Store) UpdateSticker(ctx context.Context, st *Sticker) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE stickers
-		 SET label = ?, image_url = ?, width = ?, height = ?, default_scale = ?, default_tilt_deg = ?, sort_order = ?
-		 WHERE id = ?`,
+		 SET label = $1, image_url = $2, width = $3, height = $4, default_scale = $5, default_tilt_deg = $6, sort_order = $7
+		 WHERE id = $8`,
 		st.Label, st.ImageURL, st.Width, st.Height, st.DefaultScale, st.DefaultTiltDeg, st.SortOrder, st.ID,
 	)
 	if err != nil {
@@ -362,7 +364,7 @@ func (s *Store) UpdateSticker(ctx context.Context, st *Sticker) error {
 }
 
 func (s *Store) DeleteSticker(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM stickers WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM stickers WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete sticker: %w", err)
 	}
@@ -381,7 +383,7 @@ func (s *Store) ListStickersByPackID(ctx context.Context, packID string) ([]Stic
 		ctx,
 		`SELECT id, pack_id, label, image_url, width, height, default_scale, default_tilt_deg, sort_order, created_at
 		 FROM stickers
-		 WHERE pack_id = ?
+		 WHERE pack_id = $1
 		 ORDER BY sort_order ASC, created_at ASC`,
 		packID,
 	)
@@ -434,7 +436,7 @@ func (s *Store) CreateThemeWorld(ctx context.Context, tw *ThemeWorld) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO theme_worlds (id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		tw.ID, tw.Slug, tw.Name, tw.Tagline, tw.Status, tw.SortOrder, string(tw.Config),
 		tw.CreatedAt.UTC().Format(time.RFC3339Nano),
 		tw.UpdatedAt.UTC().Format(time.RFC3339Nano),
@@ -456,8 +458,8 @@ func (s *Store) UpdateThemeWorld(ctx context.Context, tw *ThemeWorld) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE theme_worlds
-		 SET slug = ?, name = ?, tagline = ?, status = ?, sort_order = ?, config_json = ?, updated_at = ?
-		 WHERE id = ?`,
+		 SET slug = $1, name = $2, tagline = $3, status = $4, sort_order = $5, config_json = $6, updated_at = $7
+		 WHERE id = $8`,
 		tw.Slug, tw.Name, tw.Tagline, tw.Status, tw.SortOrder, string(tw.Config),
 		tw.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		tw.ID,
@@ -479,7 +481,7 @@ func (s *Store) UpdateThemeWorld(ctx context.Context, tw *ThemeWorld) error {
 }
 
 func (s *Store) DeleteThemeWorld(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM theme_worlds WHERE id = ?`, id)
+	res, err := s.db.ExecContext(ctx, `DELETE FROM theme_worlds WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("delete theme world: %w", err)
 	}
@@ -497,7 +499,7 @@ func (s *Store) GetThemeWorldByID(ctx context.Context, id string) (*ThemeWorld, 
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at
-		 FROM theme_worlds WHERE id = ?`,
+		 FROM theme_worlds WHERE id = $1`,
 		id,
 	)
 	return scanThemeWorldRow(row)
@@ -611,8 +613,9 @@ func (s *Store) seedDefaultCatalog(ctx context.Context) error {
 		for _, f := range defaultFonts {
 			if _, err := s.db.ExecContext(
 				ctx,
-				`INSERT OR IGNORE INTO fonts (id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)`,
+				`INSERT INTO fonts (id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, '', $7, $8, $9, $10)
+				 ON CONFLICT DO NOTHING`,
 				f.ID, f.Slug, f.Name, f.Source, f.CSSFamily, string(f.GoogleWeights), f.Status, f.SortOrder, now, now,
 			); err != nil {
 				return fmt.Errorf("seed font %s: %w", f.Slug, err)
@@ -629,8 +632,9 @@ func (s *Store) seedDefaultCatalog(ctx context.Context) error {
 		for _, tw := range starterThemes {
 			if _, err := s.db.ExecContext(
 				ctx,
-				`INSERT OR IGNORE INTO theme_worlds (id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO theme_worlds (id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+				 ON CONFLICT DO NOTHING`,
 				tw.ID, tw.Slug, tw.Name, tw.Tagline, tw.Status, tw.SortOrder, string(tw.Config), now, now,
 			); err != nil {
 				return fmt.Errorf("seed theme world %s: %w", tw.Slug, err)

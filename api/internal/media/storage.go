@@ -4,18 +4,23 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/credentials"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/google/uuid"
 )
 
-// ObjectStore persists sanitized images and returns their public URL on an isolated origin.
+const (
+	defaultSupabaseHTTPTimeout = 30 * time.Second
+	maxSupabaseErrorBodyBytes  = 4096
+)
+
+// ObjectStore persists sanitized media assets and returns their public URL on an isolated origin.
 type ObjectStore interface {
 	Put(ctx context.Context, key string, data []byte, contentType string) (string, error)
 }
@@ -34,65 +39,126 @@ func NewPrefixedObjectKey(prefix, ext string) string {
 	return cleanPrefix + "/" + uuid.NewString() + ext
 }
 
-type R2Config struct {
-	AccountID       string
-	AccessKeyID     string
-	SecretAccessKey string
-	BucketName      string
-	PublicBaseURL   string
+type SupabaseConfig struct {
+	ProjectURL    string
+	SecretKey     string
+	BucketName    string
+	PublicBaseURL string
+	HTTPClient    *http.Client
 }
 
-type R2Store struct {
-	client        *s3.Client
+type SupabaseStore struct {
+	projectURL    string
+	secretKey     string
 	bucket        string
 	publicBaseURL string
+	client        *http.Client
 }
 
-func NewR2Store(ctx context.Context, cfg R2Config) (*R2Store, error) {
-	if cfg.AccountID == "" || cfg.AccessKeyID == "" || cfg.SecretAccessKey == "" || cfg.BucketName == "" || cfg.PublicBaseURL == "" {
-		return nil, fmt.Errorf("incomplete R2 configuration")
+func NewSupabaseStore(cfg SupabaseConfig) (*SupabaseStore, error) {
+	projectURL := strings.TrimRight(strings.TrimSpace(cfg.ProjectURL), "/")
+	secretKey := strings.TrimSpace(cfg.SecretKey)
+	bucket := strings.TrimSpace(cfg.BucketName)
+	publicBaseURL := strings.TrimRight(strings.TrimSpace(cfg.PublicBaseURL), "/")
+
+	if projectURL == "" || secretKey == "" || bucket == "" {
+		return nil, fmt.Errorf("incomplete Supabase Storage configuration")
 	}
 
-	endpoint := fmt.Sprintf("https://%s.r2.cloudflarestorage.com", cfg.AccountID)
-	awsCfg, err := config.LoadDefaultConfig(
-		ctx,
-		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(cfg.AccessKeyID, cfg.SecretAccessKey, "")),
-		config.WithRegion("auto"),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("load aws config for R2: %w", err)
+	if err := validateHTTPURL(projectURL); err != nil {
+		return nil, fmt.Errorf("invalid Supabase project URL: %w", err)
+	}
+	if strings.ContainsAny(bucket, `/\`) || bucket == "." || bucket == ".." {
+		return nil, fmt.Errorf("invalid Supabase storage bucket name")
 	}
 
-	client := s3.NewFromConfig(awsCfg, func(o *s3.Options) {
-		o.BaseEndpoint = aws.String(endpoint)
-		o.UsePathStyle = true
-	})
+	if publicBaseURL != "" {
+		if err := validateHTTPURL(publicBaseURL); err != nil {
+			return nil, fmt.Errorf("invalid Supabase public base URL: %w", err)
+		}
+	} else {
+		publicBaseURL = projectURL + "/storage/v1/object/public/" + url.PathEscape(bucket)
+	}
 
-	return &R2Store{
+	client := cfg.HTTPClient
+	if client == nil {
+		client = &http.Client{Timeout: defaultSupabaseHTTPTimeout}
+	}
+
+	return &SupabaseStore{
+		projectURL:    projectURL,
+		secretKey:     secretKey,
+		bucket:        bucket,
+		publicBaseURL: publicBaseURL,
 		client:        client,
-		bucket:        cfg.BucketName,
-		publicBaseURL: strings.TrimRight(cfg.PublicBaseURL, "/"),
 	}, nil
 }
 
-func (r *R2Store) Put(ctx context.Context, key string, data []byte, contentType string) (string, error) {
-	_, err := r.client.PutObject(ctx, &s3.PutObjectInput{
-		Bucket:       aws.String(r.bucket),
-		Key:          aws.String(key),
-		Body:         bytes.NewReader(data),
-		ContentType:  aws.String(contentType),
-		CacheControl: aws.String("public, max-age=31536000, immutable"),
-		Metadata: map[string]string{
-			"x-content-type-options": "nosniff",
-		},
-	})
+func (s *SupabaseStore) Put(ctx context.Context, key string, data []byte, contentType string) (string, error) {
+	escapedKey, err := cleanAndEscapeObjectKey(key)
 	if err != nil {
-		return "", fmt.Errorf("put object to R2: %w", err)
+		return "", err
 	}
-	return r.publicBaseURL + "/" + strings.TrimLeft(key, "/"), nil
+
+	endpoint := fmt.Sprintf("%s/storage/v1/object/%s/%s", s.projectURL, url.PathEscape(s.bucket), escapedKey)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(data))
+	if err != nil {
+		return "", fmt.Errorf("create Supabase Storage upload request: %w", err)
+	}
+
+	if strings.TrimSpace(contentType) == "" {
+		contentType = "application/octet-stream"
+	}
+	req.Header.Set("Authorization", "Bearer "+s.secretKey)
+	req.Header.Set("apikey", s.secretKey)
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Cache-Control", "public, max-age=31536000, immutable")
+	req.Header.Set("x-upsert", "false")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("upload object to Supabase Storage: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
+		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, maxSupabaseErrorBodyBytes))
+		msg := strings.TrimSpace(string(errBody))
+		if msg != "" {
+			return "", fmt.Errorf("put object to Supabase Storage: status %d: %s", resp.StatusCode, msg)
+		}
+		return "", fmt.Errorf("put object to Supabase Storage: status %d", resp.StatusCode)
+	}
+
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxSupabaseErrorBodyBytes))
+	return s.publicBaseURL + "/" + escapedKey, nil
 }
 
-// LocalDiskStore stores sanitized images on local disk for development when R2 is not configured.
+func validateHTTPURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return fmt.Errorf("must be a valid http(s) URL")
+	}
+	return nil
+}
+
+func cleanAndEscapeObjectKey(key string) (string, error) {
+	trimmed := strings.TrimLeft(strings.TrimSpace(key), "/")
+	if trimmed == "" || strings.Contains(trimmed, `\`) {
+		return "", fmt.Errorf("invalid object key")
+	}
+	parts := strings.Split(trimmed, "/")
+	escaped := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part == "" || part == "." || part == ".." {
+			return "", fmt.Errorf("invalid object key")
+		}
+		escaped = append(escaped, url.PathEscape(part))
+	}
+	return strings.Join(escaped, "/"), nil
+}
+
+// LocalDiskStore stores sanitized images on local disk for development when Supabase Storage is not configured.
 type LocalDiskStore struct {
 	dir           string
 	publicBaseURL string

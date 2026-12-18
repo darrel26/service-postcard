@@ -5,7 +5,7 @@ context: |
   Architecture (Path B):
     - Frontend: Next.js (App Router, TypeScript, Tailwind CSS) managed/built with Bun 1.3+, animated with Motion for React (`motion/react`, never deprecated `framer-motion`).
     - Backend: Go 1.26+ HTTP API service (`router.go`, stdlib net/http ServeMux or chi) handling postcard CRUD, dual-mode RSVP (1-to-1 personal & 1-to-many group), rate limiting, and secure image upload sanitization.
-    - Storage: Cloudflare R2 (images served from an isolated media origin) + free-tier SQL database (SQLite/Turso/D1).
+    - Storage: Supabase Storage (media served from an isolated public bucket origin) + Supabase PostgreSQL (`pgx/v5`, Supavisor-compatible, default-deny RLS).
   Security invariants:
     - Never trust client MIME types or filenames on uploads: enforce hard byte cap (5 MB), verify magic bytes (JPEG/PNG/WebP only; reject SVG/HTML/PDF/GIF), decode & re-encode to WebP/JPEG (strips EXIF GPS/camera metadata and neutralizes polyglots), store under random UUID keys with `X-Content-Type-Options: nosniff`.
     - Host management tokens must be cryptographically random and stored hashed in the database.
@@ -13,3 +13,7 @@ context: |
   Skills:
     - Follow `.agents/skills/animate/SKILL.md` for Motion for React v12/v13 API rules.
     - Follow `.agents/skills/postcard-motion/SKILL.md` for tactile envelope, wax seal, 3D flip, and stamp choreography.
+    - Follow `.agents/skills/postcard-font/SKILL.md` for adding Google Fonts or `.woff2` font bundles.
+    - Follow `.agents/skills/postcard-sticker-pack/SKILL.md` for creating sticker pack bundles (BYO or generated transparent cutouts).
+    - Follow `.agents/skills/postcard-theme/SKILL.md` for authoring Theme World bundles.
+    - Follow `.agents/skills/postcard-world-builder/SKILL.md` for orchestrating a complete themed world bundle end-to-end.

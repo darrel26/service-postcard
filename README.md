@@ -23,8 +23,8 @@ A configurable digital postcard and invitation platform combining tactile statio
      │        SSR fetch  │ (API_BASE_URL)
      │                   v
      └── JSON API & Media Uploads ──> api/ (Go 1.26, net/http, Clerk JWKS, sanitizer)
-                                           ├── SQLite (WAL, auto-migrated, seeded catalog)
-                                           └── Media: Cloudflare R2 (prod)
+                                           ├── Database: Supabase PostgreSQL (auto-migrated, RLS-locked, seeded catalog)
+                                           └── Media: Supabase Storage (prod)
                                                       or ./data/uploads (dev)
 ```
 
@@ -33,7 +33,7 @@ A configurable digital postcard and invitation platform combining tactile statio
 ```text
 .
 ├── Makefile    # Unified local dev, test, lint, build, verify, and clean workflows
-├── api/        # Go 1.26 HTTP API (router.go, Clerk JWKS auth, SQLite store, media sanitizer)
+├── api/        # Go 1.26 HTTP API (router.go, Clerk JWKS auth, PostgreSQL store, media sanitizer)
 ├── web/        # Next.js 15 App Router frontend (Bun 1.3+, Tailwind CSS 4, Clerk, motion/react)
 ├── docs/       # Setup, local development, admin operations, testing, and production guides
 └── openspec/   # Authoritative capability specs and change history
@@ -60,8 +60,8 @@ Run `make help` to see all available commands (`make dev`, `make api`, `make web
 
 | Guide | What It Covers |
 | --- | --- |
-| [Setup & Configuration](docs/setup.md) | Prerequisites (Go, Bun), Clerk auth & `admin` role claim setup, Cloudflare R2 setup, and full `api/` + `web/` env tables |
+| [Setup & Configuration](docs/setup.md) | Prerequisites (Go, Bun), Clerk auth & `admin` role claim setup, Supabase Storage setup, and full `api/` + `web/` env tables |
 | [Local Development](docs/development.md) | `Makefile` workflows, local request flow, smoke tests, and troubleshooting |
 | [Admin Backoffice Guide](docs/admin-guide.md) | Granting `admin` access, managing Fonts, Sticker Packs, and Theme Worlds in `/admin`, upload constraints, and `/api/v1/admin/*` reference |
 | [Testing & Verification](docs/testing.md) | `make test` / `make lint` / `make build` / `make verify`, package coverage, and manual RBAC & upload security checklists |
-| [Production Deployment](docs/production.md) | Production topology, build artifacts, Vercel + Go host deploy, SQLite backups, and pre-launch checklist |
+| [Production Deployment](docs/production.md) | Production topology, build artifacts, Vercel + Go host deploy, Supabase Postgres & Storage setup, and pre-launch checklist |

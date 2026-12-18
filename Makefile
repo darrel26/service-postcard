@@ -5,7 +5,7 @@ API_DIR := api
 WEB_DIR := web
 API_BIN := $(API_DIR)/bin/server
 
-.PHONY: help setup dev up run api web test lint build verify clean clean-data
+.PHONY: help setup dev up run api web test lint build verify clean clean-data bundle-validate bundle-push
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -101,10 +101,18 @@ build: ## Build production Go API binary and Next.js bundle
 
 verify: test lint build ## Run all tests, linters, and production builds
 
-clean-data: ## Delete local SQLite database and uploaded media (api/data)
+clean-data: ## Delete local uploaded media directory (api/data)
 	@rm -rf "$(API_DIR)/data"
 	@echo "Removed $(API_DIR)/data"
 
 clean: ## Remove build artifacts (api/bin, web/.next)
 	@rm -rf "$(API_DIR)/bin" "$(WEB_DIR)/.next"
 	@echo "Removed build artifacts"
+
+bundle-validate: ## Validate a catalog bundle offline (BUNDLE=catalog/bundles/<slug>)
+	@test -n "$(BUNDLE)" || { echo "Usage: make bundle-validate BUNDLE=catalog/bundles/<slug>" >&2; exit 1; }
+	@bun catalog/scripts/push-bundle.ts "$(BUNDLE)" --validate
+
+bundle-push: ## Push a catalog bundle to Admin API (BUNDLE=... API_URL=... POSTCARD_ADMIN_TOKEN=...)
+	@test -n "$(BUNDLE)" || { echo "Usage: POSTCARD_ADMIN_TOKEN=... make bundle-push BUNDLE=catalog/bundles/<slug> [API_URL=http://localhost:8080]" >&2; exit 1; }
+	@bun catalog/scripts/push-bundle.ts "$(BUNDLE)" --api-url "$(or $(API_URL),http://localhost:8080)"

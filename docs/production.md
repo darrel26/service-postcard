@@ -2,7 +2,7 @@
 
 How to build, configure, and deploy `service-postcard` on free-tier infrastructure.
 
-Before deploying, complete the Clerk and Cloudflare R2 prerequisites in [Setup & Configuration](./setup.md).
+Before deploying, complete the Clerk and Supabase (PostgreSQL + Storage) prerequisites in [Setup & Configuration](./setup.md).
 
 ## 1. Production Architecture
 
@@ -16,11 +16,11 @@ Before deploying, complete the Clerk and Cloudflare R2 prerequisites in [Setup &
              + Clerk auth  |  & Uploads  |             |  images, .woff2, audio)
                            v             |             v
         +--------------------------+     |     +---------------------------+
-        |   Vercel Hobby (web/)    |     |     |   Cloudflare R2 Bucket    |
+        |   Vercel Hobby (web/)    |     |     |  Supabase Storage Bucket  |
         |   Next.js 15 App Router  |     |     |   Isolated Media Origin   |
-        |   + Clerk Middleware     |     |     |   (media.example.com)     |
+        |   + Clerk Middleware     |     |     |   (*.supabase.co)         |
         +------------+-------------+     |     +-------------^-------------+
-                     |                   |                   | S3 PutObject
+                     |                   |                   | Storage REST API
           HTTPS JSON | (SSR)             |                   | (validated /
                      v                   v                   |  EXIF-stripped)
         +----------------------------------------------------+-------------+
@@ -30,8 +30,8 @@ Before deploying, complete the Clerk and Cloudflare R2 prerequisites in [Setup &
                                              |
                                              v
                                +---------------------------+
-                               |  Mounted Persistent Disk  |
-                               |  SQLite (WAL mode)        |
+                               |   Supabase PostgreSQL     |
+                               |   (Supavisor Pooler + RLS)|
                                +---------------------------+
 ```
 
@@ -82,38 +82,33 @@ bun run start
 
 ### Backend (`api/`) — Free-Tier Go Host (Fly.io / Oracle Free / Koyeb / Render)
 
-1. Point the service to `api/` (build `./cmd/server` as above and run `./bin/server`).
+1. Point the service to `api/` (build `./cmd/server` as above and run `./bin/server`). No persistent disk or volume is required because all state lives in Supabase PostgreSQL and Supabase Storage.
 2. Configure the health check endpoint: `GET /healthz` (`200 OK`, `{"status":"ok"}`).
-3. Mount a **persistent disk/volume** (e.g., `/var/data`) and set `DATABASE_URL=/var/data/postcards.db`. *(Verify persistent volume support on your host's free tier; Oracle Free and Fly.io support volumes, while Render's persistent disks require a paid plan.)*
-4. Set all required production environment variables (see [Setup §4](./setup.md#backend-api)):
+3. Set all required production environment variables (see [Setup §4](./setup.md#backend-api)):
    - `PORT` (use your host's injected `PORT` if provided)
    - `CORS_ALLOWED_ORIGINS=https://postcards.example.com` (exact frontend origin, no trailing slash)
-   - `DATABASE_URL=/var/data/postcards.db`
+   - `DATABASE_URL=postgresql://postgres.<project-ref>:<password>@aws-0-<region>.pooler.supabase.com:6543/postgres?sslmode=require` (Supavisor Transaction or Session Pooler)
    - `CLERK_JWKS_URL=https://<your-clerk-domain>/.well-known/jwks.json`
    - `CLERK_ISSUER=https://<your-clerk-domain>`
-   - `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BASE_URL` (plus optional `R2_BUCKET_NAME`, defaults to `service-postcard-media`)
+   - `SUPABASE_URL`, `SUPABASE_SECRET_KEY` (plus optional `SUPABASE_STORAGE_BUCKET`, defaults to `service-postcard-media`, and optional `SUPABASE_PUBLIC_BASE_URL`)
    - `UPLOAD_RATE_LIMIT_PER_MIN=10` (adjust as needed)
-5. **Clerk production instance:** Ensure you also configure the `public_metadata` session token claim and assign `{"role": "admin"}` to your admin user(s) in your **production** Clerk instance (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)).
+4. **Clerk production instance:** Ensure you also configure the `public_metadata` session token claim and assign `{"role": "admin"}` to your admin user(s) in your **production** Clerk instance (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)).
 
-## 4. Database Persistence & Backup Caveats
+## 4. Database Operations & Supabase Notes
 
-- **Single instance only:** `api/internal/store/sqlite.go` uses local SQLite (`modernc.org/sqlite`) with `MaxOpenConns(1)` and WAL mode. Run **1 instance** attached to a persistent volume—do not horizontally scale multiple replicas against a local SQLite file, and never place `DATABASE_URL` on an ephemeral container filesystem.
-- **Automatic schema migrations & seeding:** On first startup against a fresh DB, the Go API runs schema migrations and seeds the six starter Theme Worlds and default fonts automatically.
-- **Online backups:** Snapshot the live database safely with `sqlite3`:
-
-  ```bash
-  mkdir -p /var/data/backups
-  sqlite3 /var/data/postcards.db ".backup '/var/data/backups/postcards-$(date +%F).db'"
-  ```
+- **Stateless Go API:** Because persistence lives in Supabase PostgreSQL, the Go API can be redeployed or scaled without persistent local volumes.
+- **Automatic schema migrations, RLS & seeding:** On startup, `api/` idempotently ensures all 6 tables and indexes exist, enables Row-Level Security (`ENABLE ROW LEVEL SECURITY`) with zero public/anon policies, and seeds the six starter Theme Worlds and default fonts when empty.
+- **Connection pooling:** `pgx/v5` runs with `QueryExecModeSimpleProtocol` and `MaxOpenConns(10)`, making it compatible with both Supavisor Transaction Pooler (`:6543`) and Session Pooler (`:5432`).
+- **Backups & free-tier caveats:** Managed by Supabase (daily backups on paid plans; free-tier projects auto-pause after 7 days of inactivity).
 
 ## 5. Pre-Launch Checklist
 
 - [ ] `curl -fsS https://api.example.com/healthz` returns `{"status":"ok"}`
 - [ ] `curl -fsS https://api.example.com/api/v1/catalog` returns the seeded starter Theme Worlds and Fonts
-- [ ] Startup logs confirm both `configured Cloudflare R2 media store` and `configured Clerk JWKS verifier`
+- [ ] Startup logs confirm both `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
 - [ ] `CORS_ALLOWED_ORIGINS` matches your exact `https://` frontend origin
 - [ ] Unauthenticated requests to `/create`, `/dashboard`, and `/admin` redirect to sign-in; non-admin users get `403` on `/admin`
-- [ ] Uploading a photo in `/create` returns a URL under `R2_PUBLIC_BASE_URL` with zero EXIF metadata (`exiftool` check)
+- [ ] Uploading a photo in `/create` returns a public Supabase Storage URL (or `SUPABASE_PUBLIC_BASE_URL`) with zero EXIF metadata (`exiftool` check)
 - [ ] Admin can publish a Font, Sticker Pack, or Theme World in `/admin` and see it immediately in `/create`
 - [ ] Full recipient flow verified: `/p/<slug>` (unseal + flip + stickers + audio + RSVP) → `/manage/<slug>` (signed-in owner/admin and legacy `?token=`)
-- [ ] Persistent disk survives a backend restart/redeploy without losing postcards or admin catalog data
+- [ ] Supabase Dashboard confirms all 6 tables (`postcards`, `rsvps`, `fonts`, `sticker_packs`, `stickers`, `theme_worlds`) have Row-Level Security enabled with zero public/anon policies

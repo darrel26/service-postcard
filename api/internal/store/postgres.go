@@ -5,144 +5,156 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"net/url"
 	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-const schemaSQL = `
-CREATE TABLE IF NOT EXISTS postcards (
-	id TEXT PRIMARY KEY,
-	slug TEXT NOT NULL UNIQUE,
-	mode TEXT NOT NULL CHECK (mode IN ('personal', 'group')),
-	theme_json TEXT NOT NULL,
-	content_json TEXT NOT NULL,
-	photo_url TEXT NOT NULL DEFAULT '',
-	owner_user_id TEXT NOT NULL DEFAULT '',
-	host_token_hash TEXT NOT NULL,
-	created_at TEXT NOT NULL
-);
+const (
+	defaultDBMaxOpenConns    = 10
+	defaultDBMaxIdleConns    = 5
+	defaultDBConnMaxLifetime = 30 * time.Minute
+	defaultDBConnMaxIdleTime = 5 * time.Minute
+	defaultDBPingTimeout     = 10 * time.Second
+)
 
-CREATE INDEX IF NOT EXISTS idx_postcards_slug ON postcards(slug);
-
-CREATE TABLE IF NOT EXISTS rsvps (
-	id TEXT PRIMARY KEY,
-	postcard_id TEXT NOT NULL,
-	guest_name TEXT NOT NULL,
-	status TEXT NOT NULL CHECK (status IN ('going', 'maybe', 'declined')),
-	note TEXT NOT NULL DEFAULT '',
-	created_at TEXT NOT NULL,
-	FOREIGN KEY (postcard_id) REFERENCES postcards(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_rsvps_postcard_id ON rsvps(postcard_id, created_at DESC);
-
-CREATE TABLE IF NOT EXISTS fonts (
-	id TEXT PRIMARY KEY,
-	slug TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL,
-	source TEXT NOT NULL CHECK (source IN ('google', 'woff2')),
-	css_family TEXT NOT NULL,
-	google_weights_json TEXT NOT NULL DEFAULT '[]',
-	file_url TEXT NOT NULL DEFAULT '',
-	status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
-	sort_order INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS sticker_packs (
-	id TEXT PRIMARY KEY,
-	slug TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL,
-	description TEXT NOT NULL DEFAULT '',
-	cover_url TEXT NOT NULL DEFAULT '',
-	status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
-	sort_order INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS stickers (
-	id TEXT PRIMARY KEY,
-	pack_id TEXT NOT NULL,
-	label TEXT NOT NULL,
-	image_url TEXT NOT NULL,
-	width INTEGER NOT NULL DEFAULT 0,
-	height INTEGER NOT NULL DEFAULT 0,
-	default_scale REAL NOT NULL DEFAULT 1.0,
-	default_tilt_deg REAL NOT NULL DEFAULT 0,
-	sort_order INTEGER NOT NULL DEFAULT 0,
-	created_at TEXT NOT NULL,
-	FOREIGN KEY (pack_id) REFERENCES sticker_packs(id) ON DELETE CASCADE
-);
-
-CREATE INDEX IF NOT EXISTS idx_stickers_pack_id ON stickers(pack_id, sort_order ASC);
-
-CREATE TABLE IF NOT EXISTS theme_worlds (
-	id TEXT PRIMARY KEY,
-	slug TEXT NOT NULL UNIQUE,
-	name TEXT NOT NULL,
-	tagline TEXT NOT NULL DEFAULT '',
-	status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
-	sort_order INTEGER NOT NULL DEFAULT 0,
-	config_json TEXT NOT NULL,
-	created_at TEXT NOT NULL,
-	updated_at TEXT NOT NULL
-);
-`
+var schemaStatements = []string{
+	`CREATE TABLE IF NOT EXISTS postcards (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		mode TEXT NOT NULL CHECK (mode IN ('personal', 'group')),
+		theme_json TEXT NOT NULL,
+		content_json TEXT NOT NULL,
+		photo_url TEXT NOT NULL DEFAULT '',
+		owner_user_id TEXT NOT NULL DEFAULT '',
+		host_token_hash TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_postcards_slug ON postcards(slug)`,
+	`CREATE INDEX IF NOT EXISTS idx_postcards_owner_user_id ON postcards(owner_user_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS rsvps (
+		id TEXT PRIMARY KEY,
+		postcard_id TEXT NOT NULL REFERENCES postcards(id) ON DELETE CASCADE,
+		guest_name TEXT NOT NULL,
+		status TEXT NOT NULL CHECK (status IN ('going', 'maybe', 'declined')),
+		note TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_rsvps_postcard_id ON rsvps(postcard_id, created_at DESC)`,
+	`CREATE TABLE IF NOT EXISTS fonts (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		source TEXT NOT NULL CHECK (source IN ('google', 'woff2')),
+		css_family TEXT NOT NULL,
+		google_weights_json TEXT NOT NULL DEFAULT '[]',
+		file_url TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS sticker_packs (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		description TEXT NOT NULL DEFAULT '',
+		cover_url TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS stickers (
+		id TEXT PRIMARY KEY,
+		pack_id TEXT NOT NULL REFERENCES sticker_packs(id) ON DELETE CASCADE,
+		label TEXT NOT NULL,
+		image_url TEXT NOT NULL,
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		default_scale DOUBLE PRECISION NOT NULL DEFAULT 1.0,
+		default_tilt_deg DOUBLE PRECISION NOT NULL DEFAULT 0,
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_stickers_pack_id ON stickers(pack_id, sort_order ASC)`,
+	`CREATE TABLE IF NOT EXISTS theme_worlds (
+		id TEXT PRIMARY KEY,
+		slug TEXT NOT NULL UNIQUE,
+		name TEXT NOT NULL,
+		tagline TEXT NOT NULL DEFAULT '',
+		status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
+		sort_order INTEGER NOT NULL DEFAULT 0,
+		config_json TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`ALTER TABLE postcards ENABLE ROW LEVEL SECURITY`,
+	`ALTER TABLE rsvps ENABLE ROW LEVEL SECURITY`,
+	`ALTER TABLE fonts ENABLE ROW LEVEL SECURITY`,
+	`ALTER TABLE sticker_packs ENABLE ROW LEVEL SECURITY`,
+	`ALTER TABLE stickers ENABLE ROW LEVEL SECURITY`,
+	`ALTER TABLE theme_worlds ENABLE ROW LEVEL SECURITY`,
+}
 
 type Store struct {
 	db *sql.DB
 }
 
-// Open opens a SQLite database at dsn (e.g. "./data/postcards.db" or ":memory:") and runs migrations.
+// Open connects to PostgreSQL (Supabase or local Postgres), verifies connectivity,
+// runs idempotent schema initialization + RLS enablement, and seeds starter catalog rows.
 func Open(ctx context.Context, dsn string) (*Store, error) {
-	if dsn == "" {
-		dsn = "./data/postcards.db"
+	return openWithSearchPath(ctx, dsn, "")
+}
+
+func openWithSearchPath(ctx context.Context, dsn, searchPath string) (*Store, error) {
+	trimmed := strings.TrimSpace(dsn)
+	if trimmed == "" {
+		return nil, fmt.Errorf("DATABASE_URL is required and must be a PostgreSQL connection URL")
 	}
 
-	if dsn != ":memory:" && !strings.HasPrefix(dsn, "file:") {
-		dir := filepath.Dir(dsn)
-		if dir != "" && dir != "." {
-			if err := os.MkdirAll(dir, 0o755); err != nil {
-				return nil, fmt.Errorf("create db directory: %w", err)
-			}
-		}
+	parsed, err := url.Parse(trimmed)
+	if err != nil || (parsed.Scheme != "postgres" && parsed.Scheme != "postgresql") || parsed.Host == "" {
+		return nil, fmt.Errorf("DATABASE_URL must be a valid postgres:// or postgresql:// URL")
 	}
 
-	db, err := sql.Open("sqlite", dsn)
+	connCfg, err := pgx.ParseConfig(trimmed)
 	if err != nil {
-		return nil, fmt.Errorf("open sqlite db: %w", err)
+		return nil, fmt.Errorf("parse postgres config: %w", err)
 	}
-
-	// SQLite handles concurrent writers best with a single connection in WAL mode.
-	db.SetMaxOpenConns(1)
-
-	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys = ON;"); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("enable foreign_keys pragma: %w", err)
-	}
-	if dsn != ":memory:" {
-		if _, err := db.ExecContext(ctx, "PRAGMA journal_mode = WAL;"); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("enable WAL pragma: %w", err)
+	// Simple protocol avoids prepared statement cache issues behind Supabase's Supavisor transaction pooler (:6543).
+	connCfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	if searchPath != "" {
+		if connCfg.RuntimeParams == nil {
+			connCfg.RuntimeParams = make(map[string]string)
 		}
+		connCfg.RuntimeParams["search_path"] = searchPath
 	}
 
-	if _, err := db.ExecContext(ctx, schemaSQL); err != nil {
+	db := stdlib.OpenDB(*connCfg)
+	db.SetMaxOpenConns(defaultDBMaxOpenConns)
+	db.SetMaxIdleConns(defaultDBMaxIdleConns)
+	db.SetConnMaxLifetime(defaultDBConnMaxLifetime)
+	db.SetConnMaxIdleTime(defaultDBConnMaxIdleTime)
+
+	pingCtx, cancel := context.WithTimeout(ctx, defaultDBPingTimeout)
+	defer cancel()
+	if err := db.PingContext(pingCtx); err != nil {
 		_ = db.Close()
-		return nil, fmt.Errorf("run schema migrations: %w", err)
+		return nil, fmt.Errorf("ping postgres db: %w", err)
+	}
+
+	for i, stmt := range schemaStatements {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("run schema statement %d: %w", i+1, err)
+		}
 	}
 
 	st := &Store{db: db}
-	if err := st.migratePostcardOwnerColumn(ctx); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("migrate owner_user_id column: %w", err)
-	}
 	if err := st.seedDefaultCatalog(ctx); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("seed default catalog: %w", err)
@@ -158,45 +170,6 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-func (s *Store) migratePostcardOwnerColumn(ctx context.Context) error {
-	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info(postcards);")
-	if err != nil {
-		return fmt.Errorf("inspect postcards columns: %w", err)
-	}
-	defer rows.Close()
-
-	hasOwner := false
-	for rows.Next() {
-		var (
-			cid       int
-			name      string
-			colType   string
-			notNull   int
-			dfltValue sql.NullString
-			pk        int
-		)
-		if err := rows.Scan(&cid, &name, &colType, &notNull, &dfltValue, &pk); err != nil {
-			return fmt.Errorf("scan table_info: %w", err)
-		}
-		if name == "owner_user_id" {
-			hasOwner = true
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return fmt.Errorf("iterate table_info: %w", err)
-	}
-
-	if !hasOwner {
-		if _, err := s.db.ExecContext(ctx, `ALTER TABLE postcards ADD COLUMN owner_user_id TEXT NOT NULL DEFAULT '';`); err != nil {
-			return fmt.Errorf("add owner_user_id column: %w", err)
-		}
-	}
-	if _, err := s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_postcards_owner_user_id ON postcards(owner_user_id, created_at DESC);`); err != nil {
-		return fmt.Errorf("create owner index: %w", err)
-	}
-	return nil
-}
-
 func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) error {
 	if p.CreatedAt.IsZero() {
 		p.CreatedAt = time.Now().UTC()
@@ -204,7 +177,7 @@ func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO postcards (id, slug, mode, theme_json, content_json, photo_url, owner_user_id, host_token_hash, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		p.ID,
 		p.Slug,
 		p.Mode,
@@ -225,7 +198,7 @@ func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (*Postcard, 
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, mode, theme_json, content_json, photo_url, owner_user_id, host_token_hash, created_at
-		 FROM postcards WHERE slug = ?`,
+		 FROM postcards WHERE slug = $1`,
 		slug,
 	)
 
@@ -264,7 +237,7 @@ func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (*Postcard, 
 }
 
 func (s *Store) ListPostcardsByOwner(ctx context.Context, ownerUserID string) ([]PostcardWithSummary, error) {
-	return s.listPostcardsWithSummary(ctx, `WHERE p.owner_user_id = ?`, ownerUserID)
+	return s.listPostcardsWithSummary(ctx, `WHERE p.owner_user_id = $1`, ownerUserID)
 }
 
 func (s *Store) ListAllPostcards(ctx context.Context) ([]PostcardWithSummary, error) {
@@ -338,7 +311,7 @@ func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) error {
 	_, err := s.db.ExecContext(
 		ctx,
 		`INSERT INTO rsvps (id, postcard_id, guest_name, status, note, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		 VALUES ($1, $2, $3, $4, $5, $6)`,
 		r.ID,
 		r.PostcardID,
 		r.GuestName,
@@ -357,7 +330,7 @@ func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) ([
 		ctx,
 		`SELECT id, postcard_id, guest_name, status, note, created_at
 		 FROM rsvps
-		 WHERE postcard_id = ?
+		 WHERE postcard_id = $1
 		 ORDER BY created_at DESC`,
 		postcardID,
 	)

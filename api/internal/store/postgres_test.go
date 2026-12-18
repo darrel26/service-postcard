@@ -7,13 +7,18 @@ import (
 	"testing"
 )
 
+func TestOpenRejectsInvalidDatabaseURL(t *testing.T) {
+	ctx := context.Background()
+	for _, bad := range []string{"", "   ", "./data/postcards.db", ":memory:", "mysql://user:pass@localhost/db"} {
+		if _, err := Open(ctx, bad); err == nil {
+			t.Errorf("Open(%q) expected error, got nil", bad)
+		}
+	}
+}
+
 func TestStorePostcardsAndRSVPs(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatalf("Open(:memory:) failed: %v", err)
-	}
-	defer st.Close()
+	st, dsn, schema := openTestWithSchema(t)
 
 	rawToken, hashHex, err := GenerateHostToken()
 	if err != nil {
@@ -44,6 +49,7 @@ func TestStorePostcardsAndRSVPs(t *testing.T) {
 		ThemeJSON:     json.RawMessage(`{"preset":"vintage-air-mail"}`),
 		ContentJSON:   json.RawMessage(`{"title":"Rooftop Dinner","message":"Join us!"}`),
 		PhotoURL:      "https://media.example.com/uploads/abc.jpg",
+		OwnerUserID:   "user-owner-1",
 		HostTokenHash: hashHex,
 	}
 	if err := st.CreatePostcard(ctx, card); err != nil {
@@ -54,7 +60,7 @@ func TestStorePostcardsAndRSVPs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetPostcardBySlug failed: %v", err)
 	}
-	if got.ID != card.ID || got.Mode != ModeGroup || got.HostTokenHash != hashHex {
+	if got.ID != card.ID || got.Mode != ModeGroup || got.HostTokenHash != hashHex || got.OwnerUserID != "user-owner-1" {
 		t.Fatalf("unexpected postcard: %+v", got)
 	}
 
@@ -94,5 +100,34 @@ func TestStorePostcardsAndRSVPs(t *testing.T) {
 	summary := SummarizeRSVPs(rsvps)
 	if summary.Total != 2 || summary.Going != 1 || summary.Maybe != 1 || summary.Declined != 0 {
 		t.Fatalf("unexpected summary: %+v", summary)
+	}
+
+	// Verify idempotent re-open preserves existing records
+	st2, err := openWithSearchPath(ctx, dsn, schema)
+	if err != nil {
+		t.Fatalf("re-open store on existing schema failed: %v", err)
+	}
+	defer st2.Close()
+
+	gotAgain, err := st2.GetPostcardBySlug(ctx, slug)
+	if err != nil || gotAgain.ID != card.ID {
+		t.Fatalf("expected existing postcard after re-open, got %+v, err=%v", gotAgain, err)
+	}
+
+	// Verify Row-Level Security is enabled on all 6 tables
+	expectedTables := []string{"postcards", "rsvps", "fonts", "sticker_packs", "stickers", "theme_worlds"}
+	for _, tbl := range expectedTables {
+		var rlsEnabled bool
+		err := st.db.QueryRowContext(
+			ctx,
+			`SELECT rowsecurity FROM pg_tables WHERE schemaname = $1 AND tablename = $2`,
+			schema, tbl,
+		).Scan(&rlsEnabled)
+		if err != nil {
+			t.Fatalf("query pg_tables for %s.%s: %v", schema, tbl, err)
+		}
+		if !rlsEnabled {
+			t.Errorf("expected rowsecurity = true on %s.%s, got false", schema, tbl)
+		}
 	}
 }

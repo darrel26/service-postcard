@@ -9,11 +9,7 @@ import (
 
 func TestStoreSeededCatalogAndCRUD(t *testing.T) {
 	ctx := context.Background()
-	st, err := Open(ctx, ":memory:")
-	if err != nil {
-		t.Fatalf("Open failed: %v", err)
-	}
-	defer st.Close()
+	st := OpenTest(t)
 
 	// Verify seeded defaults
 	fonts, err := st.ListFonts(ctx, true)

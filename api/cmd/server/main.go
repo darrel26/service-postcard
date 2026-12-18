@@ -24,7 +24,11 @@ func main() {
 	ctx := context.Background()
 
 	port := envOrDefault("PORT", "8080")
-	dbURL := envOrDefault("DATABASE_URL", "./data/postcards.db")
+	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	if dbURL == "" {
+		logger.Error("DATABASE_URL is required (set a Supabase or local PostgreSQL connection URL)")
+		os.Exit(1)
+	}
 	allowedOrigins := strings.Split(envOrDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000"), ",")
 	rateLimit := 10
 	if rawLimit := os.Getenv("UPLOAD_RATE_LIMIT_PER_MIN"); rawLimit != "" {
@@ -44,20 +48,21 @@ func main() {
 		mediaStore    media.ObjectStore
 		localMediaDir string
 	)
-	if os.Getenv("R2_ACCOUNT_ID") != "" && os.Getenv("R2_ACCESS_KEY_ID") != "" && os.Getenv("R2_SECRET_ACCESS_KEY") != "" {
-		r2Store, err := media.NewR2Store(ctx, media.R2Config{
-			AccountID:       os.Getenv("R2_ACCOUNT_ID"),
-			AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
-			SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
-			BucketName:      envOrDefault("R2_BUCKET_NAME", "service-postcard-media"),
-			PublicBaseURL:   os.Getenv("R2_PUBLIC_BASE_URL"),
+	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
+	supabaseSecretKey := strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY"))
+	if supabaseURL != "" || supabaseSecretKey != "" {
+		sbStore, err := media.NewSupabaseStore(media.SupabaseConfig{
+			ProjectURL:    supabaseURL,
+			SecretKey:     supabaseSecretKey,
+			BucketName:    envOrDefault("SUPABASE_STORAGE_BUCKET", "service-postcard-media"),
+			PublicBaseURL: strings.TrimSpace(os.Getenv("SUPABASE_PUBLIC_BASE_URL")),
 		})
 		if err != nil {
-			logger.Error("failed to initialize R2 store", "error", err)
+			logger.Error("failed to initialize Supabase Storage store", "error", err)
 			os.Exit(1)
 		}
-		mediaStore = r2Store
-		logger.Info("configured Cloudflare R2 media store")
+		mediaStore = sbStore
+		logger.Info("configured Supabase Storage media store")
 	} else {
 		localMediaDir = envOrDefault("LOCAL_MEDIA_DIR", "./data/uploads")
 		localBaseURL := envOrDefault("LOCAL_MEDIA_BASE_URL", "http://localhost:"+port+"/media")
@@ -67,7 +72,7 @@ func main() {
 			os.Exit(1)
 		}
 		mediaStore = diskStore
-		logger.Info("R2 credentials not set; using local disk media store", "dir", localMediaDir)
+		logger.Info("Supabase Storage credentials not set; using local disk media store", "dir", localMediaDir)
 	}
 
 	var tokenVerifier httpapi.TokenVerifier
