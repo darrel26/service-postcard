@@ -32,11 +32,13 @@ A configurable digital postcard and invitation platform combining tactile statio
 
 ```text
 .
+├── .github/    # CI verification (ci.yml) and GHCR + Tailscale VPS deploy (deploy.yml)
 ├── Makefile    # Unified local dev, test, lint, build, verify, and clean workflows
-├── api/        # Go 1.26 HTTP API (router.go, Clerk JWKS auth, PostgreSQL store, media sanitizer)
-├── web/        # Next.js 15 App Router frontend (Bun 1.3+, Tailwind CSS 4, Clerk, motion/react)
+├── api/        # Go 1.26 HTTP API + multi-stage distroless Dockerfile
+├── deploy/     # Shared Caddy edge proxy (infra/) and hardened prod Compose stack
 ├── docs/       # Setup, local development, admin operations, testing, and production guides
-└── openspec/   # Authoritative capability specs and change history
+├── openspec/   # Authoritative capability specs and change history
+└── web/        # Next.js 15 App Router frontend + multi-stage Bun distroless Dockerfile
 ```
 
 ## Quickstart (Local Development)
@@ -48,7 +50,7 @@ Requires **Go 1.26+**, **Bun 1.3+**, and a free **Clerk** development instance (
 make setup
 cp api/.env.example api/.env
 
-# 2. Add your Clerk keys to web/.env.local and CLERK_JWKS_URL to api/.env
+# 2. Start local Postgres (`supabase start`), then add DATABASE_URL & Clerk keys to api/.env and web/.env.local
 
 # 3. Launch both Go API (:8080) and Next.js frontend (:3000)
 make dev
@@ -64,4 +66,5 @@ Run `make help` to see all available commands (`make dev`, `make api`, `make web
 | [Local Development](docs/development.md) | `Makefile` workflows, local request flow, smoke tests, and troubleshooting |
 | [Admin Backoffice Guide](docs/admin-guide.md) | Granting `admin` access, managing Fonts, Sticker Packs, and Theme Worlds in `/admin`, upload constraints, and `/api/v1/admin/*` reference |
 | [Testing & Verification](docs/testing.md) | `make test` / `make lint` / `make build` / `make verify`, package coverage, and manual RBAC & upload security checklists |
-| [Production Deployment](docs/production.md) | Production topology, build artifacts, Vercel + Go host deploy, Supabase Postgres & Storage setup, and pre-launch checklist |
+| [Security Hardening](docs/security-hardening.md) | Security architecture, upload sanitization invariants, RBAC boundaries, and hardening checklist |
+| [Production Deployment](docs/production.md) | Multi-app Lighthouse VPS architecture, DuckDNS + Caddy auto-HTTPS, Tailscale SSH, GitHub Actions CI/CD, rollback, and `k3s` migration path |

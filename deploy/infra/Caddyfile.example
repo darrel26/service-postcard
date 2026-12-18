@@ -7,7 +7,7 @@
 	# email you@example.com
 }
 
-postcard.luminoid.duckdns.org {
+postcard.<your_name>.duckdns.org {
 	encode zstd gzip
 
 	header {
@@ -36,7 +36,7 @@ postcard.luminoid.duckdns.org {
 
 # Example: adding a second application on the same VPS IP (zero extra DuckDNS records needed!)
 #
-# k8s-lab.luminoid.duckdns.org {
+# k8s-lab.<your_name>.duckdns.org {
 # 	encode zstd gzip
 # 	header -Server
 # 	reverse_proxy k8s-lab-api:8080

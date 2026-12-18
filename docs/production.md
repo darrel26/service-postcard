@@ -1,202 +1,181 @@
 # Production Deployment Guide
 
-How to build, harden, and deploy `service-postcard` (`web/` + `api/`) onto a **single multi-app VPS** (Tencent Cloud Lighthouse, Debian 13.2, 2 vCPU / 2 GB RAM / 40 GB SSD) using **Docker Compose + shared Caddy Ingress + DuckDNS + Tailscale + GitHub Actions (GHCR)**, with a clean one-way migration path to **`k3s` / Kubernetes** later.
+Deploy `service-postcard` (`web/` + `api/`) onto a **single multi-app VPS** (Tencent Cloud Lighthouse, Debian 13.2, 2 vCPU / 2 GB RAM / 40 GB SSD) using **Docker Compose + shared Caddy Ingress + DuckDNS + Tailscale + GitHub Actions (GHCR)**. All container images and routing patterns are **Kubernetes (`k3s`)-ready** for a clean future migration.
 
-Before deploying, complete the Clerk and Supabase (PostgreSQL + Storage) prerequisites in [Setup & Configuration](./setup.md).
+Complete the Clerk and Supabase prerequisites in [Setup & Configuration](./setup.md) first.
 
 ---
 
-## 1. Production Architecture (Multi-App VPS)
+## 1. Architecture
 
 ```text
-                       Internet (HTTPS :443 only)
-                                   │
-  postcard.<name>.duckdns.org ─────┼─────▶ Tencent Lighthouse VPS (Jakarta)
-  app2.<name>.duckdns.org     ─────┘       Firewall: ONLY 80/tcp & 443/tcp
-                                           (SSH port 22 closed — Tailscale only)
-                                                   │
-                                                   ▼
-                                   +-------------------------------+
-                                   |  /opt/infra (Shared Caddy)    | ~20 MB RAM
-                                   |  Auto Let's Encrypt HTTPS     |
-                                   |  External Docker net: `edge`  |
-                                   +-------+---------------+-------+
-                                           │               │
-                        /api/*, /healthz   │               │  /* (pages)
-                                           ▼               ▼
-                           +-------------------+       +-------------------+
-                           | postcard-api:8080 |◀─────▶| postcard-web:3000 |
-                           | Go 1.26 distroless|  SSR  | Next 15 + Bun     |
-                           | ~20 MB RAM        | (int) | distroless ~150MB |
-                           +---------+---------+       +-------------------+
-                                     │ HTTPS
-                       ┌─────────────┴─────────────┐
-                       ▼                           ▼
-             Supabase PostgreSQL           Supabase Storage
-             (Supavisor :6543 + RLS)      (Isolated Public Bucket)
+  postcard.<name>.duckdns.org ──┐
+  app2.<name>.duckdns.org     ──┼──▶ VPS :80/:443 (Public TCP 22 closed — Tailscale SSH only)
+                                │         │
+                                │         ▼
+                                │  /opt/infra (Shared Caddy, ~20 MB RAM, net: `edge`)
+                                │    /api/*, /healthz ──▶ postcard-api:8080 (Go 1.26 distroless)
+                                │    /*               ──▶ postcard-web:3000 (Next 15 + Bun distroless)
+                                │                              │
+                                │                    SSR (internal net: http://api:8080)
+                                │                              ▼
+                                │                  Supabase PostgreSQL (:6543) & Storage
 ```
 
-**Why this layout:**
-- **Ingress-equivalent edge**: Caddy terminates TLS per hostname and routes by `Host` header + path over the shared `edge` network — identical in structure to a Kubernetes `Ingress` controller (`Traefik` in `k3s`).
-- **Zero exposed app ports**: Neither `:3000` nor `:8080` is published on the host.
-- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin`, so browser requests hit `/api/v1/...` on the current HTTPS origin while SSR calls `http://api:8080` over the private internal Docker network. Changing domains later requires **zero image rebuilds**.
-- **Off-VPS builds**: GitHub Actions builds the multi-stage distroless images (`~15–20 MB` API, `~80–110 MB` Web) and pushes them to GHCR so the 2 GB VPS never runs `next build`.
+- **Zero exposed app ports**: Only Caddy binds `:80`/`:443`; `api` and `web` stay on private Docker networks.
+- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin` (browser calls `/api/v1/...`; SSR calls `http://api:8080`), eliminating CORS overhead. *(Changing domains only requires updating `NEXT_PUBLIC_SITE_URL` + `Caddyfile` and re-running `deploy.yml`.)*
+- **Zero on-VPS builds**: GitHub Actions builds and pushes multi-stage distroless images (`~15–20 MB` API, `~80–110 MB` Web) to GHCR.
 
 ---
 
-## 2. One-Time VPS Bootstrap (Debian 13.2 Lighthouse)
+## 2. External Setup (One-Time)
 
-### A. Add a 2 GB Swapfile (Memory Spike Safety Net)
+### A. DuckDNS
+1. Register **one** personal domain at [duckdns.org](https://www.duckdns.org) (e.g. `<your_name>.duckdns.org`) pointing to your VPS public IPv4.
+2. **Do not register `postcard` separately** — DuckDNS automatically resolves all sub-subdomains (`*.<your_name>.duckdns.org`) to your IP. Verify with:
+   ```bash
+   dig +short postcard.<your_name>.duckdns.org
+   ```
 
+### B. Tailscale OAuth (for GitHub Actions Deploy)
+1. In [Tailscale Admin → Access Controls](https://login.tailscale.com/admin/acls), define `tag:ci` and save:
+   ```json
+   "tagOwners": {
+     "tag:ci": ["autogroup:admin"]
+   }
+   ```
+2. Open [Settings → Trust credentials → OAuth](https://login.tailscale.com/admin/settings/oauth) → **Generate OAuth client**:
+   - **Scope**: `Keys → Auth Keys: Write` (`auth_keys`)
+   - **Tag**: `tag:ci`
+   - Save **Client ID** (`TS_OAUTH_CLIENT_ID`) and **Client Secret** (`TS_OAUTH_SECRET`).
+
+### C. Deploy SSH Keypair (Run on Local Machine)
 ```bash
-sudo fallocate -l 2G /swapfile
-sudo chmod 600 /swapfile
-sudo mkswap /swapfile
-sudo swapon /swapfile
-echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+ssh-keygen -t ed25519 -C "github-actions-deploy" -f ~/.ssh/lighthouse_deploy -N ""
+```
+- **Public key** (`~/.ssh/lighthouse_deploy.pub`) → goes on the **VPS** (`/home/deploy/.ssh/authorized_keys`).
+- **Private key** (`~/.ssh/lighthouse_deploy`) → goes into **GitHub Secret** `VPS_SSH_KEY`.
+
+---
+
+## 3. One-Time VPS Bootstrap (Debian 13.2 Lighthouse)
+
+Run as `root` (or with `sudo`) on the VPS:
+
+### A. Verify 2 GB Swap
+```bash
+swapon --show
+```
+Tencent Lighthouse Debian 13 typically ships with an active `2G` `/swapfile`. If none exists, create one:
+```bash
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
 ```
 
 ### B. Install Docker Engine & Compose Plugin
-
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg
-sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-sudo chmod a+r /etc/apt/keyrings/docker.gpg
+apt-get update && apt-get install -y ca-certificates curl gnupg
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+chmod a+r /etc/apt/keyrings/docker.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
-  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
+  > /etc/apt/sources.list.d/docker.list
+apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 ```
 
-Create a dedicated non-root deploy user:
-
+### C. Create `deploy` User & Install Public SSH Key
 ```bash
-sudo useradd -m -s /bin/bash -G docker deploy
-sudo mkdir -p /opt/infra /opt/service-postcard
-sudo chown -R deploy:deploy /opt/infra /opt/service-postcard
+useradd -m -s /bin/bash -G docker deploy
+mkdir -p /opt/infra /opt/service-postcard /home/deploy/.ssh
+echo 'PASTE_LIGHTHOUSE_DEPLOY_PUB_KEY_HERE' > /home/deploy/.ssh/authorized_keys
+chmod 700 /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/authorized_keys
+chown -R deploy:deploy /opt/infra /opt/service-postcard /home/deploy/.ssh
 ```
 
-### C. Install Tailscale & Lock Down Firewall (Close Public Port 22)
-
+### D. Install Tailscale & Close Public Port 22
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-sudo tailscale up --ssh
+tailscale up
+tailscale ip -4   # Save this 100.x.y.z IP as VPS_TAILSCALE_HOST
 ```
+> **Note:** Keep Tailscale's built-in SSH off (`tailscale set --ssh=false` if previously enabled) so standard `sshd` authenticates `VPS_SSH_KEY` against `/home/deploy/.ssh/authorized_keys` over the encrypted Tailscale tunnel. Also open **Tailscale Admin → Machines → your VPS → `...` → Disable key expiry** so the VPS doesn't drop off your tailnet after 180 days.
 
-1. Verify you can SSH into the VPS over its Tailscale IP/MagicDNS name (`ssh deploy@<tailscale-host>`).
-2. Harden `/etc/ssh/sshd_config` (`PasswordAuthentication no`, `PermitRootLogin no`) and restart `sshd`.
-3. In the **Tencent Cloud Lighthouse Console Firewall**, allow **only**:
-   - `TCP 80` (HTTP → ACME challenge & HTTPS redirect)
-   - `TCP 443` and `UDP 443` (HTTPS / HTTP3)
-   - **Remove `TCP 22`** from the public firewall once Tailscale SSH is verified.
+1. From your **local machine** (connected to Tailscale), verify login before touching the firewall:
+   ```bash
+   ssh -i ~/.ssh/lighthouse_deploy deploy@<VPS_TAILSCALE_HOST>
+   ```
+2. In **Tencent Cloud Lighthouse Console → Firewall**, keep **only** `TCP 80`, `TCP 443`, `UDP 443`, and **delete `TCP 22`**.
 
-### D. Register DuckDNS (Multi-App Subdomains)
-
-1. Go to [duckdns.org](https://www.duckdns.org) and register **one** personal domain: `<your_name>.duckdns.org` pointing to your Lighthouse public IPv4.
-2. DuckDNS automatically resolves **all sub-subdomains** to that same IP:
-   - `postcard.<your_name>.duckdns.org` → `service-postcard`
-   - `k8s-lab.<your_name>.duckdns.org` → future apps
-3. Caddy automatically provisions a separate Let's Encrypt certificate for each subdomain block.
-
-### E. Start the Shared Edge Proxy (`/opt/infra`)
-
+### E. Start Shared Caddy Edge Proxy (`/opt/infra`)
+From your **local machine** (over Tailscale), copy the edge proxy files to the VPS:
+```bash
+scp -i ~/.ssh/lighthouse_deploy deploy/infra/compose.yaml deploy@<VPS_TAILSCALE_HOST>:/opt/infra/compose.yaml
+scp -i ~/.ssh/lighthouse_deploy deploy/infra/Caddyfile.example deploy@<VPS_TAILSCALE_HOST>:/opt/infra/Caddyfile
+```
+Then SSH in as `deploy`, update the DuckDNS hostname in `/opt/infra/Caddyfile`, create the shared network, and start Caddy:
 ```bash
 docker network create edge
+cd /opt/infra && docker compose up -d
 ```
-
-Copy [`deploy/infra/compose.yaml`](../deploy/infra/compose.yaml) to `/opt/infra/compose.yaml` and [`deploy/infra/Caddyfile.example`](../deploy/infra/Caddyfile.example) to `/opt/infra/Caddyfile` (replace `<your_name>` with your DuckDNS domain), then start Caddy:
-
-```bash
-cd /opt/infra
-docker compose up -d
-```
-
-### F. Application Secrets (Managed Automatically by GitHub Actions)
-
-You do **not** need to manually create `.env.api` or `.env.web` on the VPS. On every deploy, [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) generates two strictly separated secret files (`chmod 600`) from GitHub Actions Secrets and syncs them over Tailscale SSH to `/opt/service-postcard/`:
-
-- `/opt/service-postcard/.env.api` — mounted **only** into `api` (`DATABASE_URL`, `SUPABASE_*`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`)
-- `/opt/service-postcard/.env.web` — mounted **only** into `web` (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`)
-
-*(Reference templates remain in [`deploy/.env.api.example`](../deploy/.env.api.example) and [`deploy/.env.web.example`](../deploy/.env.web.example) for local or manual debugging.)*
-
-> **Production fail-fast guard:** `compose.prod.yaml` sets `APP_ENV=production`. The Go API will refuse to start if `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, or a valid non-localhost `CORS_ALLOWED_ORIGINS` are missing.
 
 ---
 
-## 3. GitHub Actions CI/CD Setup
+## 4. GitHub Actions CI/CD & Secrets
 
-The repository includes two workflows:
-- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml): Runs Go tests (against a `postgres:16-alpine` service container), `go vet`, `bun test`, and `bun run build` on PRs and pushes to `main`.
-- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml): Builds and pushes multi-stage images to GHCR (`ghcr.io/<owner>/service-postcard-{api,web}:<sha>` and `:latest`), connects over Tailscale, deploys `deploy/compose.prod.yaml` to `/opt/service-postcard/`, prunes dangling images, and runs live `/healthz` + `/api/v1/catalog` smoke checks.
+Workflows (triggered on **`master`**):
+- [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Runs `go vet`, `go test -race` (with Postgres service), `bun test`, and `bun run build` on PRs and pushes to `master`.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Builds & pushes `api` + `web` images to GHCR (`<sha>` and `latest`), connects via Tailscale, auto-generates separated `/opt/service-postcard/.env.api` and `.env.web` (`chmod 600`), restarts containers, prunes old images, and smoke-checks `/healthz` + `/api/v1/catalog`. *(Ignores docs-only pushes matching `docs/**`, `openspec/**`, or `*.md`.)*
 
-Configure these in **GitHub Repository Settings → Secrets and variables → Actions** (and create a `production` Environment):
+You do **not** create `.env.api` or `.env.web` manually on the VPS — GitHub Actions manages them from your **`production` Environment** secrets/variables (**Settings → Environments → `production`**):
 
-| Type | Name | Example / Purpose |
+| Name | Secret / Var | Value |
 | --- | --- | --- |
-| **Variable** | `NEXT_PUBLIC_SITE_URL` | `https://postcard.<your_name>.duckdns.org` (also sets `CORS_ALLOWED_ORIGINS` & `CLERK_AUTHORIZED_PARTIES`) |
-| **Variable** *(optional)* | `SUPABASE_STORAGE_BUCKET` | Defaults to `service-postcard-media` |
-| **Variable** *(optional)* | `SUPABASE_PUBLIC_BASE_URL` | Optional custom public media origin |
-| **Secret** | `DATABASE_URL` | Supabase Supavisor Transaction Pooler URL (`:6543`) |
-| **Secret** | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
-| **Secret** | `SUPABASE_SECRET_KEY` | `sb_secret_...` |
-| **Secret** | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_test_...` (DuckDNS) or `pk_live_...` (custom domain) |
-| **Secret** | `CLERK_SECRET_KEY` | `sk_test_...` (DuckDNS) or `sk_live_...` (custom domain) |
-| **Secret** | `CLERK_JWKS_URL` | `https://<your-clerk-domain>/.well-known/jwks.json` |
-| **Secret** | `CLERK_ISSUER` | `https://<your-clerk-domain>` |
-| **Secret** | `TS_OAUTH_CLIENT_ID` | Tailscale OAuth client ID (`auth_keys: write`, `tag:ci`) |
-| **Secret** | `TS_OAUTH_SECRET` | Tailscale OAuth client secret |
-| **Secret** | `VPS_TAILSCALE_HOST` | Tailscale IP or MagicDNS name (e.g. `100.x.y.z`) |
-| **Secret** | `VPS_SSH_USER` | `deploy` |
-| **Secret** | `VPS_SSH_KEY` | Private SSH key matching `/home/deploy/.ssh/authorized_keys` |
-| **Secret** *(optional)* | `VPS_SSH_KNOWN_HOSTS` | Output of `ssh-keyscan <tailscale-host>` for strict host verification |
+| `NEXT_PUBLIC_SITE_URL` | Secret or Var | `https://postcard.<your_name>.duckdns.org` *(also sets `CORS_ALLOWED_ORIGINS` & `CLERK_AUTHORIZED_PARTIES`)* |
+| `DATABASE_URL` | Secret | Supabase Supavisor Transaction Pooler URL (`:6543`) |
+| `SUPABASE_URL` | Secret | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SECRET_KEY` | Secret | `sb_secret_...` |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Secret | `pk_test_...` (DuckDNS) or `pk_live_...` (custom domain) |
+| `CLERK_SECRET_KEY` | Secret | `sk_test_...` (DuckDNS) or `sk_live_...` (custom domain) |
+| `CLERK_JWKS_URL` | Secret | `https://<your-clerk-domain>/.well-known/jwks.json` |
+| `CLERK_ISSUER` | Secret | `https://<your-clerk-domain>` |
+| `TS_OAUTH_CLIENT_ID` | Secret | Tailscale OAuth client ID (`auth_keys: write`, `tag:ci`) |
+| `TS_OAUTH_SECRET` | Secret | Tailscale OAuth client secret |
+| `VPS_TAILSCALE_HOST` | Secret | VPS Tailscale IP (`100.x.y.z`) |
+| `VPS_SSH_USER` | Secret | `deploy` |
+| `VPS_SSH_KEY` | Secret | Contents of private key `~/.ssh/lighthouse_deploy` |
+| `VPS_SSH_KNOWN_HOSTS` *(optional)* | Secret | Output of `ssh-keyscan <VPS_TAILSCALE_HOST>` |
+| `SUPABASE_STORAGE_BUCKET` *(optional)* | Var *(must be Var)* | Defaults to `service-postcard-media` |
+| `SUPABASE_PUBLIC_BASE_URL` *(optional)* | Var *(must be Var)* | Optional custom public media origin |
+
+> **Fail-fast guard:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go API aborts startup if Supabase Storage, Clerk JWKS/Issuer, or a non-localhost `CORS_ALLOWED_ORIGINS` are missing.
+
+**Triggering a deploy:** Push to `master`, or open **Actions → Build & Deploy to VPS → Run workflow**.
 
 ---
 
-## 4. Rollback & Operations
+## 5. Day-2 Operations
 
-- **Rollback to a previous commit SHA:**
+- **Rollback to a previous commit SHA** *(if GHCR packages are private, run `docker login ghcr.io` first; `<github-owner>` must be lowercase)*:
   ```bash
   cd /opt/service-postcard
   GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml pull
   GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml up -d
   ```
-- **Adding a second app on the same VPS:**
-  1. Attach the new app's container to the external `edge` network.
-  2. Add a 4-line site block (`app2.<your_name>.duckdns.org { reverse_proxy app2:8080 }`) to `/opt/infra/Caddyfile`.
-  3. Reload Caddy without downtime: `docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile`.
+- **Add another app on the same VPS:** Attach its container to the external `edge` network, add a site block (`app2.<your_name>.duckdns.org { reverse_proxy app2:8080 }`) to `/opt/infra/Caddyfile`, and reload without downtime:
+  ```bash
+  docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
+  ```
+- **Migrate to `k3s` later:** Reuse the same `ghcr.io/<owner>/service-postcard-{api,web}` images unchanged; replace `/opt/infra` + `compose.prod.yaml` with `k3s` Traefik `Ingress` (`/healthz` & `/api/*` → `api`, `/` → `web`), two separate K8s Secrets (`postcard-api-secret`, `postcard-web-secret`), and `GET /healthz` probes.
 
 ---
 
-## 5. Future Migration to `k3s` (Kubernetes)
-
-When you are ready to move the VPS to `k3s`:
-1. **Container images**: Reuse `ghcr.io/<owner>/service-postcard-api` and `ghcr.io/<owner>/service-postcard-web` unchanged — both are already non-root distroless images with `/healthz` and `output: "standalone"`.
-2. **Routing**: Replace `/opt/infra/Caddyfile` with a Kubernetes `Ingress` (Traefik) using the exact same DuckDNS/custom hostname and path rules (`/healthz` & `/api/*` → `api` Service, `/` → `web` Service).
-3. **Probes & limits**: Map `GET /healthz` to K8s `livenessProbe` / `readinessProbe`, and keep the same memory limits (`api: 256Mi`, `web: 512Mi`).
-
----
-
-## 6. Database Operations & Supabase Notes
-
-- **Stateless Go API:** Because persistence lives in Supabase PostgreSQL, `api` can be redeployed or scaled without persistent local volumes.
-- **Automatic schema migrations, RLS & seeding:** On startup, `api/` idempotently ensures all 6 tables and indexes exist, enables Row-Level Security (`ENABLE ROW LEVEL SECURITY`) with zero public/anon policies, and seeds the six starter Theme Worlds and default fonts when empty.
-- **Connection pooling:** `pgx/v5` runs with `QueryExecModeSimpleProtocol` and `MaxOpenConns(10)`, compatible with both Supavisor Transaction Pooler (`:6543`) and Session Pooler (`:5432`).
-- **Free-tier caveat:** Supabase free-tier projects auto-pause after 7 days of inactivity.
-
----
-
-## 7. Pre-Launch Checklist
+## 6. Pre-Launch Checklist
 
 - [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/healthz` returns `{"status":"ok"}`
-- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog` returns the seeded starter Theme Worlds and Fonts
-- [ ] `docker logs postcard-api` confirms both `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
-- [ ] `CORS_ALLOWED_ORIGINS` matches your exact `https://` origin
-- [ ] Public port `22`, `3000`, and `8080` are closed on the Tencent Lighthouse Firewall (only `80`/`443` open)
-- [ ] Unauthenticated requests to `/create`, `/dashboard`, and `/admin` redirect to sign-in; non-admin users get `403` on `/admin`
-- [ ] Uploading a photo in `/create` returns a public Supabase Storage URL with zero EXIF metadata (`exiftool` check)
-- [ ] Copy-link buttons work over HTTPS (`navigator.clipboard.writeText`)
-- [ ] Full recipient flow verified: `/p/<slug>` (unseal + flip + stickers + audio + RSVP) → `/manage/<slug>` (signed-in owner/admin and legacy `?token=`)
-- [ ] Supabase Dashboard confirms all 6 tables (`postcards`, `rsvps`, `fonts`, `sticker_packs`, `stickers`, `theme_worlds`) have Row-Level Security enabled with zero public/anon policies
+- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog` returns starter Theme Worlds and Fonts
+- [ ] `docker logs postcard-api` shows `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
+- [ ] Tencent Lighthouse Firewall exposes only `80`/`443` (`22`, `3000`, `8080` closed)
+- [ ] Unauthenticated `/create`, `/dashboard`, `/admin` redirect to sign-in; non-admin gets `403` on `/admin`
+- [ ] Photo upload in `/create` returns a Supabase Storage URL with zero EXIF metadata; copy-link works over HTTPS
+- [ ] Full recipient flow verified: `/p/<slug>` (unseal, flip, stickers, audio, RSVP) → `/manage/<slug>`
+- [ ] Supabase Dashboard confirms RLS is enabled on all 6 tables with zero public/anon policies

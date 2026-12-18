@@ -31,7 +31,7 @@ Clerk authenticates **Partyholders** (`/create`, `/dashboard`, `/manage/[slug]`)
    - `CLERK_SECRET_KEY`
 3. In Clerk Dashboard → **Configure** → **API Keys** (Show JWT / Frontend API URL), copy your JWKS URL and Issuer into `api/.env`:
    - `CLERK_JWKS_URL` — `https://<your-clerk-domain>/.well-known/jwks.json`
-   - `CLERK_ISSUER` *(optional but recommended in prod)* — `https://<your-clerk-domain>`
+   - `CLERK_ISSUER` *(optional in dev; required in prod with `APP_ENV=production`)* — `https://<your-clerk-domain>`
 
 > **Running without Clerk keys:** `web/src/middleware.ts` uses `clerkMiddleware`, so `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are required to run the Next.js frontend. On the backend, if `CLERK_JWKS_URL` is unset, `api/` still starts and serves public endpoints (`/healthz`, `GET /api/v1/catalog`, `GET /api/v1/postcards/{slug}`, RSVPs) while rejecting bearer tokens on protected endpoints with `401 Unauthorized`.
 
@@ -84,9 +84,9 @@ Local development works out of the box with zero cloud storage setup. For produc
    - Toggle **Public bucket** **ON** so recipients can load photos, stickers, fonts, and audio directly from Supabase's isolated public origin (`https://<project-ref>.supabase.co/storage/v1/object/public/<bucket>/...`).
    - *(Optional MIME allowlist)* If you restrict allowed MIME types on the bucket, include all 7 supported types: `image/jpeg`, `image/png`, `image/webp`, `font/woff2`, `audio/mpeg`, `audio/ogg`, `audio/mp4`.
 2. **Keep write access server-only (RLS):** Do **not** add `INSERT`, `UPDATE`, or `DELETE` RLS policies for `anon` or `authenticated` roles. Clients upload through the Go API (never directly to Supabase), which validates/sanitizes files server-side and writes using your secret/service-role key under random UUID keys with `Cache-Control: public, max-age=31536000, immutable`. Supabase's public storage endpoint serves objects with `X-Content-Type-Options: nosniff` and `Access-Control-Allow-Origin: *` (supporting cross-origin `.woff2` font loading).
-3. **Copy credentials into `api/.env`:** Supabase Dashboard → **Project Settings** → **API**:
-   - **Project URL** → `SUPABASE_URL`
-   - **Secret key** (`sb_secret_...`) or legacy `service_role` key → `SUPABASE_SECRET_KEY`
+3. **Copy credentials into `api/.env`:**
+   - **Project Settings → Data API** → **Project URL** (`https://<project-ref>.supabase.co`) → `SUPABASE_URL`
+   - **Project Settings → API Keys** → **Secret key** (`sb_secret_...`) → `SUPABASE_SECRET_KEY`
    - *(Optional)* `SUPABASE_PUBLIC_BASE_URL` if serving the bucket through a custom domain or CDN (defaults to `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_STORAGE_BUCKET}`).
 
 > **Supabase free-tier caveats:** The Supabase Free plan includes 1 GB storage, 5 GB egress/month (+ 5 GB cached egress), and auto-pauses inactive projects after 7 days (which breaks media URLs until unpaused). Immutable `Cache-Control` headers maximize CDN cache hits; consider a paid Supabase plan for production traffic.
@@ -103,13 +103,17 @@ Template: [`api/.env.example`](../api/.env.example)
 
 | Variable | Default | Dev | Prod | Purpose |
 | --- | --- | --- | --- | --- |
+| `APP_ENV` | `development` | Optional | **Recommended** | Set to `production` to enforce fail-fast startup validation (requires Supabase Storage, Clerk JWKS/Issuer, and non-localhost CORS). |
 | `PORT` | `8080` | Optional | Optional | HTTP listen port. |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | Optional | **Required** | Comma-separated allowed browser origins (no trailing slash). |
+| `TRUSTED_PROXIES` | *(empty)* | Optional | **Required behind proxy** | Comma-separated proxy IPs/CIDRs (e.g. `172.16.0.0/12` for Docker Caddy) trusted for `X-Forwarded-For`. |
 | `DATABASE_URL` | *(empty)* | **Required** | **Required** | PostgreSQL connection URL (`postgres://` or `postgresql://`; local Supabase/Docker in dev, Supavisor pooler in prod). |
 | `TEST_DATABASE_URL` | `postgres://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable` | Optional | Unused | PostgreSQL URL used by `go test ./...` (creates and drops an isolated schema per test). |
 | `CLERK_JWKS_URL` | *(empty)* | Required for auth | **Required** | Clerk JWKS endpoint used for stateless JWT verification. |
-| `CLERK_ISSUER` | *(empty)* | Optional | Recommended | Expected JWT `iss` claim (enforced when set). |
-| `UPLOAD_RATE_LIMIT_PER_MIN` | `10` | Optional | Optional | Max `POST /api/v1/uploads` requests per client IP per minute. |
+| `CLERK_ISSUER` | *(empty)* | Optional | **Required** | Expected JWT `iss` claim (enforced when set). |
+| `CLERK_AUTHORIZED_PARTIES` | *(empty)* | Optional | Recommended | Comma-separated allowed Clerk `azp` frontend origins. |
+| `UPLOAD_RATE_LIMIT_PER_MIN` | `10` | Optional | Optional | Max `POST /api/v1/uploads` requests per client IP/user per minute. |
+| `RSVP_RATE_LIMIT_PER_MIN` | `20` | Optional | Optional | Max `POST /api/v1/postcards/{slug}/rsvps` requests per client IP per minute. |
 | `LOCAL_MEDIA_DIR` | `./data/uploads` | Optional | Unused\* | Local disk directory for uploads when Supabase Storage is unset. |
 | `LOCAL_MEDIA_BASE_URL` | `http://localhost:<PORT>/media` | Optional | Unused\* | Public base URL for local uploads when Supabase Storage is unset. |
 | `SUPABASE_URL` | *(empty)* | Optional | **Required** | Supabase project URL (e.g. `https://<project-ref>.supabase.co`). |
@@ -127,8 +131,8 @@ Next.js automatically loads `web/.env.local` (created by `make setup`).
 
 | Variable | Default | Dev | Prod | Purpose |
 | --- | --- | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | Optional | **Required** | Public Go API URL for browser requests (catalog, postcards, uploads, RSVPs, admin). |
-| `API_BASE_URL` | Falls back to `NEXT_PUBLIC_API_BASE_URL` | Optional | Recommended | Server-side Go API URL for Next.js SSR fetches. |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | Optional | **Required** | Public Go API URL for browser requests, or `same-origin` to use relative `/api/v1/...` paths behind Caddy/Ingress. |
+| `API_BASE_URL` | Falls back to `NEXT_PUBLIC_API_BASE_URL` | Optional | **Required with `same-origin`** | Server-side Go API URL for Next.js SSR fetches (e.g. `http://api:8080` over internal Docker/K8s network). |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Optional | **Required** | Public frontend origin for share links, QR codes, and OpenGraph metadata. |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | *(empty)* | Required for auth | **Required** | Clerk publishable key for `<ClerkProvider>`. |
 | `CLERK_SECRET_KEY` | *(empty)* | Required for auth | **Required** | Clerk server secret key for `clerkMiddleware` (`web/src/middleware.ts`). |
