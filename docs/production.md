@@ -113,17 +113,14 @@ cd /opt/infra
 docker compose up -d
 ```
 
-### F. Configure Separated Application Secrets (`/opt/service-postcard/`)
+### F. Application Secrets (Managed Automatically by GitHub Actions)
 
-Keep backend and frontend secrets strictly isolated (least privilege — `web` never receives `DATABASE_URL` or `SUPABASE_SECRET_KEY`, and `api` never receives `CLERK_SECRET_KEY`):
+You do **not** need to manually create `.env.api` or `.env.web` on the VPS. On every deploy, [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) generates two strictly separated secret files (`chmod 600`) from GitHub Actions Secrets and syncs them over Tailscale SSH to `/opt/service-postcard/`:
 
-1. Copy [`deploy/.env.api.example`](../deploy/.env.api.example) → `/opt/service-postcard/.env.api`
-2. Copy [`deploy/.env.web.example`](../deploy/.env.web.example) → `/opt/service-postcard/.env.web`
-3. Restrict permissions on both files:
+- `/opt/service-postcard/.env.api` — mounted **only** into `api` (`DATABASE_URL`, `SUPABASE_*`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`)
+- `/opt/service-postcard/.env.web` — mounted **only** into `web` (`NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`)
 
-```bash
-chmod 600 /opt/service-postcard/.env.api /opt/service-postcard/.env.web
-```
+*(Reference templates remain in [`deploy/.env.api.example`](../deploy/.env.api.example) and [`deploy/.env.web.example`](../deploy/.env.web.example) for local or manual debugging.)*
 
 > **Production fail-fast guard:** `compose.prod.yaml` sets `APP_ENV=production`. The Go API will refuse to start if `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `CLERK_JWKS_URL`, `CLERK_ISSUER`, or a valid non-localhost `CORS_ALLOWED_ORIGINS` are missing.
 
@@ -139,13 +136,21 @@ Configure these in **GitHub Repository Settings → Secrets and variables → Ac
 
 | Type | Name | Example / Purpose |
 | --- | --- | --- |
-| **Variable** | `NEXT_PUBLIC_SITE_URL` | `https://postcard.<your_name>.duckdns.org` |
+| **Variable** | `NEXT_PUBLIC_SITE_URL` | `https://postcard.<your_name>.duckdns.org` (also sets `CORS_ALLOWED_ORIGINS` & `CLERK_AUTHORIZED_PARTIES`) |
+| **Variable** *(optional)* | `SUPABASE_STORAGE_BUCKET` | Defaults to `service-postcard-media` |
+| **Variable** *(optional)* | `SUPABASE_PUBLIC_BASE_URL` | Optional custom public media origin |
+| **Secret** | `DATABASE_URL` | Supabase Supavisor Transaction Pooler URL (`:6543`) |
+| **Secret** | `SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| **Secret** | `SUPABASE_SECRET_KEY` | `sb_secret_...` |
 | **Secret** | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | `pk_test_...` (DuckDNS) or `pk_live_...` (custom domain) |
-| **Secret** | `TS_OAUTH_CLIENT_ID` | Tailscale OAuth client ID (scoped to `tag:ci`) |
+| **Secret** | `CLERK_SECRET_KEY` | `sk_test_...` (DuckDNS) or `sk_live_...` (custom domain) |
+| **Secret** | `CLERK_JWKS_URL` | `https://<your-clerk-domain>/.well-known/jwks.json` |
+| **Secret** | `CLERK_ISSUER` | `https://<your-clerk-domain>` |
+| **Secret** | `TS_OAUTH_CLIENT_ID` | Tailscale OAuth client ID (`auth_keys: write`, `tag:ci`) |
 | **Secret** | `TS_OAUTH_SECRET` | Tailscale OAuth client secret |
-| **Secret** | `VPS_TAILSCALE_HOST` | Tailscale IP or MagicDNS name (e.g. `lighthouse-jkt`) |
+| **Secret** | `VPS_TAILSCALE_HOST` | Tailscale IP or MagicDNS name (e.g. `100.x.y.z`) |
 | **Secret** | `VPS_SSH_USER` | `deploy` |
-| **Secret** | `VPS_SSH_KEY` | Private SSH key authorized for `deploy` on the VPS |
+| **Secret** | `VPS_SSH_KEY` | Private SSH key matching `/home/deploy/.ssh/authorized_keys` |
 | **Secret** *(optional)* | `VPS_SSH_KNOWN_HOSTS` | Output of `ssh-keyscan <tailscale-host>` for strict host verification |
 
 ---

@@ -21,6 +21,7 @@ jobs:
   build-and-push:
     name: Build & Push Images (GHCR)
     runs-on: ubuntu-latest
+    environment: production
     outputs:
       image_tag: ${{ steps.meta.outputs.sha_tag }}
       image_prefix: ${{ steps.meta.outputs.prefix }}
@@ -64,7 +65,7 @@ jobs:
           push: true
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=same-origin
-            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL }}
+            NEXT_PUBLIC_SITE_URL=${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
             NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
           tags: |
             ${{ steps.meta.outputs.prefix }}/service-postcard-web:${{ steps.meta.outputs.sha_tag }}
@@ -101,7 +102,7 @@ jobs:
             chmod 644 ~/.ssh/known_hosts
           fi
 
-      - name: Sync compose manifest and deploy containers
+      - name: Sync compose manifest, runtime env files, and deploy containers
         env:
           VPS_HOST: ${{ secrets.VPS_TAILSCALE_HOST }}
           VPS_USER: ${{ secrets.VPS_SSH_USER }}
@@ -109,8 +110,18 @@ jobs:
           GHCR_USER: ${{ github.actor }}
           IMAGE_TAG: ${{ needs.build-and-push.outputs.image_tag }}
           IMAGE_PREFIX: ${{ needs.build-and-push.outputs.image_prefix }}
-          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          SUPABASE_STORAGE_BUCKET: ${{ vars.SUPABASE_STORAGE_BUCKET }}
+          SUPABASE_PUBLIC_BASE_URL: ${{ vars.SUPABASE_PUBLIC_BASE_URL }}
+          CLERK_JWKS_URL: ${{ secrets.CLERK_JWKS_URL }}
+          CLERK_ISSUER: ${{ secrets.CLERK_ISSUER }}
+          NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+          CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
         run: |
+          set -euo pipefail
           SSH_OPTS="-i ~/.ssh/deploy_key -o BatchMode=yes"
           if [ -s ~/.ssh/known_hosts ]; then
             SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=yes"
@@ -118,13 +129,48 @@ jobs:
             SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=accept-new"
           fi
 
-          scp $SSH_OPTS deploy/compose.prod.yaml "${VPS_USER}@${VPS_HOST}:/opt/service-postcard/compose.prod.yaml"
+          SITE_ORIGIN="${PUBLIC_URL%/}"
+          BUCKET_NAME="${SUPABASE_STORAGE_BUCKET:-service-postcard-media}"
+
+          TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          chmod 700 "$TMP_DIR"
+
+          # Generate separated least-privilege env files locally (no shell expansion of secret values)
+          umask 077
+          {
+            printf 'CORS_ALLOWED_ORIGINS=%s\n' "$SITE_ORIGIN"
+            printf 'TRUSTED_PROXIES=%s\n' '172.16.0.0/12'
+            printf 'UPLOAD_RATE_LIMIT_PER_MIN=%s\n' '10'
+            printf 'RSVP_RATE_LIMIT_PER_MIN=%s\n' '20'
+            printf 'DATABASE_URL=%s\n' "$DATABASE_URL"
+            printf 'SUPABASE_URL=%s\n' "$SUPABASE_URL"
+            printf 'SUPABASE_SECRET_KEY=%s\n' "$SUPABASE_SECRET_KEY"
+            printf 'SUPABASE_STORAGE_BUCKET=%s\n' "$BUCKET_NAME"
+            printf 'SUPABASE_PUBLIC_BASE_URL=%s\n' "$SUPABASE_PUBLIC_BASE_URL"
+            printf 'CLERK_JWKS_URL=%s\n' "$CLERK_JWKS_URL"
+            printf 'CLERK_ISSUER=%s\n' "$CLERK_ISSUER"
+            printf 'CLERK_AUTHORIZED_PARTIES=%s\n' "$SITE_ORIGIN"
+          } > "$TMP_DIR/.env.api"
+
+          {
+            printf 'NEXT_PUBLIC_SITE_URL=%s\n' "$SITE_ORIGIN"
+            printf 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=%s\n' "$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY"
+            printf 'CLERK_SECRET_KEY=%s\n' "$CLERK_SECRET_KEY"
+          } > "$TMP_DIR/.env.web"
+
+          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p /opt/service-postcard"
+          scp $SSH_OPTS deploy/compose.prod.yaml "$TMP_DIR/.env.api" "$TMP_DIR/.env.web" \
+            "${VPS_USER}@${VPS_HOST}:/opt/service-postcard/"
+
+          printf '%s\n' "$GHCR_TOKEN" | ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
+            "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
 
           ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
-            "GHCR_USER='${GHCR_USER}' GHCR_TOKEN='${GHCR_TOKEN}' IMAGE_PREFIX='${IMAGE_PREFIX}' IMAGE_TAG='${IMAGE_TAG}' bash -s" <<'EOF'
+            "IMAGE_PREFIX='${IMAGE_PREFIX}' IMAGE_TAG='${IMAGE_TAG}' bash -s" <<'EOF'
           set -euo pipefail
           cd /opt/service-postcard
-          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          chmod 600 .env.api .env.web
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
             docker compose -f compose.prod.yaml pull
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
@@ -134,7 +180,7 @@ jobs:
 
       - name: Live HTTPS smoke checks
         env:
-          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          PUBLIC_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || secrets.NEXT_PUBLIC_SITE_URL }}
         run: |
           BASE_URL="${PUBLIC_URL%/}"
           for i in $(seq 1 15); do
