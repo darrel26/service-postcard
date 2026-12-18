@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "stickerPacks": [
+    {
+      "slug": "cozy-christmas-cats",
+      "name": "Cozy Christmas Cats",
+      "description": "Playful cartoon cats in Santa hats, knitted sweaters, festive stockings, and cozy holiday postage",
+      "coverPath": "./assets/stickers/santa-hat-cat.png",
+      "status": "published",
+      "sortOrder": 10,
+      "stickers": [
+        {
+          "label": "Santa Hat Cat",
+          "imagePath": "./assets/stickers/santa-hat-cat.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -4,
+          "sortOrder": 1
+        },
+        {
+          "label": "Stocking Kitten",
+          "imagePath": "./assets/stickers/stocking-kitten.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": 5,
+          "sortOrder": 2
+        },
+        {
+          "label": "Sweater Cocoa Cat",
+          "imagePath": "./assets/stickers/sweater-cocoa-cat.png",
+          "defaultScale": 1.1,
+          "defaultTiltDeg": -6,
+          "sortOrder": 3
+        },
+        {
+          "label": "Ornament Cat",
+          "imagePath": "./assets/stickers/ornament-cat.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": 7,
+          "sortOrder": 4
+        },
+        {
+          "label": "Gingerbread Kitty",
+          "imagePath": "./assets/stickers/gingerbread-kitty.png",
+          "defaultScale": 0.85,
+          "defaultTiltDeg": -7,
+          "sortOrder": 5
+        },
+        {
+          "label": "North Pole Stamp",
+          "imagePath": "./assets/stickers/north-pole-meow-stamp.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": 3,
+          "sortOrder": 6
+        },
+        {
+          "label": "Holly Cat Washi",
+          "imagePath": "./assets/stickers/holly-cat-washi.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -2,
+          "sortOrder": 7
+        }
+      ]
+    }
+  ]
+}

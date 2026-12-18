@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "fonts": [
+    {
+      "slug": "cormorant-garamond",
+      "name": "Cormorant Garamond",
+      "source": "google",
+      "cssFamily": "Cormorant Garamond",
+      "googleWeights": [400, 600, 700],
+      "status": "published",
+      "sortOrder": 10
+    }
+  ],
+  "stickerPacks": [
+    {
+      "slug": "hong-kong-neon-pack",
+      "name": "Hong Kong Neon",
+      "description": "Glowing Kowloon neon signage, red taxis, bamboo dim sum, cha chaan teng milk tea, silk lanterns, and Cantonese lattice stationery",
+      "coverPath": "./assets/stickers/neon-hk-sign.png",
+      "status": "published",
+      "sortOrder": 10,
+      "stickers": [
+        {
+          "label": "Neon HK Sign",
+          "imagePath": "./assets/stickers/neon-hk-sign.png",
+          "defaultScale": 1.2,
+          "defaultTiltDeg": -4,
+          "sortOrder": 1
+        },
+        {
+          "label": "Kowloon Red Taxi",
+          "imagePath": "./assets/stickers/red-taxi.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": 4,
+          "sortOrder": 2
+        },
+        {
+          "label": "Dim Sum Steamer",
+          "imagePath": "./assets/stickers/dim-sum-basket.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": -6,
+          "sortOrder": 3
+        },
+        {
+          "label": "HK Milk Tea",
+          "imagePath": "./assets/stickers/hk-milk-tea.png",
+          "defaultScale": 0.95,
+          "defaultTiltDeg": 5,
+          "sortOrder": 4
+        },
+        {
+          "label": "Mong Kok Lantern",
+          "imagePath": "./assets/stickers/red-lantern.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": -7,
+          "sortOrder": 5
+        },
+        {
+          "label": "Victoria Harbour Stamp",
+          "imagePath": "./assets/stickers/hk-airmail-stamp.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": 3,
+          "sortOrder": 6
+        },
+        {
+          "label": "Neon Lattice Washi",
+          "imagePath": "./assets/stickers/hk-washi-tape.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -2,
+          "sortOrder": 7
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "slug": "hong-kong-neon",
+      "name": "Hong Kong Neon",
+      "tagline": "Midnight Kowloon rain, glowing signage, and Cantonese filigree mail",
+      "status": "published",
+      "sortOrder": 10,
+      "config": {
+        "surface": {
+          "deskBg": "#0a0c16",
+          "cardBg": "#141829",
+          "cardBorder": "#3a3456",
+          "textPrimary": "#faf3e3",
+          "textMuted": "#b8b2cc",
+          "accentColor": "#ff3d7f",
+          "isDark": true,
+          "deskTexturePath": "./assets/textures/hk-desk-pattern.png"
+        },
+        "envelope": {
+          "bodyBg": "#1b2036",
+          "flapBg": "#121626",
+          "borderColor": "#4a3d63",
+          "sealBg": "#d9384a",
+          "sealText": "#fff6e5",
+          "stripeBorder": false,
+          "linerImagePath": "./assets/textures/hk-envelope-liner.png",
+          "waxSealIconPath": "./assets/textures/hk-wax-emblem.png"
+        },
+        "layoutConfig": {
+          "frameShape": "editorial",
+          "innerBorder": "double",
+          "photoPlacement": "split",
+          "textureOverlayPath": "./assets/textures/hk-card-ornaments.png",
+          "textureOpacity": 0.55
+        },
+        "fontSlug": "cormorant-garamond",
+        "featuredPackSlugs": ["hong-kong-neon-pack"],
+        "labels": {
+          "airMail": "KOWLOON EXPRESS",
+          "correspondence": "MIDNIGHT POST",
+          "stampLabel": "HKG",
+          "frontBadge": "NEON NIGHTS"
+        },
+        "ambientEffect": {
+          "kind": "falling-particles",
+          "color": "#f4c465",
+          "spritePath": "./assets/textures/hk-ambient-spark.png",
+          "intensity": 0.5,
+          "count": 16
+        },
+        "audio": {
+          "kind": "none"
+        },
+        "motionMood": "crisp"
+      }
+    }
+  ]
+}
