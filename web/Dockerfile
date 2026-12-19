@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
 # ==========================================
-# Stage 1: Install dependencies with Bun 1.3
+# Stage 1: Install dependencies with latest Bun 1.x
 # ==========================================
-FROM oven/bun:1.3-alpine AS deps
+FROM oven/bun:1-alpine AS deps
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ RUN bun install --frozen-lockfile
 # ==========================================
 # Stage 2: Build Next.js standalone bundle
 # ==========================================
-FROM oven/bun:1.3-alpine AS builder
+FROM oven/bun:1-alpine AS builder
 
 WORKDIR /app
 
@@ -47,7 +47,7 @@ RUN bun run build
 #   FROM gcr.io/distroless/nodejs22-debian12:nonroot AS runner
 #   (and change ENTRYPOINT/CMD to ["server.js"])
 # ==========================================
-FROM oven/bun:1.3-distroless AS runner
+FROM oven/bun:1-distroless AS runner
 
 WORKDIR /app
 
