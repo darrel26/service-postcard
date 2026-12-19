@@ -136,5 +136,6 @@ Next.js automatically loads `web/.env.local` (created by `make setup`).
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Optional | **Required** | Public frontend origin for share links, QR codes, and OpenGraph metadata. |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | *(empty)* | Required for auth | **Required** | Clerk publishable key for `<ClerkProvider>`. |
 | `CLERK_SECRET_KEY` | *(empty)* | Required for auth | **Required** | Clerk server secret key for `clerkMiddleware` (`web/src/middleware.ts`). |
+| `NEXT_PUBLIC_CLERK_PROXY_URL` | *(empty)* | Optional | Optional | Clerk Frontend API proxy URL (e.g. `https://postcard.<name>.duckdns.org/__clerk`) when proxying Clerk through Caddy instead of DNS CNAMEs. |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | `/sign-in` | Optional | Optional | Custom sign-in route. |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | `/sign-up` | Optional | Optional | Custom sign-up route. |

@@ -21,6 +21,17 @@ postcard.<your_name>.duckdns.org {
 		max_size 25MB
 	}
 
+	# Clerk Frontend API proxy — enables Clerk Production on DuckDNS without CNAME records.
+	# Requires CLERK_SECRET_KEY in /opt/infra/.env (loaded via /opt/infra/compose.yaml).
+	handle_path /__clerk* {
+		reverse_proxy https://frontend-api.clerk.dev {
+			header_up Host frontend-api.clerk.dev
+			header_up Clerk-Proxy-Url https://postcard.<your_name>.duckdns.org/__clerk
+			header_up Clerk-Secret-Key {$CLERK_SECRET_KEY}
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+
 	handle /healthz {
 		reverse_proxy postcard-api:8080
 	}

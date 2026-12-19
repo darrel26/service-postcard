@@ -111,12 +111,27 @@ From your **local machine** (over Tailscale), copy the edge proxy files to the V
 ```bash
 scp -i ~/.ssh/lighthouse_deploy deploy/infra/compose.yaml deploy@<VPS_TAILSCALE_HOST>:/opt/infra/compose.yaml
 scp -i ~/.ssh/lighthouse_deploy deploy/infra/Caddyfile.example deploy@<VPS_TAILSCALE_HOST>:/opt/infra/Caddyfile
+scp -i ~/.ssh/lighthouse_deploy deploy/infra/.env.example deploy@<VPS_TAILSCALE_HOST>:/opt/infra/.env
 ```
-Then SSH in as `deploy`, update the DuckDNS hostname in `/opt/infra/Caddyfile`, create the shared network, and start Caddy:
+Then SSH in as `deploy`, update the DuckDNS hostname in `/opt/infra/Caddyfile` (both the site block and the `Clerk-Proxy-Url` header), put your Clerk Production `CLERK_SECRET_KEY=sk_live_...` into `/opt/infra/.env` (`chmod 600 /opt/infra/.env`), create the shared network, and start Caddy:
 ```bash
+chmod 600 /opt/infra/.env
 docker network create edge
 cd /opt/infra && docker compose up -d
 ```
+
+#### Clerk Production Proxy Configuration (DuckDNS without CNAMEs)
+DuckDNS does not support `CNAME` records, so Caddy proxies `/__clerk/*` to `https://frontend-api.clerk.dev` with Clerk's required headers (`Clerk-Proxy-Url`, `Clerk-Secret-Key`, `X-Forwarded-For`). Once Caddy is running over HTTPS:
+1. Verify the proxy endpoint responds before switching Clerk:
+   ```bash
+   curl -i https://postcard.<your_name>.duckdns.org/__clerk/.well-known/jwks.json
+   ```
+2. In **Clerk Dashboard (Production) → Configure → Domains → Frontend API**, choose **Set proxy configuration** and enter:
+   `https://postcard.<your_name>.duckdns.org/__clerk`
+3. In Infisical `prod`:
+   - `/web`: set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_...`), `CLERK_SECRET_KEY` (`sk_live_...`), and `NEXT_PUBLIC_CLERK_PROXY_URL=https://postcard.<your_name>.duckdns.org/__clerk`.
+   - `/api`: set `CLERK_JWKS_URL=https://postcard.<your_name>.duckdns.org/__clerk/.well-known/jwks.json` and `CLERK_ISSUER=https://postcard.<your_name>.duckdns.org/__clerk`.
+4. *(Recommended on DuckDNS)* Enable OAuth sign-in (Google/GitHub) in Clerk, since email DKIM `CNAME` records (`clkmail`, `clk._domainkey`) cannot be added on DuckDNS.
 
 ---
 
@@ -129,7 +144,7 @@ Workflows (triggered on **`master`**):
 ### A. Infisical Setup (One-Time)
 1. Create a project in [Infisical](https://app.infisical.com) with a **`prod`** environment and two folders:
    - **`/api`** — `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), plus any future backend secrets.
-   - **`/web`** — `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, plus any future frontend secrets.
+   - **`/web`** — `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PROXY_URL` *(when proxying Clerk via Caddy `/__clerk`)*, plus any future frontend secrets.
 2. Under **Access Control → Machine Identities**, create an identity (e.g., `service-postcard-deploy`):
    - Add **OIDC Auth** with:
      - **OIDC Discovery URL / Issuer:** `https://token.actions.githubusercontent.com`
