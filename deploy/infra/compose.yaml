@@ -11,6 +11,9 @@ services:
     env_file:
       - path: .env
         required: false
+    # If Tailscale Serve is enabled on tailscale0:443, prefix these with your VPS's
+    # primary non-Tailscale IPv4 (e.g. "${BIND_IP}:443:443") to avoid bind conflicts.
+    # setup-clerk-proxy.sh detects and applies BIND_IP automatically.
     ports:
       - "80:80"
       - "443:443"

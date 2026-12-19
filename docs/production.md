@@ -23,7 +23,7 @@ Complete the Clerk and Supabase prerequisites in [Setup & Configuration](./setup
 ```
 
 - **Zero exposed app ports**: Only Caddy binds `:80`/`:443`; `api` and `web` stay on private Docker networks.
-- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin` (browser calls `/api/v1/...`; SSR calls `http://api:8080`), eliminating CORS overhead. *(Changing domains only requires updating `NEXT_PUBLIC_SITE_URL` + `Caddyfile` and re-running `deploy.yml`.)*
+- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin` (browser calls `/api/v1/...`; SSR calls `http://api:8080`), eliminating CORS overhead. *(For full custom-domain migration steps including Clerk & OAuth cutover, see [Troubleshooting §5A](./troubleshooting.md#5a-duckdns--real-custom-domain-removing-__clerk-proxy).)*
 - **Zero on-VPS builds**: GitHub Actions builds and pushes multi-stage distroless images (`~15–20 MB` API, `~80–110 MB` Web) to GHCR.
 
 ---
@@ -107,31 +107,29 @@ tailscale ip -4   # Save this 100.x.y.z IP as VPS_TAILSCALE_HOST
 2. In **Tencent Cloud Lighthouse Console → Firewall**, keep **only** `TCP 80`, `TCP 443`, `UDP 443`, and **delete `TCP 22`**.
 
 ### E. Start Shared Caddy Edge Proxy (`/opt/infra`)
-From your **local machine** (over Tailscale), copy the edge proxy files to the VPS:
+From your **local machine** (over Tailscale), the fastest and safest way to bootstrap `/opt/infra` on DuckDNS is the automated script [`deploy/infra/setup-clerk-proxy.sh`](../deploy/infra/setup-clerk-proxy.sh). It automatically binds Caddy to the VPS's primary non-Tailscale IPv4 (avoiding port `:443` conflicts with Tailscale Serve), configures `/__clerk*` on both the app subdomain and Clerk Primary domain when they differ, validates the `Caddyfile`, and smoke-checks JWKS:
+
 ```bash
-scp -i ~/.ssh/lighthouse_deploy deploy/infra/compose.yaml deploy@<VPS_TAILSCALE_HOST>:/opt/infra/compose.yaml
-scp -i ~/.ssh/lighthouse_deploy deploy/infra/Caddyfile.example deploy@<VPS_TAILSCALE_HOST>:/opt/infra/Caddyfile
-scp -i ~/.ssh/lighthouse_deploy deploy/infra/.env.example deploy@<VPS_TAILSCALE_HOST>:/opt/infra/.env
-```
-Then SSH in as `deploy`, update the DuckDNS hostname in `/opt/infra/Caddyfile` (both the site block and the `Clerk-Proxy-Url` header), put your Clerk Production `CLERK_SECRET_KEY=sk_live_...` into `/opt/infra/.env` (`chmod 600 /opt/infra/.env`), create the shared network, and start Caddy:
-```bash
-chmod 600 /opt/infra/.env
-docker network create edge
-cd /opt/infra && docker compose up -d
+scp -i ~/.ssh/lighthouse_deploy deploy/infra/setup-clerk-proxy.sh deploy@<VPS_TAILSCALE_HOST>:/tmp/setup-clerk-proxy.sh
+ssh -i ~/.ssh/lighthouse_deploy deploy@<VPS_TAILSCALE_HOST> "bash /tmp/setup-clerk-proxy.sh && rm -f /tmp/setup-clerk-proxy.sh"
 ```
 
-#### Clerk Production Proxy Configuration (DuckDNS without CNAMEs)
-DuckDNS does not support `CNAME` records, so Caddy proxies `/__clerk/*` to `https://frontend-api.clerk.dev` with Clerk's required headers (`Clerk-Proxy-Url`, `Clerk-Secret-Key`, `X-Forwarded-For`). Once Caddy is running over HTTPS:
+*(Manual alternative: copy `deploy/infra/compose.yaml`, `Caddyfile.example`, and `.env.example` into `/opt/infra`, bind ports to your non-Tailscale IPv4 if Tailscale Serve is enabled, set `chmod 600 /opt/infra/.env`, run `docker network create edge`, and `docker compose up -d`.)*
+
+#### Clerk Production Proxy & OAuth Configuration (DuckDNS without CNAMEs)
+DuckDNS does not support `CNAME` records or sub-subdomain `TXT` records, so Caddy proxies `/__clerk/*` to `https://frontend-api.clerk.dev` with Clerk's required headers (`Clerk-Proxy-Url`, `Clerk-Secret-Key`). Here `<clerk-primary-domain>` is the Primary domain configured in Clerk (typically your root `<your_name>.duckdns.org`, rather than `postcard.<your_name>.duckdns.org`). Once Caddy is running over HTTPS:
 1. Verify the proxy endpoint responds before switching Clerk:
    ```bash
-   curl -i https://postcard.<your_name>.duckdns.org/__clerk/.well-known/jwks.json
+   curl -i https://<clerk-primary-domain>/__clerk/.well-known/jwks.json
    ```
 2. In **Clerk Dashboard (Production) → Configure → Domains → Frontend API**, choose **Set proxy configuration** and enter:
-   `https://postcard.<your_name>.duckdns.org/__clerk`
+   `https://<clerk-primary-domain>/__clerk`
 3. In Infisical `prod`:
-   - `/web`: set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_...`), `CLERK_SECRET_KEY` (`sk_live_...`), and `NEXT_PUBLIC_CLERK_PROXY_URL=https://postcard.<your_name>.duckdns.org/__clerk`.
-   - `/api`: set `CLERK_JWKS_URL=https://postcard.<your_name>.duckdns.org/__clerk/.well-known/jwks.json` and `CLERK_ISSUER=https://postcard.<your_name>.duckdns.org/__clerk`.
-4. *(Recommended on DuckDNS)* Enable OAuth sign-in (Google/GitHub) in Clerk, since email DKIM `CNAME` records (`clkmail`, `clk._domainkey`) cannot be added on DuckDNS.
+   - `/web`: set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_...`), `CLERK_SECRET_KEY` (`sk_live_...`), and `NEXT_PUBLIC_CLERK_PROXY_URL=https://<clerk-primary-domain>/__clerk`. *(Note: `NEXT_PUBLIC_*` values are baked at Docker build time — trigger `deploy.yml` after changing them.)*
+   - `/api`: set `CLERK_JWKS_URL=https://<clerk-primary-domain>/__clerk/.well-known/jwks.json` and `CLERK_ISSUER=https://<clerk-primary-domain>/__clerk`.
+4. **Google OAuth (Production):** Clerk Production requires your own Google OAuth Client ID & Secret (shared dev credentials are disabled). Configure a Web OAuth client in Google Cloud Console with Authorized redirect URI `https://<clerk-primary-domain>/__clerk/v1/oauth_callback` and enable **Use custom credentials** in Clerk → **SSO connections → Google**.
+
+> **Troubleshooting:** Hit a `:443` bind conflict, `Error 400: Missing required parameter: client_id`, or unverified `_dmarc`/`clk*` DNS records? See the [Infrastructure Troubleshooting & Migration Runbook](./troubleshooting.md).
 
 ---
 
@@ -188,7 +186,7 @@ Configure only CI/VPS plumbing in **Settings → Environments → `production`**
   ```bash
   docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
   ```
-- **Migrate to `k3s` later:** Reuse the same `ghcr.io/<owner>/service-postcard-{api,web}` images unchanged; replace `/opt/infra` + `compose.prod.yaml` with `k3s` Traefik `Ingress` (`/healthz` & `/api/*` → `api`, `/` → `web`), two separate K8s Secrets (`postcard-api-secret`, `postcard-web-secret`), and `GET /healthz` probes.
+- **Migrations & Troubleshooting:** For step-by-step **DuckDNS → Custom Domain**, **VPS → VPS**, and **Docker Compose → `k3s`/Kubernetes** migration guides (including 2 GB vs 4 GB RAM sizing) plus Caddy/Clerk/network diagnostics, see [Troubleshooting & Migration Runbook](./troubleshooting.md).
 
 ---
 

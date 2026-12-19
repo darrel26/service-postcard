@@ -34,6 +34,8 @@ Clerk authenticates **Partyholders** (`/create`, `/dashboard`, `/manage/[slug]`)
    - `CLERK_ISSUER` *(optional in dev; required in prod with `APP_ENV=production`)* — `https://<your-clerk-domain>`
 
 > **Running without Clerk keys:** `web/src/middleware.ts` uses `clerkMiddleware`, so `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are required to run the Next.js frontend. On the backend, if `CLERK_JWKS_URL` is unset, `api/` still starts and serves public endpoints (`/healthz`, `GET /api/v1/catalog`, `GET /api/v1/postcards/{slug}`, RSVPs) while rejecting bearer tokens on protected endpoints with `401 Unauthorized`.
+>
+> **Production Clerk proxy & Google OAuth:** For production DuckDNS proxy setup, custom Google OAuth credentials, and error troubleshooting, see [Troubleshooting & Migration Runbook §3](./troubleshooting.md#3-clerk-production-proxy--oauth-troubleshooting).
 
 ### B. Expose the `role` Claim in Session Tokens (Required for `/admin`)
 Both `web/src/middleware.ts` and `api/internal/http/auth.go` check Clerk JWT session claims for `role`, `public_metadata.role`, or `metadata.role` equal to `"admin"`.
@@ -131,11 +133,13 @@ Next.js automatically loads `web/.env.local` (created by `make setup`).
 
 | Variable | Default | Dev | Prod | Purpose |
 | --- | --- | --- | --- | --- |
-| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | Optional | **Required** | Public Go API URL for browser requests, or `same-origin` to use relative `/api/v1/...` paths behind Caddy/Ingress. |
-| `API_BASE_URL` | Falls back to `NEXT_PUBLIC_API_BASE_URL` | Optional | **Required with `same-origin`** | Server-side Go API URL for Next.js SSR fetches (e.g. `http://api:8080` over internal Docker/K8s network). |
+| `NEXT_PUBLIC_API_BASE_URL` | `http://localhost:8080` | Optional | **Required**\* | Public Go API URL for browser requests, or `same-origin` to use relative `/api/v1/...` paths behind Caddy/Ingress. |
+| `API_BASE_URL` | Falls back to `NEXT_PUBLIC_API_BASE_URL` | Optional | **Required with `same-origin`**\* | Server-side Go API URL for Next.js SSR fetches (e.g. `http://api:8080` over internal Docker/K8s network). |
 | `NEXT_PUBLIC_SITE_URL` | `http://localhost:3000` | Optional | **Required** | Public frontend origin for share links, QR codes, and OpenGraph metadata. |
 | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | *(empty)* | Required for auth | **Required** | Clerk publishable key for `<ClerkProvider>`. |
 | `CLERK_SECRET_KEY` | *(empty)* | Required for auth | **Required** | Clerk server secret key for `clerkMiddleware` (`web/src/middleware.ts`). |
-| `NEXT_PUBLIC_CLERK_PROXY_URL` | *(empty)* | Optional | Optional | Clerk Frontend API proxy URL (e.g. `https://postcard.<name>.duckdns.org/__clerk`) when proxying Clerk through Caddy instead of DNS CNAMEs. |
+| `NEXT_PUBLIC_CLERK_PROXY_URL` | *(empty)* | Optional | Optional | Clerk Frontend API proxy URL (e.g. `https://<clerk-primary-domain>/__clerk`) when proxying Clerk through Caddy instead of DNS CNAMEs. |
 | `NEXT_PUBLIC_CLERK_SIGN_IN_URL` | `/sign-in` | Optional | Optional | Custom sign-in route. |
 | `NEXT_PUBLIC_CLERK_SIGN_UP_URL` | `/sign-up` | Optional | Optional | Custom sign-up route. |
+
+*\*In Docker/CI production deploys, `deploy.yml` injects `NEXT_PUBLIC_API_BASE_URL=same-origin` at build time and `deploy/compose.prod.yaml` injects `API_BASE_URL=http://api:8080` at runtime — keep `API_BASE_URL` unset in Infisical `/web` so it does not override internal SSR routing.*

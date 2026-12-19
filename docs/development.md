@@ -90,13 +90,4 @@ curl -i -X POST http://localhost:8080/api/v1/postcards \
 
 ## 5. Troubleshooting
 
-| Symptom | Likely Cause | Fix |
-| --- | --- | --- |
-| `401 Unauthorized` on `/create` publish or uploads | `CLERK_JWKS_URL` missing/wrong in `api/.env`, or `CLERK_ISSUER` mismatch | Verify `CLERK_JWKS_URL` in `api/.env` matches your Clerk instance and restart `make dev`. |
-| `403 Forbidden` on `/admin` | Clerk user lacks `public_metadata.role = "admin"` or session token doesn't include `public_metadata` | Follow [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin), then sign out and sign back in. |
-| Changes in `api/.env` have no effect | Running `go run ./cmd/server` directly instead of `make dev` / `make api` | Use `make dev` or `make api`, or run `set -a; source api/.env; set +a` before `go run`. |
-| Browser shows CORS error calling `:8080` | Frontend origin differs from `CORS_ALLOWED_ORIGINS` (e.g. `127.0.0.1` vs `localhost`) | Open `http://localhost:3000` or add your origin to `CORS_ALLOWED_ORIGINS`. |
-| `failed to initialize Supabase Storage store: incomplete Supabase Storage configuration` | Only one of `SUPABASE_URL` or `SUPABASE_SECRET_KEY` is set | Set both `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, or unset both to use local disk fallback. |
-| `address already in use` on `:8080` or `:3000` | Another local process is bound to the port | Stop the conflicting process, or override `PORT` in `api/.env` (and `NEXT_PUBLIC_API_BASE_URL` in `web/.env.local`). For `:3000`, run `cd web && bun run dev -- -p 3001` and update `CORS_ALLOWED_ORIGINS` (in `api/.env`) + `NEXT_PUBLIC_SITE_URL` (in `web/.env.local`). |
-| `DATABASE_URL is required` on startup | `DATABASE_URL` is unset or not a `postgres://` URL in `api/.env` | Start local Postgres (`supabase start` or Docker `postgres:16`) and set `DATABASE_URL` in `api/.env`. |
-| Want a fresh local uploads directory | Stale local uploaded files | Stop the server and run `make clean-data`. |
+All local development and production troubleshooting guides have been consolidated in the [Infrastructure Troubleshooting & Migration Runbook](./troubleshooting.md#45-local-development-troubleshooting).

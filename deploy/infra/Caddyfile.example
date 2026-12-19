@@ -23,12 +23,12 @@ postcard.<your_name>.duckdns.org {
 
 	# Clerk Frontend API proxy — enables Clerk Production on DuckDNS without CNAME records.
 	# Requires CLERK_SECRET_KEY in /opt/infra/.env (loaded via /opt/infra/compose.yaml).
+	# Note: Caddy sets X-Forwarded-For automatically; do not override it manually.
 	handle_path /__clerk* {
 		reverse_proxy https://frontend-api.clerk.dev {
 			header_up Host frontend-api.clerk.dev
-			header_up Clerk-Proxy-Url https://postcard.<your_name>.duckdns.org/__clerk
+			header_up Clerk-Proxy-Url https://<your_name>.duckdns.org/__clerk
 			header_up Clerk-Secret-Key {$CLERK_SECRET_KEY}
-			header_up X-Forwarded-For {remote_host}
 		}
 	}
 
@@ -45,6 +45,20 @@ postcard.<your_name>.duckdns.org {
 	}
 }
 
+# If Clerk's Primary domain (<your_name>.duckdns.org) differs from your app subdomain
+# (postcard.<your_name>.duckdns.org), also serve /__clerk* on the Primary domain so
+# Clerk Dashboard's proxy check passes (setup-clerk-proxy.sh generates this automatically):
+#
+# <your_name>.duckdns.org {
+# 	handle_path /__clerk* {
+# 		reverse_proxy https://frontend-api.clerk.dev {
+# 			header_up Host frontend-api.clerk.dev
+# 			header_up Clerk-Proxy-Url https://<your_name>.duckdns.org/__clerk
+# 			header_up Clerk-Secret-Key {$CLERK_SECRET_KEY}
+# 		}
+# 	}
+# }
+#
 # Example: adding a second application on the same VPS IP (zero extra DuckDNS records needed!)
 #
 # k8s-lab.<your_name>.duckdns.org {

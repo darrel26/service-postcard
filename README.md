@@ -63,8 +63,9 @@ Run `make help` to see all available commands (`make dev`, `make api`, `make web
 | Guide | What It Covers |
 | --- | --- |
 | [Setup & Configuration](docs/setup.md) | Prerequisites (Go, Bun), Clerk auth & `admin` role claim setup, Supabase Storage setup, and full `api/` + `web/` env tables |
-| [Local Development](docs/development.md) | `Makefile` workflows, local request flow, smoke tests, and troubleshooting |
+| [Local Development](docs/development.md) | `Makefile` workflows, local request flow, and end-to-end smoke tests |
 | [Admin Backoffice Guide](docs/admin-guide.md) | Granting `admin` access, managing Fonts, Sticker Packs, and Theme Worlds in `/admin`, upload constraints, and `/api/v1/admin/*` reference |
 | [Testing & Verification](docs/testing.md) | `make test` / `make lint` / `make build` / `make verify`, package coverage, and manual RBAC & upload security checklists |
 | [Security Hardening](docs/security-hardening.md) | Security architecture, upload sanitization invariants, RBAC boundaries, and hardening checklist |
-| [Production Deployment](docs/production.md) | Multi-app Lighthouse VPS architecture, DuckDNS + Caddy auto-HTTPS, Tailscale SSH, GitHub Actions CI/CD, rollback, and `k3s` migration path |
+| [Production Deployment](docs/production.md) | Multi-app Lighthouse VPS architecture, DuckDNS + Caddy auto-HTTPS, Tailscale SSH, GitHub Actions CI/CD, and Day-2 operations |
+| [Troubleshooting & Migrations](docs/troubleshooting.md) | Caddy/network/Tailscale diagnostics, Clerk Production proxy & Google OAuth fixes, local dev troubleshooting, and DuckDNS → Custom Domain / VPS / `k3s` migration guides |
