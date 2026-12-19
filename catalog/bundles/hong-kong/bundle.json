@@ -1,0 +1,206 @@
+{
+  "schemaVersion": 1,
+  "fonts": [
+    {
+      "slug": "noto-sans-hk",
+      "name": "Noto Sans HK",
+      "source": "google",
+      "cssFamily": "Noto Sans HK",
+      "googleWeights": [400, 500, 700],
+      "status": "published",
+      "sortOrder": 20
+    },
+    {
+      "slug": "tilt-neon",
+      "name": "Tilt Neon",
+      "source": "google",
+      "cssFamily": "Tilt Neon",
+      "googleWeights": [400],
+      "status": "published",
+      "sortOrder": 21
+    }
+  ],
+  "stickerPacks": [
+    {
+      "slug": "hong-kong-pack",
+      "name": "Hong Kong",
+      "description": "16 flat-vector die-cut Hong Kong keepsake stickers: Star Ferry, red taxi, tram, cha chaan teng treats, mahjong tiles, bauhinia, neon signs, and Victoria Harbour icons",
+      "coverPath": "./assets/textures/hk-skyline-thumb.png",
+      "status": "published",
+      "sortOrder": 20,
+      "stickers": [
+        {
+          "label": "Star Ferry",
+          "imagePath": "./assets/stickers/star-ferry.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -3,
+          "sortOrder": 1
+        },
+        {
+          "label": "Red Taxi",
+          "imagePath": "./assets/stickers/red-taxi.png",
+          "defaultScale": 1.1,
+          "defaultTiltDeg": 4,
+          "sortOrder": 2
+        },
+        {
+          "label": "Hong Kong Tram",
+          "imagePath": "./assets/stickers/hk-tram.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": -5,
+          "sortOrder": 3
+        },
+        {
+          "label": "Egg Tart",
+          "imagePath": "./assets/stickers/egg-tart.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": 6,
+          "sortOrder": 4
+        },
+        {
+          "label": "Pineapple Bun",
+          "imagePath": "./assets/stickers/pineapple-bun.png",
+          "defaultScale": 0.95,
+          "defaultTiltDeg": -4,
+          "sortOrder": 5
+        },
+        {
+          "label": "HK Milk Tea",
+          "imagePath": "./assets/stickers/milk-tea.png",
+          "defaultScale": 0.95,
+          "defaultTiltDeg": 5,
+          "sortOrder": 6
+        },
+        {
+          "label": "Dim Sum Basket",
+          "imagePath": "./assets/stickers/dim-sum-basket.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": -6,
+          "sortOrder": 7
+        },
+        {
+          "label": "Mahjong Tiles",
+          "imagePath": "./assets/stickers/mahjong-tiles.png",
+          "defaultScale": 1.0,
+          "defaultTiltDeg": 4,
+          "sortOrder": 8
+        },
+        {
+          "label": "Bauhinia Blossom",
+          "imagePath": "./assets/stickers/bauhinia.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": -7,
+          "sortOrder": 9
+        },
+        {
+          "label": "Neon 營業中 Sign",
+          "imagePath": "./assets/stickers/neon-open-sign.png",
+          "defaultScale": 1.2,
+          "defaultTiltDeg": 3,
+          "sortOrder": 10
+        },
+        {
+          "label": "Silk Lantern",
+          "imagePath": "./assets/stickers/silk-lantern.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": -5,
+          "sortOrder": 11
+        },
+        {
+          "label": "Red-White-Blue Bag",
+          "imagePath": "./assets/stickers/nylon-bag.png",
+          "defaultScale": 1.0,
+          "defaultTiltDeg": 5,
+          "sortOrder": 12
+        },
+        {
+          "label": "Lion Rock",
+          "imagePath": "./assets/stickers/lion-rock.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -2,
+          "sortOrder": 13
+        },
+        {
+          "label": "Victoria Junk Boat",
+          "imagePath": "./assets/stickers/junk-boat.png",
+          "defaultScale": 1.1,
+          "defaultTiltDeg": 3,
+          "sortOrder": 14
+        },
+        {
+          "label": "Double Happiness 囍",
+          "imagePath": "./assets/stickers/double-happiness.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": -4,
+          "sortOrder": 15
+        },
+        {
+          "label": "Lucky Cat",
+          "imagePath": "./assets/stickers/lucky-cat.png",
+          "defaultScale": 1.0,
+          "defaultTiltDeg": 6,
+          "sortOrder": 16
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "slug": "hong-kong",
+      "name": "Hong Kong",
+      "tagline": "Neon Nights, Warm Hearts · 霓虹夜色，暖在心頭",
+      "status": "published",
+      "sortOrder": 20,
+      "config": {
+        "surface": {
+          "deskBg": "#0B1026",
+          "cardBg": "#111836",
+          "cardBorder": "#2A3666",
+          "textPrimary": "#FFF4E0",
+          "textMuted": "#C4CEE8",
+          "accentColor": "#E4002B",
+          "isDark": true,
+          "deskTexturePath": "./assets/textures/hk-harbour-desk.png"
+        },
+        "envelope": {
+          "bodyBg": "#0E1533",
+          "flapBg": "#0B1026",
+          "borderColor": "#2C396B",
+          "sealBg": "#007D50",
+          "sealText": "#FFF4E0",
+          "stripeBorder": true,
+          "linerImagePath": "./assets/textures/hk-envelope-liner.png",
+          "waxSealIconPath": "./assets/textures/hk-wax-seal-bauhinia.png"
+        },
+        "layoutConfig": {
+          "frameShape": "editorial",
+          "innerBorder": "double",
+          "photoPlacement": "split",
+          "textureOverlayPath": "./assets/textures/hk-card-paper-rain.png",
+          "textureOpacity": 0.16
+        },
+        "fontSlug": "noto-sans-hk",
+        "featuredPackSlugs": ["hong-kong-pack"],
+        "labels": {
+          "airMail": "HONG KONG AIR MAIL · 香港航空",
+          "correspondence": "HONG KONG 香港 · 見字如面",
+          "stampLabel": "HKG 香港",
+          "frontBadge": "NEON NIGHTS · 香港"
+        },
+        "ambientEffect": {
+          "kind": "falling-particles",
+          "color": "#FFB347",
+          "spritePath": "./assets/textures/hk-ambient-rain-glow.png",
+          "intensity": 0.35,
+          "count": 16
+        },
+        "audio": {
+          "kind": "uploaded",
+          "audioPath": "./assets/audio/hong-kong-midnight-rain.mp3",
+          "title": "Midnight Rain in Kowloon (Lo-Fi)"
+        },
+        "motionMood": "gentle"
+      }
+    }
+  ]
+}
