@@ -12,6 +12,12 @@ body {
   color: #29221d;
   font-family: var(--font-sans-clean);
   -webkit-font-smoothing: antialiased;
+  caret-color: #8b6b4a;
+}
+
+::selection {
+  background-color: #dfd4c1;
+  color: #29221d;
 }
 
 :focus-visible {

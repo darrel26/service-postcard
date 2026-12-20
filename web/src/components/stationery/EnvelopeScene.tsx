@@ -1,9 +1,24 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import type { ReactNode } from "react";
-import { getMoodSprings } from "@/lib/motion-presets";
-import { getAccessibleInk, type EnvelopeConfig, type MotionMood } from "@/lib/themes";
+import { useId, type PointerEvent, type ReactNode } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionTemplate,
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
+import {
+  getEnvelopeChoreography,
+  getMoodSprings,
+} from "@/lib/motion-presets";
+import {
+  getAccessibleInk,
+  type EnvelopeConfig,
+  type MotionMood,
+} from "@/lib/themes";
 import { WaxSeal } from "./WaxSeal";
 
 interface EnvelopeSceneProps {
@@ -16,6 +31,9 @@ interface EnvelopeSceneProps {
   children: ReactNode;
 }
 
+const AIR_MAIL_STRIPE_BG =
+  "repeating-linear-gradient(135deg, #b84035 0 10px, #f8f4ea 10px 17px, #264f73 17px 27px, #f8f4ea 27px 34px)";
+
 export function EnvelopeScene({
   envelope,
   motionMood,
@@ -26,9 +44,203 @@ export function EnvelopeScene({
   children,
 }: EnvelopeSceneProps) {
   const prefersReduced = useReducedMotion();
+  const uid = useId().replace(/:/g, "");
   const springs = getMoodSprings(motionMood);
+  const choreography = getEnvelopeChoreography(motionMood);
+
   const bodyInk = getAccessibleInk(envelope.bodyBg, "#fcf9f2", "#29221d");
   const flapInk = getAccessibleInk(envelope.flapBg, "#fcf9f2", "#29221d");
+  const isDarkEnvelope =
+    getAccessibleInk(envelope.bodyBg, "#ffffff", "#000000") === "#ffffff";
+
+  // Luminance-aware material tokens so both light cotton and dark velvet envelopes feel authentic
+  const creaseShadow = isDarkEnvelope
+    ? "rgba(0, 0, 0, 0.46)"
+    : "rgba(41, 34, 29, 0.13)";
+  const edgeHighlight = isDarkEnvelope
+    ? "rgba(255, 248, 235, 0.15)"
+    : "rgba(255, 255, 255, 0.72)";
+  const foldWingTint = isDarkEnvelope
+    ? "rgba(0, 0, 0, 0.16)"
+    : "rgba(41, 34, 29, 0.035)";
+  const bottomPocketTint = isDarkEnvelope
+    ? "rgba(255, 248, 235, 0.03)"
+    : "rgba(255, 255, 255, 0.22)";
+  const envelopeShadow = isDarkEnvelope
+    ? "0 26px 52px -14px rgba(0, 0, 0, 0.52), 0 10px 20px -8px rgba(0, 0, 0, 0.36)"
+    : "0 22px 44px -14px rgba(41, 34, 29, 0.22), 0 8px 16px -6px rgba(41, 34, 29, 0.12)";
+
+  // Subtle pointer-responsive 3D micro-tilt on desktop hover when sealed
+  const pointerX = useMotionValue(0.5);
+  const pointerY = useMotionValue(0.5);
+  const smoothX = useSpring(pointerX, { stiffness: 180, damping: 24 });
+  const smoothY = useSpring(pointerY, { stiffness: 180, damping: 24 });
+
+  const tiltX = useTransform(
+    smoothY,
+    [0, 1],
+    [choreography.hoverTiltMaxDeg, -choreography.hoverTiltMaxDeg]
+  );
+  const tiltY = useTransform(
+    smoothX,
+    [0, 1],
+    [-choreography.hoverTiltMaxDeg, choreography.hoverTiltMaxDeg]
+  );
+  const glareX = useTransform(smoothX, [0, 1], [15, 85]);
+  const glareY = useTransform(smoothY, [0, 1], [10, 90]);
+  const glareOpacity = useMotionValue(0);
+  const smoothGlareOpacity = useSpring(glareOpacity, {
+    stiffness: 200,
+    damping: 26,
+  });
+  const glareBackground = useMotionTemplate`radial-gradient(circle at ${glareX}% ${glareY}%, ${
+    isDarkEnvelope ? "rgba(255, 246, 230, 0.14)" : "rgba(255, 255, 255, 0.42)"
+  } 0%, transparent 62%)`;
+
+  function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (prefersReduced || isUnsealed || e.pointerType !== "mouse") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    pointerX.set((e.clientX - rect.left) / rect.width);
+    pointerY.set((e.clientY - rect.top) / rect.height);
+    glareOpacity.set(1);
+  }
+
+  function handlePointerLeave() {
+    pointerX.set(0.5);
+    pointerY.set(0.5);
+    glareOpacity.set(0);
+  }
+
+  // Shared procedural stationery liner pattern when no custom linerImageUrl is provided
+  const proceduralLinerStyle = envelope.linerImageUrl
+    ? {
+        backgroundImage: `url("${envelope.linerImageUrl}")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : {
+        backgroundColor: envelope.flapBg,
+        backgroundImage: isDarkEnvelope
+          ? `repeating-linear-gradient(135deg, rgba(255,248,235,0.06) 0 1px, transparent 1px 11px), repeating-linear-gradient(45deg, rgba(255,248,235,0.04) 0 1px, transparent 1px 11px)`
+          : `repeating-linear-gradient(135deg, rgba(41,34,29,0.055) 0 1px, transparent 1px 11px), repeating-linear-gradient(45deg, rgba(41,34,29,0.035) 0 1px, transparent 1px 11px)`,
+      };
+
+  const paperGrainSvg = (
+    <svg
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      style={{ opacity: isDarkEnvelope ? 0.065 : 0.045 }}
+    >
+      <filter id={`grain-${uid}`}>
+        <feTurbulence
+          type="fractalNoise"
+          baseFrequency="0.85"
+          numOctaves="2"
+          stitchTiles="stitch"
+        />
+      </filter>
+      <rect width="100%" height="100%" filter={`url(#grain-${uid})`} />
+    </svg>
+  );
+
+  const pocketFoldsSvg = (
+    <svg
+      viewBox="0 0 600 360"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    >
+      {/* Left side wing fold */}
+      <polygon points="0,0 288,185 0,360" fill={foldWingTint} />
+      {/* Right side wing fold */}
+      <polygon points="600,0 312,185 600,360" fill={foldWingTint} />
+      {/* Side wing crease hairlines */}
+      <line
+        x1="0"
+        y1="360"
+        x2="288"
+        y2="185"
+        stroke={creaseShadow}
+        strokeWidth="1.2"
+      />
+      <line
+        x1="600"
+        y1="360"
+        x2="312"
+        y2="185"
+        stroke={creaseShadow}
+        strokeWidth="1.2"
+      />
+      {/* Bottom pocket trapezoid */}
+      <polygon
+        points="0,360 226,192 374,192 600,360"
+        fill={envelope.bodyBg}
+      />
+      <polygon
+        points="0,360 226,192 374,192 600,360"
+        fill={bottomPocketTint}
+      />
+      {/* Subtle folded edge shadow & paper highlight along the bottom pocket seam */}
+      <polyline
+        points="0,360 226,192 374,192 600,360"
+        fill="none"
+        stroke={creaseShadow}
+        strokeWidth="2.5"
+      />
+      <polyline
+        points="0,360 226,193.5 374,193.5 600,360"
+        fill="none"
+        stroke={edgeHighlight}
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+
+  const vFlapSvgFront = (
+    <svg
+      viewBox="0 0 600 220"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    >
+      {/* Main V-flap silhouette with gently rounded point */}
+      <path
+        d="M0,0 L600,0 L600,36 L326,204 Q300,219 274,204 L0,36 Z"
+        fill={envelope.flapBg}
+      />
+      {/* Soft top-to-bottom paper light falloff */}
+      <defs>
+        <linearGradient id={`flap-sheen-${uid}`} x1="0" y1="0" x2="0" y2="1">
+          <stop
+            offset="0%"
+            stopColor={isDarkEnvelope ? "#fff8eb" : "#ffffff"}
+            stopOpacity={isDarkEnvelope ? "0.08" : "0.32"}
+          />
+          <stop offset="100%" stopColor="#000000" stopOpacity="0.06" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M0,0 L600,0 L600,36 L326,204 Q300,219 274,204 L0,36 Z"
+        fill={`url(#flap-sheen-${uid})`}
+      />
+      {/* Luxury inset letterpress V-trim line */}
+      <path
+        d="M14,10 L586,10 L586,32 L322,192 Q300,205 278,192 L14,32 Z"
+        fill="none"
+        stroke={envelope.borderColor}
+        strokeOpacity={isDarkEnvelope ? "0.55" : "0.6"}
+        strokeWidth="1"
+      />
+      {/* Crisp bottom fold border */}
+      <path
+        d="M0,36 L274,204 Q300,219 326,204 L600,36"
+        fill="none"
+        stroke={envelope.borderColor}
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
 
   if (prefersReduced) {
     return (
@@ -41,27 +253,56 @@ export function EnvelopeScene({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
-              className="mx-auto flex min-h-[320px] w-full max-w-xl flex-col items-center justify-between rounded-xl border p-8 shadow-md"
+              className="relative mx-auto flex min-h-[340px] w-full max-w-xl flex-col items-center justify-between overflow-hidden rounded-[14px] border"
               style={{
                 backgroundColor: envelope.bodyBg,
                 borderColor: envelope.borderColor,
                 color: bodyInk,
+                boxShadow: envelopeShadow,
               }}
             >
-              <div className="text-center space-y-1">
-                <p className="text-xs uppercase tracking-[0.22em] opacity-85">
-                  {senderLabel ? `From ${senderLabel}` : "A Postcard For You"}
-                </p>
-                {recipientLabel && (
-                  <p className="font-serif text-2xl">{recipientLabel}</p>
-                )}
+              {paperGrainSvg}
+              {pocketFoldsSvg}
+              {envelope.stripeBorder && (
+                <div
+                  aria-hidden="true"
+                  className="relative z-20 h-2 w-full"
+                  style={{ backgroundImage: AIR_MAIL_STRIPE_BG }}
+                />
+              )}
+
+              {/* Pointed V-Flap (static for reduced motion) */}
+              <div
+                className="relative z-10 flex h-[205px] w-full flex-col items-center justify-start pt-8 px-6 text-center"
+                style={{
+                  color: flapInk,
+                  filter: `drop-shadow(0 8px 14px ${creaseShadow})`,
+                }}
+              >
+                {vFlapSvgFront}
+                <div className="relative z-10">
+                  <p className="text-[11px] uppercase tracking-[0.24em] opacity-85">
+                    {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
+                  </p>
+                  {recipientLabel && (
+                    <p className="mt-1.5 font-serif text-2xl">
+                      For {recipientLabel}
+                    </p>
+                  )}
+                </div>
               </div>
-              <WaxSeal
-                envelope={envelope}
-                motionMood={motionMood}
-                onBreak={onUnseal}
-              />
-              <p className="text-xs opacity-85">Tap the seal to open</p>
+
+              {/* Wax Seal centered at V-flap apex */}
+              <div className="relative z-20 -mt-12 flex flex-col items-center pb-7">
+                <WaxSeal
+                  envelope={envelope}
+                  motionMood={motionMood}
+                  onBreak={onUnseal}
+                />
+                <p className="mt-4 text-xs tracking-wide opacity-85">
+                  Tap the seal to open
+                </p>
+              </div>
             </motion.div>
           ) : (
             <motion.div
@@ -83,98 +324,203 @@ export function EnvelopeScene({
     <div
       className="relative mx-auto w-full max-w-2xl"
       data-reduced-motion="false"
+      data-motion-mood={motionMood}
     >
-      {/* Sealed envelope backing that softly recedes once opened */}
-      <motion.div
-        initial={{ y: 24, rotate: -2, opacity: 0 }}
-        animate={
-          isUnsealed
-            ? { opacity: 0.28, y: 36, scale: 0.94, rotate: 0 }
-            : { opacity: 1, y: 0, scale: 1, rotate: 0 }
-        }
-        transition={springs.paperSettle}
-        className={`relative mx-auto w-full max-w-xl overflow-hidden rounded-xl border shadow-xl ${
-          isUnsealed ? "pointer-events-none" : ""
-        }`}
-        style={{
-          backgroundColor: envelope.bodyBg,
-          borderColor: envelope.borderColor,
-          color: bodyInk,
-          perspective: 1200,
-          minHeight: isUnsealed ? 160 : 340,
-        }}
+      {/* 3D Perspective Stage for the Envelope */}
+      <div
+        className="relative mx-auto w-full max-w-xl"
+        style={{ perspective: 1200 }}
+        onPointerMove={handlePointerMove}
+        onPointerLeave={handlePointerLeave}
       >
-        {envelope.stripeBorder && (
-          <div
-            aria-hidden="true"
-            className="h-2.5 w-full"
-            style={{
-              backgroundImage:
-                "repeating-linear-gradient(135deg, #b84035 0 12px, #f8f4ea 12px 20px, #264f73 20px 32px, #f8f4ea 32px 40px)",
-            }}
-          />
-        )}
-
-        {/* Envelope Liner visible inside the pocket when the flap hinges open */}
-        {envelope.linerImageUrl && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 h-36 bg-cover bg-center opacity-70"
-            style={{
-              backgroundImage: `url("${envelope.linerImageUrl}")`,
-            }}
-          />
-        )}
-
-        {/* Top Flap Hinge */}
         <motion.div
-          animate={{ rotateX: isUnsealed ? -180 : 0 }}
-          transition={springs.envelopeFlap}
+          initial={choreography.arrivalInitial}
+          animate={
+            isUnsealed
+              ? choreography.envelopeRecede
+              : { opacity: 1, y: 0, scale: 1, rotate: 0 }
+          }
+          transition={springs.paperSettle}
           style={{
-            transformOrigin: "top",
-            backgroundColor: envelope.flapBg,
-            color: flapInk,
-            borderBottom: `1px solid ${envelope.borderColor}`,
+            rotateX: isUnsealed ? 0 : tiltX,
+            rotateY: isUnsealed ? 0 : tiltY,
+            transformStyle: "preserve-3d",
           }}
-          className="relative z-10 flex h-36 w-full flex-col items-center justify-center px-6 text-center shadow-xs"
+          className={`relative w-full ${
+            isUnsealed ? "pointer-events-none" : ""
+          }`}
         >
-          <p className="text-[11px] uppercase tracking-[0.24em] opacity-85">
-            {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
-          </p>
-          {recipientLabel && (
-            <p className="mt-1 font-serif text-2xl">For {recipientLabel}</p>
-          )}
-        </motion.div>
+          {/* Clipped Envelope Pocket Body */}
+          <div
+            className="relative w-full overflow-hidden rounded-[14px] border"
+            style={{
+              backgroundColor: envelope.bodyBg,
+              borderColor: envelope.borderColor,
+              color: bodyInk,
+              minHeight: isUnsealed ? 176 : 344,
+              boxShadow: `${envelopeShadow}, inset 0 1px 0 ${edgeHighlight}`,
+              transition:
+                "background-color 300ms ease, border-color 300ms ease, min-height 320ms cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          >
+            {/* Interior Pocket Liner (revealed behind the opening flap) */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 h-48"
+              style={proceduralLinerStyle}
+            />
 
-        {/* Center Wax Seal */}
-        {!isUnsealed && (
-          <div className="relative z-10 flex flex-col items-center justify-center py-10">
+            {/* Tactile Paper / Velvet Micro-Grain */}
+            {paperGrainSvg}
+
+            {/* Diagonal Side & Bottom Envelope Pocket Folds */}
+            {pocketFoldsSvg}
+
+            {/* Optional Vintage Air-Mail Top & Bottom Trim */}
+            {envelope.stripeBorder && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 z-20 h-2"
+                  style={{ backgroundImage: AIR_MAIL_STRIPE_BG }}
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 z-20 h-2"
+                  style={{ backgroundImage: AIR_MAIL_STRIPE_BG }}
+                />
+              </>
+            )}
+
+            {/* Dynamic Pointer-Tracked Specular Paper Glare */}
+            {!isUnsealed && (
+              <motion.div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-10"
+                style={{
+                  background: glareBackground,
+                  opacity: smoothGlareOpacity,
+                }}
+              />
+            )}
+
+            {/* Quiet Unseal Prompt anchored on the lower pocket */}
             <AnimatePresence>
               {!isUnsealed && (
-                <WaxSeal
-                  envelope={envelope}
-                  motionMood={motionMood}
-                  onBreak={onUnseal}
-                />
+                <motion.p
+                  key="unseal-prompt"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 0.84 }}
+                  exit={{ opacity: 0, transition: { duration: 0.16 } }}
+                  transition={{ duration: 0.3, delay: 0.12 }}
+                  className="pointer-events-none absolute inset-x-0 bottom-6 z-10 text-center text-xs tracking-wide"
+                >
+                  Tap the wax seal to unseal
+                </motion.p>
               )}
             </AnimatePresence>
-            <p className="mt-4 text-xs tracking-wide opacity-85">
-              Tap the wax seal to unseal
-            </p>
           </div>
-        )}
-      </motion.div>
 
-      {/* Postcard emergence with +160ms follow-through */}
+          {/* 3D Hinged Pointed V-Flap (unclipped so it opens naturally upward in 3D space) */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-20 h-[208px]"
+            style={{ perspective: 1200 }}
+          >
+            <motion.div
+              animate={{
+                rotateX: isUnsealed ? choreography.flapOpenRotateX : 0,
+              }}
+              transition={{
+                ...springs.envelopeFlap,
+                delay: isUnsealed ? choreography.flapDelay : 0,
+              }}
+              style={{
+                transformOrigin: "top center",
+                transformStyle: "preserve-3d",
+                filter: isUnsealed
+                  ? "none"
+                  : `drop-shadow(0 10px 16px ${creaseShadow})`,
+              }}
+              className="preserve-3d relative h-full w-full"
+            >
+              {/* Front face of the V-flap */}
+              <div
+                className="backface-hidden absolute inset-0 flex flex-col items-center justify-start overflow-hidden rounded-t-[14px] pt-9 px-6 text-center"
+                style={{
+                  color: flapInk,
+                  backfaceVisibility: "hidden",
+                  WebkitBackfaceVisibility: "hidden",
+                }}
+              >
+                {vFlapSvgFront}
+                {envelope.stripeBorder && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 top-0 z-10 h-2"
+                    style={{ backgroundImage: AIR_MAIL_STRIPE_BG }}
+                  />
+                )}
+                <div className="relative z-10">
+                  <p className="text-[11px] uppercase tracking-[0.24em] opacity-85">
+                    {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
+                  </p>
+                  {recipientLabel && (
+                    <p className="mt-1.5 font-serif text-2xl tracking-[-0.01em]">
+                      For {recipientLabel}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Back face of the V-flap (reveals the envelope liner as it hinges open) */}
+              <div
+                aria-hidden="true"
+                className="backface-hidden absolute inset-0 overflow-hidden rounded-t-[14px]"
+                style={{
+                  transform: "rotateX(180deg)",
+                  backfaceVisibility: "hidden",
+                  WebkitBackfaceVisibility: "hidden",
+                  clipPath:
+                    "polygon(0 0, 100% 0, 100% 16%, 50% 98%, 0 16%)",
+                  ...proceduralLinerStyle,
+                }}
+              />
+            </motion.div>
+          </div>
+
+          {/* Hand-Poured Wax Seal positioned right at the V-flap apex */}
+          <div className="pointer-events-none absolute inset-x-0 top-[160px] z-30 flex justify-center">
+            <AnimatePresence>
+              {!isUnsealed && (
+                <div className="pointer-events-auto">
+                  <WaxSeal
+                    envelope={envelope}
+                    motionMood={motionMood}
+                    onBreak={onUnseal}
+                  />
+                </div>
+              )}
+            </AnimatePresence>
+          </div>
+        </motion.div>
+      </div>
+
+      {/* Postcard emergence with mood-specific follow-through */}
       <AnimatePresence>
         {isUnsealed && (
           <motion.div
             key="emerged-card"
-            initial={{ y: 48, scale: 0.94, opacity: 0 }}
-            animate={{ y: 0, scale: 1, opacity: 1 }}
+            initial={choreography.cardInitial}
+            animate={{ y: 0, scale: 1, rotate: 0, opacity: 1 }}
+            exit={{
+              y: 32,
+              scale: 0.95,
+              opacity: 0,
+              transition: { duration: 0.22, ease: [0.4, 0, 1, 1] },
+            }}
             transition={{
               ...springs.paperSettle,
-              delay: 0.16,
+              delay: choreography.cardDelay,
             }}
             className="relative z-20 -mt-32 w-full"
           >

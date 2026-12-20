@@ -1,43 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { Window } from "happy-dom";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { ensureHappyDomEnv, setReducedMotion } from "@/test/happy-dom-env";
 
-const win = new Window({ url: "http://localhost:3000" });
-let isReduced = false;
-const listeners = new Set<() => void>();
-
-(win as unknown as { matchMedia: typeof window.matchMedia }).matchMedia = (
-  query: string
-) =>
-  ({
-    get matches() {
-      return query.includes("prefers-reduced-motion") && isReduced;
-    },
-    media: query,
-    onchange: null,
-    addListener: (cb: () => void) => listeners.add(cb),
-    removeListener: (cb: () => void) => listeners.delete(cb),
-    addEventListener: (_event: string, cb: () => void) => listeners.add(cb),
-    removeEventListener: (_event: string, cb: () => void) =>
-      listeners.delete(cb),
-    dispatchEvent: () => true,
-  }) as unknown as MediaQueryList;
-
-Object.assign(globalThis, {
-  window: win,
-  document: win.document,
-  navigator: win.navigator,
-  HTMLElement: win.HTMLElement,
-  matchMedia: (win as unknown as { matchMedia: typeof window.matchMedia })
-    .matchMedia,
-});
-
-function setReducedMotion(next: boolean) {
-  isReduced = next;
-  for (const cb of listeners) {
-    cb();
-  }
-}
+ensureHappyDomEnv();
 
 const { MotionConfig, MotionGlobalConfig } = await import("motion/react");
 MotionGlobalConfig.skipAnimations = true;

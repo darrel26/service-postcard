@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { RotateCcw, RotateCw } from "lucide-react";
 import type { PostcardContent } from "@/lib/api";
+import { LANDING_EASE } from "@/lib/motion-presets";
 import {
   DEFAULT_FONTS,
   FALLBACK_SNAPSHOT,
   getAccessibleInk,
   type PostcardThemeSnapshot,
 } from "@/lib/themes";
+import { AmbientLayer } from "@/components/stationery/AmbientLayer";
 import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
 import { FlippablePostcard } from "@/components/stationery/FlippablePostcard";
 import {
@@ -26,7 +29,11 @@ const SAMPLE_CONTENT: PostcardContent = {
   location: "42 Orchard Terrace",
 };
 
-const SAMPLE_WORLDS: { id: string; label: string; snapshot: PostcardThemeSnapshot }[] = [
+const SAMPLE_WORLDS: {
+  id: string;
+  label: string;
+  snapshot: PostcardThemeSnapshot;
+}[] = [
   {
     id: "vintage-air-mail",
     label: "Vintage Air Mail",
@@ -34,6 +41,7 @@ const SAMPLE_WORLDS: { id: string; label: string; snapshot: PostcardThemeSnapsho
       ...FALLBACK_SNAPSHOT,
       themeWorldSlug: "vintage-air-mail",
       themeWorldName: "Vintage Air Mail",
+      motionMood: "crisp",
     },
   },
   {
@@ -72,7 +80,11 @@ const SAMPLE_WORLDS: { id: string; label: string; snapshot: PostcardThemeSnapsho
         stampLabel: "RSVP",
         frontBadge: "EVENING",
       },
-      ambientEffect: { kind: "none" },
+      ambientEffect: {
+        kind: "soft-glow",
+        color: "#d9a95c",
+        intensity: 0.16,
+      },
       audio: { kind: "none" },
       motionMood: "gentle",
       placedStickers: [],
@@ -114,15 +126,20 @@ const SAMPLE_WORLDS: { id: string; label: string; snapshot: PostcardThemeSnapsho
         stampLabel: "BOTANICAL",
         frontBadge: "KEEPSAKE",
       },
-      ambientEffect: { kind: "none" },
+      ambientEffect: {
+        kind: "soft-glow",
+        color: "#7a9e7e",
+        intensity: 0.14,
+      },
       audio: { kind: "none" },
-      motionMood: "crisp",
+      motionMood: "playful",
       placedStickers: [],
     },
   },
 ];
 
 export function LandingShowcase() {
+  const prefersReduced = useReducedMotion();
   const [worldIndex, setWorldIndex] = useState(0);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
@@ -142,13 +159,18 @@ export function LandingShowcase() {
   }
 
   return (
-    <div className="space-y-3">
+    <motion.div
+      initial={prefersReduced ? false : { opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.55, delay: 0.1, ease: LANDING_EASE }}
+      className="space-y-3"
+    >
       {/* Compact 3-world switcher in Letterpress Desk chrome */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
           aria-label="Preview Theme World"
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-1"
+          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-1 shadow-2xs"
         >
           {SAMPLE_WORLDS.map((world, index) => {
             const active = index === worldIndex;
@@ -159,86 +181,109 @@ export function LandingShowcase() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectWorld(index)}
-                className={`min-h-11 sm:min-h-0 rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
+                className={`relative min-h-11 sm:min-h-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                   active
-                    ? "bg-[#29221d] text-[#f7f3eb]"
+                    ? "text-[#f7f3eb]"
                     : "text-[#5d4f43] hover:text-[#29221d]"
                 }`}
               >
-                {world.label}
+                {active && (
+                  <motion.span
+                    layoutId="landing-world-pill"
+                    transition={
+                      prefersReduced
+                        ? { duration: 0.15 }
+                        : { type: "spring", stiffness: 380, damping: 30 }
+                    }
+                    className="absolute inset-0 rounded-full bg-[#29221d]"
+                  />
+                )}
+                <span className="relative z-10">{world.label}</span>
               </button>
             );
           })}
         </div>
 
-        {isUnsealed && (
-          <button
-            type="button"
-            onClick={handleReseal}
-            className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3 py-1.5 text-xs font-medium text-[#29221d] hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            Re-seal
-          </button>
-        )}
+        <AnimatePresence>
+          {isUnsealed && (
+            <motion.button
+              key="reseal-btn"
+              type="button"
+              initial={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 8 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 8 }}
+              transition={{ duration: 0.22, ease: LANDING_EASE }}
+              onClick={handleReseal}
+              className="inline-flex min-h-11 sm:min-h-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3.5 py-1.5 text-xs font-medium text-[#29221d] transition-colors hover:bg-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Re-seal
+            </motion.button>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Contained Theme World desk mat */}
       <div
-        className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-5 sm:p-8 transition-colors duration-300"
+        className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-5 sm:p-9 transition-colors duration-400"
         style={{
           backgroundColor: surface.deskBg,
           color: deskInk,
         }}
       >
-        <EnvelopeScene
-          envelope={envelope}
-          motionMood={snapshot.motionMood}
-          senderLabel={SAMPLE_CONTENT.senderName}
-          recipientLabel={SAMPLE_CONTENT.recipientName}
-          isUnsealed={isUnsealed}
-          onUnseal={() => setIsUnsealed(true)}
-        >
-          <div className="space-y-4">
-            <div
-              onClick={() => {
-                if (!isFlipped && !window.getSelection()?.toString()) {
-                  setIsFlipped(true);
-                }
-              }}
-              className={isFlipped ? "rounded-xl" : "cursor-pointer rounded-xl"}
-            >
-              <FlippablePostcard
-                isFlipped={isFlipped}
-                motionMood={snapshot.motionMood}
-                front={
-                  <PostcardFrontFace
-                    theme={snapshot}
-                    content={SAMPLE_CONTENT}
-                  />
-                }
-                back={
-                  <PostcardBackFace
-                    theme={snapshot}
-                    content={SAMPLE_CONTENT}
-                  />
-                }
-              />
-            </div>
+        <AmbientLayer effect={snapshot.ambientEffect} contained />
 
-            <div className="flex flex-wrap items-center justify-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsFlipped((f) => !f)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-medium text-[#29221d] shadow-xs transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+        <div className="relative z-10">
+          <EnvelopeScene
+            key={isUnsealed ? "open-envelope" : activeWorld.id}
+            envelope={envelope}
+            motionMood={snapshot.motionMood}
+            senderLabel={SAMPLE_CONTENT.senderName}
+            recipientLabel={SAMPLE_CONTENT.recipientName}
+            isUnsealed={isUnsealed}
+            onUnseal={() => setIsUnsealed(true)}
+          >
+            <div className="space-y-4">
+              <div
+                onClick={() => {
+                  if (!isFlipped && !window.getSelection()?.toString()) {
+                    setIsFlipped(true);
+                  }
+                }}
+                className={isFlipped ? "rounded-xl" : "cursor-pointer rounded-xl"}
               >
-                <RotateCw className="h-3.5 w-3.5" />
-                {isFlipped ? "Show Front" : "Flip to Read Back"}
-              </button>
+                <FlippablePostcard
+                  isFlipped={isFlipped}
+                  motionMood={snapshot.motionMood}
+                  front={
+                    <PostcardFrontFace
+                      theme={snapshot}
+                      content={SAMPLE_CONTENT}
+                    />
+                  }
+                  back={
+                    <PostcardBackFace
+                      theme={snapshot}
+                      content={SAMPLE_CONTENT}
+                    />
+                  }
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsFlipped((f) => !f)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-medium text-[#29221d] shadow-xs transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+                >
+                  <RotateCw className="h-3.5 w-3.5" />
+                  {isFlipped ? "Show Front" : "Flip to Read Back"}
+                </button>
+              </div>
             </div>
-          </div>
-        </EnvelopeScene>
+          </EnvelopeScene>
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
