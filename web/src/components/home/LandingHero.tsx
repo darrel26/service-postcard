@@ -17,17 +17,17 @@ export function LandingHero() {
         };
 
   return (
-    <div className="space-y-6 text-center lg:text-left">
+    <div className="space-y-3.5 lg:space-y-6 text-center lg:text-left">
       <motion.h1
         {...itemMotion(0)}
-        className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] tracking-[-0.025em] leading-[1.12] text-balance"
+        className="font-serif text-[30px] sm:text-5xl lg:text-[3.5rem] tracking-[-0.025em] leading-[1.15] lg:leading-[1.12] text-balance"
       >
         Send invitations that feel like real mail.
       </motion.h1>
 
       <motion.p
         {...itemMotion(0.08)}
-        className="text-base text-body-ink leading-relaxed text-pretty max-w-md mx-auto lg:mx-0"
+        className="text-[14.5px] lg:text-base text-body-ink leading-relaxed text-pretty max-w-md mx-auto lg:mx-0"
       >
         Compose keepsake postcards in curated Theme Worlds with wax-sealed
         envelopes, customizable stickers, music, ambient touches, and
@@ -36,11 +36,11 @@ export function LandingHero() {
 
       <motion.div
         {...itemMotion(0.16)}
-        className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-5"
+        className="pt-1 lg:pt-2 flex flex-col lg:flex-row lg:flex-wrap items-center justify-center lg:justify-start gap-2.5 lg:gap-5"
       >
         <Link
           href="/create"
-          className="group inline-flex min-h-11 items-center justify-center rounded-full bg-espresso px-7 py-3.5 text-sm font-medium text-parchment shadow-xs transition-colors duration-200 hover:bg-espresso-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass"
+          className="group inline-flex w-full lg:w-auto min-h-11 items-center justify-center rounded-full bg-espresso px-7 py-3.5 text-sm font-medium text-parchment shadow-xs transition-colors duration-200 hover:bg-espresso-hover active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass"
         >
           <span className="transition-transform duration-200 ease-out group-hover:-translate-y-[0.5px]">
             Open Postcard Studio
@@ -54,7 +54,10 @@ export function LandingHero() {
         </Link>
       </motion.div>
 
-      <motion.p {...itemMotion(0.22)} className="text-[13px] text-umber">
+      <motion.p
+        {...itemMotion(0.22)}
+        className="border-t border-[#ece3d5] pt-3 lg:border-t-0 lg:pt-0 text-xs lg:text-[13px] text-umber"
+      >
         Tap the wax seal to preview how your guests open a link.
       </motion.p>
     </div>

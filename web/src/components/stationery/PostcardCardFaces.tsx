@@ -269,7 +269,7 @@ export function PostcardBackFace({
 
   return (
     <div
-      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-8 shadow-xl transition-colors duration-300"
+      className="@container relative flex h-full min-h-[340px] @[480px]:min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-5 @[480px]:p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -308,10 +308,10 @@ export function PostcardBackFace({
         </span>
       </div>
 
-      <div className="relative z-10 my-5 grid min-w-0 flex-1 grid-cols-12 gap-6">
+      <div className="relative z-10 my-3.5 @[480px]:my-5 grid min-w-0 flex-1 grid-cols-1 gap-4 @[480px]:grid-cols-12 @[480px]:gap-6">
         {/* Left: handwritten/styled message */}
         <div
-          className="col-span-7 min-w-0 break-words flex flex-col justify-between border-r pr-6"
+          className="@[480px]:col-span-7 min-w-0 break-words flex flex-col justify-between border-b pb-3.5 @[480px]:border-b-0 @[480px]:border-r @[480px]:pb-0 @[480px]:pr-6"
           style={{ borderColor: surface.cardBorder }}
         >
           <div className="min-w-0">
@@ -347,9 +347,9 @@ export function PostcardBackFace({
         </div>
 
         {/* Right: postal address lines & event details */}
-        <div className="col-span-5 min-w-0 break-words flex flex-col justify-between gap-4" style={{ borderColor: surface.cardBorder }}>
-          <div className="flex flex-1 flex-col items-stretch justify-between gap-4">
-            <div className="order-2 min-w-0 flex-1 space-y-3 text-sm">
+        <div className="@[480px]:col-span-5 min-w-0 break-words flex flex-col justify-between gap-4" style={{ borderColor: surface.cardBorder }}>
+          <div className="flex flex-1 flex-row items-start justify-between gap-4 @[480px]:flex-col @[480px]:items-stretch">
+            <div className="order-1 @[480px]:order-2 min-w-0 flex-1 space-y-3 text-sm">
               {title || isPreview ? (
                 <div
                   className="min-w-0 border-b pb-1.5"
@@ -414,12 +414,12 @@ export function PostcardBackFace({
               )}
             </div>
 
-            <div className="order-1 flex shrink-0 items-center justify-end gap-2">
+            <div className="order-2 @[480px]:order-1 flex shrink-0 items-center justify-end gap-2">
               <svg
                 viewBox="0 0 36 22"
                 fill="none"
                 aria-hidden="true"
-                className="block h-5 w-9 opacity-35"
+                className="hidden @[480px]:block h-5 w-9 opacity-35"
                 style={{ color: surface.accentColor }}
               >
                 <path

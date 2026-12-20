@@ -170,7 +170,7 @@ export function LandingShowcase() {
         <div
           role="tablist"
           aria-label="Preview Theme World"
-          className="inline-flex flex-wrap items-center gap-1 rounded-2xl sm:rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-1 shadow-2xs"
+          className="inline-flex max-w-full flex-nowrap items-center gap-0.5 overflow-x-auto rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-[3px] shadow-2xs [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {SAMPLE_WORLDS.map((world, index) => {
             const active = index === worldIndex;
@@ -181,7 +181,7 @@ export function LandingShowcase() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectWorld(index)}
-                className={`relative min-h-11 lg:min-h-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
+                className={`relative inline-flex cursor-pointer items-center justify-center whitespace-nowrap rounded-full px-2.5 py-2 text-[11px] leading-tight font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                   active
                     ? "text-[#f7f3eb]"
                     : "text-[#5d4f43] hover:text-[#29221d]"

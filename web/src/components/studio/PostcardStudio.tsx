@@ -807,13 +807,13 @@ export function PostcardStudio() {
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="create" />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <main className="mx-auto max-w-7xl px-3.5 pt-3 pb-8 lg:px-6 lg:py-8">
+        <header className="mb-3 flex flex-wrap items-center justify-between gap-2 lg:mb-6 lg:items-end lg:gap-4">
           <div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-espresso">
+            <h1 className="font-serif text-xl lg:text-3xl font-normal tracking-tight text-espresso">
               Compose a Postcard
             </h1>
-            <p className="mt-1 text-sm text-pretty text-umber">
+            <p className="mt-1 hidden text-sm text-pretty text-umber lg:block">
               Craft a tactile invitation and preview it live before sealing.
             </p>
           </div>
@@ -862,8 +862,8 @@ export function PostcardStudio() {
           </div>
         </header>
 
-        {/* Mobile Edit / Preview switcher (non-overlapping segmented control) */}
-        <div className="mb-6 lg:hidden">
+        {/* Mobile Edit / Preview switcher (sticky frosted dock below header) */}
+        <div className="sticky top-[89px] z-25 -mx-3.5 mb-3.5 border-b border-[#e4dac8] bg-[#f7f3eb]/95 px-3.5 py-2 backdrop-blur-sm lg:hidden">
           <div
             role="tablist"
             aria-label="Studio mobile view"
@@ -874,7 +874,7 @@ export function PostcardStudio() {
               role="tab"
               aria-selected={mobilePane === "edit"}
               onClick={() => setMobilePane("edit")}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-9.5 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 mobilePane === "edit"
                   ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
                   : "text-[#5d4f43]"
@@ -888,7 +888,7 @@ export function PostcardStudio() {
               role="tab"
               aria-selected={mobilePane === "preview"}
               onClick={() => setMobilePane("preview")}
-              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+              className={`inline-flex min-h-9.5 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
                 mobilePane === "preview"
                   ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
                   : "text-[#5d4f43]"
@@ -920,7 +920,7 @@ export function PostcardStudio() {
           noValidate
           className={`${
             mobilePane === "edit" ? "block" : "hidden lg:block"
-          } lg:col-span-5 space-y-6 rounded-2xl border border-hairline bg-cotton p-4 sm:p-6 shadow-xs`}
+          } lg:col-span-5 space-y-6 rounded-2xl border border-hairline bg-cotton p-3.5 lg:p-6 shadow-xs`}
         >
           {studioMode === "guided" && (
             <nav
