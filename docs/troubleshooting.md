@@ -172,6 +172,31 @@ docker logs --tail 50 postcard-web
   - **`401 Unauthorized`:** Check `docker logs postcard-api` for JWT verification errors. Confirm `CLERK_JWKS_URL`, `CLERK_ISSUER`, and `CLERK_AUTHORIZED_PARTIES` in Infisical `/api` match your Production Clerk proxy/domain and frontend origin (`https://postcard.<your_name>.duckdns.org`, no trailing slash).
   - **`403 Forbidden` on `/admin`:** Ensure Clerk **Sessions → Customize session token** includes `{"public_metadata": "{{user.public_metadata}}"}` and the user has `{"role": "admin"}` in Public metadata (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)), then sign out and sign back in to mint a fresh JWT.
 
+### 3.7 Page Hangs Forever After Google Sign-In or Clerk Handshake (`__clerk_handshake`)
+
+- **Symptom:** Unauthenticated pages load immediately (`curl -I` returns `200 OK`), and Clerk Dashboard logs `sign_in.completed`, but opening `/` or `/create` in Firefox/Chrome after signing in hangs indefinitely (`Waiting for postcard.<your_name>.duckdns.org...`). In DevTools → **Network**, `GET /` → `307` → `/__clerk/v1/client/handshake` → `307` → the final `GET /` (carrying the `__clerk_handshake` cookie) stays stuck pending with `0 B` transferred and no errors in `postcard-web` logs.
+- **Root Cause:** Older Bun runtime images (`oven/bun:1.3-distroless`) can hang inside Next.js standalone `server.js` when `@clerk/nextjs` `clerkMiddleware()` resolves `__clerk_handshake` (JWKS fetch + multi-`Set-Cookie` response headers).
+- **Fix:**
+  1. Keep [`web/Dockerfile`](../web/Dockerfile) on the latest Bun 1.x images (`oven/bun:1-alpine` for build stages, `oven/bun:1-distroless` for runtime) — or fall back to `gcr.io/distroless/nodejs22-debian12:nonroot` if a future Bun regression appears.
+  2. Enable **networkless JWT verification** in `clerkMiddleware()` by adding `CLERK_JWT_KEY` to Infisical **`prod` → `/web`**:
+     - Copy **Clerk Dashboard (Production) → Configure → API keys → Show JWT public key → PEM Public Key**.
+     - Format it as a **single line** with literal `\n` (no raw line breaks, so Docker Compose `env_file` parses `.env.web` cleanly):
+       ```text
+       -----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...\n-----END PUBLIC KEY-----
+       ```
+     - Trigger **GitHub Actions → Build & Deploy to VPS → Run workflow** to sync `.env.web` and rebuild/recreate `postcard-web`.
+  3. **Verify on VPS:**
+     ```bash
+     docker exec postcard-web /usr/local/bin/bun --version
+     docker exec postcard-web /usr/local/bin/bun -e "console.log('CLERK_JWT_KEY set:', Boolean(process.env.CLERK_JWT_KEY))"
+     # Expect: CLERK_JWT_KEY set: true
+     ```
+
+### 3.8 `Cross-Origin Request Blocked` for `https://play.google.com/log` During Google Sign-In
+
+- **Symptom:** Browser console shows `Cross-Origin Request Blocked: ... https://play.google.com/log?format=json&hasfast=true&authuser=0. Status code: (null)` while on Google's account chooser.
+- **Root Cause & Impact:** `play.google.com/log` is Google's own internal telemetry ping sent from `accounts.google.com` and blocked locally by Firefox Enhanced Tracking Protection or an ad/privacy blocker. It is **not** a Clerk or app error and can be safely ignored.
+
 ---
 
 ## 4. CI/CD, Secrets, Database & Local Development

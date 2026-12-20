@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "fonts": [
+    {
+      "slug": "fraunces",
+      "name": "Fraunces",
+      "source": "google",
+      "cssFamily": "Fraunces",
+      "googleWeights": [400, 600, 700],
+      "status": "published",
+      "sortOrder": 30
+    }
+  ],
+  "stickerPacks": [
+    {
+      "slug": "cozy-christmas-pack",
+      "name": "Cozy Christmas",
+      "description": "Storybook gouache holiday stickers: steaming hot cocoa, holly wreath, gingerbread cottage, Nordic mitten, golden sleigh bells, frosted pine, tartan washi, and North Pole postage",
+      "coverPath": "./assets/stickers/holly-wreath.png",
+      "status": "published",
+      "sortOrder": 30,
+      "stickers": [
+        {
+          "label": "Steaming Cocoa",
+          "imagePath": "./assets/stickers/cocoa-mug.png",
+          "defaultScale": 1.1,
+          "defaultTiltDeg": -4,
+          "sortOrder": 1
+        },
+        {
+          "label": "Holly Wreath",
+          "imagePath": "./assets/stickers/holly-wreath.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": 3,
+          "sortOrder": 2
+        },
+        {
+          "label": "Gingerbread Cottage",
+          "imagePath": "./assets/stickers/gingerbread-house.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -3,
+          "sortOrder": 3
+        },
+        {
+          "label": "Nordic Mitten",
+          "imagePath": "./assets/stickers/knitted-mitten.png",
+          "defaultScale": 0.95,
+          "defaultTiltDeg": 6,
+          "sortOrder": 4
+        },
+        {
+          "label": "Golden Sleigh Bells",
+          "imagePath": "./assets/stickers/golden-bell.png",
+          "defaultScale": 1.0,
+          "defaultTiltDeg": -5,
+          "sortOrder": 5
+        },
+        {
+          "label": "Frosted Pine Sprig",
+          "imagePath": "./assets/stickers/pine-sprig.png",
+          "defaultScale": 0.9,
+          "defaultTiltDeg": 5,
+          "sortOrder": 6
+        },
+        {
+          "label": "Tartan Washi Tape",
+          "imagePath": "./assets/stickers/tartan-washi.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -2,
+          "sortOrder": 7
+        },
+        {
+          "label": "North Pole Stamp",
+          "imagePath": "./assets/stickers/north-pole-postmark.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": 4,
+          "sortOrder": 8
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "slug": "cozy-christmas",
+      "name": "Cozy Christmas",
+      "tagline": "Candlelit hearth, falling snow, and warm holiday letters",
+      "status": "published",
+      "sortOrder": 30,
+      "config": {
+        "surface": {
+          "deskBg": "#140F0D",
+          "cardBg": "#1E1714",
+          "cardBorder": "#4A362C",
+          "textPrimary": "#FAF2E4",
+          "textMuted": "#C9B8A3",
+          "accentColor": "#B5303B",
+          "isDark": true,
+          "deskTexturePath": "./assets/textures/fireside-pine-desk.png"
+        },
+        "envelope": {
+          "bodyBg": "#182A21",
+          "flapBg": "#111F18",
+          "borderColor": "#334F40",
+          "sealBg": "#9E2530",
+          "sealText": "#FAF2E4",
+          "stripeBorder": true,
+          "linerImagePath": "./assets/textures/tartan-envelope-liner.png",
+          "waxSealIconPath": "./assets/textures/wax-seal-holly.png"
+        },
+        "layoutConfig": {
+          "frameShape": "arch",
+          "innerBorder": "botanical",
+          "photoPlacement": "center",
+          "textureOverlayPath": "./assets/textures/warm-paper-grain.png",
+          "textureOpacity": 0.12
+        },
+        "fontSlug": "fraunces",
+        "featuredPackSlugs": ["cozy-christmas-pack"],
+        "labels": {
+          "airMail": "NORTH POLE EXPRESS",
+          "correspondence": "FIRESIDE WINTER POST",
+          "stampLabel": "DEC 25",
+          "frontBadge": "SEASON'S GREETINGS"
+        },
+        "ambientEffect": {
+          "kind": "falling-particles",
+          "color": "#FFF6E6",
+          "spritePath": "./assets/textures/snowflake-sprite.png",
+          "intensity": 0.45,
+          "count": 22
+        },
+        "audio": {
+          "kind": "uploaded",
+          "audioPath": "./assets/audio/fireside-christmas-ambience.mp3",
+          "title": "Fireside Hearth & Winter Chimes"
+        },
+        "motionMood": "gentle"
+      }
+    }
+  ]
+}
