@@ -22,8 +22,11 @@ export function StudioHeader({ active }: { active?: StudioHeaderActive }) {
   const adminActive = active === "admin";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#e4dac8] bg-[#fcf9f2]/95 backdrop-blur-xs">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header
+      data-studio-header
+      className="sticky top-0 z-30 border-b border-[#e4dac8] bg-[#fcf9f2]/95 backdrop-blur-xs"
+    >
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 sm:py-3">
         <Link
           href="/"
           className="font-serif text-xl tracking-tight text-[#29221d]"
@@ -69,7 +72,7 @@ export function StudioHeader({ active }: { active?: StudioHeaderActive }) {
 
           {isLoaded && !isSignedIn && (
             <Link
-              href="/sign-in"
+              href={active === "create" ? "/sign-in?redirect_url=/create" : "/sign-in"}
               className={`${BASE_PILL} ${SECONDARY_PILL}`}
             >
               Sign In

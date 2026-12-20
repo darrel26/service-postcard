@@ -32,6 +32,10 @@ export function PostcardFrontFace({
   const textureUrl =
     layoutConfig.textureOverlayUrl || surface.cardTextureUrl || "";
   const textureOpacity = layoutConfig.textureOpacity ?? 0.12;
+  const title = content.title?.trim();
+  const eventDate = content.eventDate?.trim();
+  const location = content.location?.trim();
+  const senderName = content.senderName?.trim();
 
   return (
     <div
@@ -80,14 +84,14 @@ export function PostcardFrontFace({
       {/* Top row: date & optional front badge */}
       <div className="relative z-10 flex items-start justify-between gap-3">
         <span
-          className="text-[11px] uppercase tracking-[0.22em]"
+          className="min-w-0 break-words text-[11px] uppercase tracking-[0.22em]"
           style={{ color: surface.textMuted }}
         >
-          {content.eventDate || "Special Invitation"}
+          {eventDate || "Special Invitation"}
         </span>
         {labels.frontBadge && (
           <span
-            className="rounded-full border px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.18em]"
+            className="shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.18em]"
             style={{
               borderColor: surface.accentColor,
               color: surface.accentColor,
@@ -100,7 +104,7 @@ export function PostcardFrontFace({
 
       {/* Center visual / photo frame */}
       <div
-        className={`relative z-10 my-5 flex flex-1 ${
+        className={`relative z-10 my-5 flex min-w-0 flex-1 ${
           isSplit && photoUrl
             ? "flex-col sm:flex-row items-center gap-5"
             : "flex-col items-center justify-center"
@@ -109,7 +113,7 @@ export function PostcardFrontFace({
         {photoUrl ? (
           <>
             <div
-              className={`overflow-hidden border shadow-md ${
+              className={`min-w-0 overflow-hidden border shadow-md ${
                 isFullBleed
                   ? "w-full rounded-lg"
                   : isPolaroid
@@ -125,29 +129,32 @@ export function PostcardFrontFace({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={photoUrl}
-                alt={content.title || "Postcard photo"}
+                alt={title || "Postcard photo"}
                 className={`${isFullBleed ? "h-60 sm:h-64" : "h-48 sm:h-56"} w-full object-cover`}
               />
-              {isPolaroid && (
+              {isPolaroid && (location || title) && (
                 <p
-                  className="mt-3 text-center text-sm italic opacity-80"
+                  className="mt-3 min-w-0 break-words text-center text-sm italic opacity-80"
                   style={{ fontFamily }}
                 >
-                  {content.location || content.title}
+                  {location || title}
                 </p>
               )}
             </div>
             {isSplit && (
-              <div className="flex-1 text-left space-y-2">
+              <div className="min-w-0 flex-1 text-left space-y-2">
                 <h2
-                  className={`text-2xl sm:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+                  className={`min-w-0 break-words text-2xl sm:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
                   style={{ fontFamily }}
                 >
-                  {content.title || "Untitled Postcard"}
+                  {title || "Untitled Postcard"}
                 </h2>
-                {content.location && (
-                  <p className="text-sm" style={{ color: surface.textMuted }}>
-                    {content.location}
+                {location && (
+                  <p
+                    className="min-w-0 break-words text-sm"
+                    style={{ color: surface.textMuted }}
+                  >
+                    {location}
                   </p>
                 )}
               </div>
@@ -155,7 +162,7 @@ export function PostcardFrontFace({
           </>
         ) : (
           <div
-            className={`flex w-full flex-col items-center justify-center border border-dashed px-6 py-10 text-center ${
+            className={`flex min-w-0 w-full flex-col items-center justify-center border border-dashed px-6 py-10 text-center ${
               isArch
                 ? "max-w-sm rounded-t-full rounded-b-lg"
                 : isEditorial
@@ -165,17 +172,17 @@ export function PostcardFrontFace({
             style={{ borderColor: surface.cardBorder }}
           >
             <h2
-              className={`text-3xl sm:text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+              className={`min-w-0 max-w-full break-words text-3xl sm:text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
               style={{ fontFamily }}
             >
-              {content.title || "Untitled Postcard"}
+              {title || "Untitled Postcard"}
             </h2>
-            {content.location && (
+            {location && (
               <p
-                className="mt-3 text-sm tracking-wide"
+                className="mt-3 min-w-0 max-w-full break-words text-sm tracking-wide"
                 style={{ color: surface.textMuted }}
               >
-                {content.location}
+                {location}
               </p>
             )}
           </div>
@@ -187,21 +194,24 @@ export function PostcardFrontFace({
         className="relative z-10 flex items-end justify-between gap-4 border-t pt-4"
         style={{ borderColor: surface.cardBorder }}
       >
-        <div>
+        <div className="min-w-0 flex-1">
           {photoUrl && !isSplit && (
-            <h2 className="text-2xl leading-snug" style={{ fontFamily }}>
-              {content.title || "Untitled Postcard"}
+            <h2
+              className="min-w-0 break-words text-2xl leading-snug"
+              style={{ fontFamily }}
+            >
+              {title || "Untitled Postcard"}
             </h2>
           )}
           <p
-            className="text-xs uppercase tracking-[0.18em]"
+            className="min-w-0 break-words text-xs uppercase tracking-[0.18em]"
             style={{ color: surface.textMuted }}
           >
-            {content.senderName ? `From ${content.senderName}` : "With warmth"}
+            {senderName ? `From ${senderName}` : "With warmth"}
           </p>
         </div>
         <span
-          className="text-[11px] uppercase tracking-[0.16em]"
+          className="shrink-0 text-[11px] uppercase tracking-[0.16em]"
           style={{ color: surface.accentColor }}
         >
           {cornerHint || "Front"}
@@ -226,6 +236,12 @@ export function PostcardBackFace({
   const textureUrl =
     layoutConfig.textureOverlayUrl || surface.cardTextureUrl || "";
   const textureOpacity = layoutConfig.textureOpacity ?? 0.12;
+  const title = content.title?.trim();
+  const hasMessage = Boolean(content.message?.trim());
+  const recipientName = content.recipientName?.trim();
+  const senderName = content.senderName?.trim();
+  const eventDate = content.eventDate?.trim();
+  const location = content.location?.trim();
 
   return (
     <div
@@ -248,17 +264,17 @@ export function PostcardBackFace({
       )}
 
       <div
-        className="relative z-10 flex items-center justify-between border-b pb-3"
+        className="relative z-10 flex items-center justify-between gap-2 border-b pb-3"
         style={{ borderColor: surface.cardBorder }}
       >
         <span
-          className="font-mono text-[11px] uppercase tracking-[0.24em]"
+          className="min-w-0 break-words font-mono text-[11px] uppercase tracking-[0.24em]"
           style={{ color: surface.textMuted }}
         >
           {labels.correspondence || "POST CARD"}
         </span>
         <span
-          className="rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em]"
+          className="shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[10px] uppercase tracking-[0.16em]"
           style={{
             borderColor: surface.accentColor,
             color: surface.accentColor,
@@ -268,40 +284,44 @@ export function PostcardBackFace({
         </span>
       </div>
 
-      <div className="relative z-10 my-5 grid flex-1 grid-cols-1 gap-6 sm:grid-cols-12">
+      <div className="relative z-10 my-5 grid min-w-0 flex-1 grid-cols-1 gap-6 sm:grid-cols-12">
         {/* Left: handwritten/styled message */}
         <div
-          className="sm:col-span-7 min-w-0 flex flex-col justify-between sm:border-r sm:pr-6"
+          className="sm:col-span-7 min-w-0 break-words flex flex-col justify-between sm:border-r sm:pr-6"
           style={{ borderColor: surface.cardBorder }}
         >
-          <div>
-            {content.recipientName && (
+          <div className="min-w-0">
+            {recipientName && (
               <p
-                className="mb-2 text-sm"
+                className="mb-2 min-w-0 break-words text-sm"
                 style={{ color: surface.textMuted, fontFamily }}
               >
-                Dear {content.recipientName},
+                Dear {recipientName},
               </p>
             )}
-            <p
-              className="break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
-              style={{ fontFamily }}
-            >
-              {content.message || "Write your invitation note here..."}
-            </p>
+            <div className="min-w-0 max-h-[210px] sm:max-h-[250px] overflow-y-auto pr-1">
+              <p
+                className="min-w-0 break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
+                style={{ fontFamily }}
+              >
+                {hasMessage
+                  ? content.message
+                  : "Write your invitation note here..."}
+              </p>
+            </div>
           </div>
-          {content.senderName && (
+          {senderName && (
             <p
-              className="mt-6 text-sm font-medium"
+              className="mt-4 min-w-0 break-words text-sm font-medium"
               style={{ color: surface.accentColor, fontFamily }}
             >
-              — {content.senderName}
+              — {senderName}
             </p>
           )}
         </div>
 
         {/* Right: postal address lines & event details */}
-        <div className="sm:col-span-5 flex flex-col justify-between space-y-4">
+        <div className="sm:col-span-5 min-w-0 break-words flex flex-col justify-between space-y-4">
           <div className="flex justify-end">
             <div
               className="flex h-14 w-12 items-center justify-center border-2 border-dashed font-mono text-[9px] uppercase tracking-wider text-center px-1"
@@ -314,9 +334,9 @@ export function PostcardBackFace({
             </div>
           </div>
 
-          <div className="space-y-3 text-sm">
+          <div className="min-w-0 space-y-3 text-sm">
             <div
-              className="border-b pb-1.5"
+              className="min-w-0 border-b pb-1.5"
               style={{ borderColor: surface.cardBorder }}
             >
               <p
@@ -325,11 +345,13 @@ export function PostcardBackFace({
               >
                 Event
               </p>
-              <p className="font-medium">{content.title || "Untitled Event"}</p>
+              <p className="min-w-0 break-words font-medium">
+                {title || "Untitled Event"}
+              </p>
             </div>
-            {content.eventDate && (
+            {eventDate ? (
               <div
-                className="border-b pb-1.5"
+                className="min-w-0 border-b pb-1.5"
                 style={{ borderColor: surface.cardBorder }}
               >
                 <p
@@ -338,12 +360,18 @@ export function PostcardBackFace({
                 >
                   When
                 </p>
-                <p>{content.eventDate}</p>
+                <p className="min-w-0 break-words">{eventDate}</p>
               </div>
-            )}
-            {content.location && (
+            ) : (
               <div
-                className="border-b pb-1.5"
+                aria-hidden="true"
+                className="h-6 border-b opacity-50"
+                style={{ borderColor: surface.cardBorder }}
+              />
+            )}
+            {location ? (
+              <div
+                className="min-w-0 border-b pb-1.5"
                 style={{ borderColor: surface.cardBorder }}
               >
                 <p
@@ -352,8 +380,14 @@ export function PostcardBackFace({
                 >
                   Where
                 </p>
-                <p>{content.location}</p>
+                <p className="min-w-0 break-words">{location}</p>
               </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="h-6 border-b opacity-50"
+                style={{ borderColor: surface.cardBorder }}
+              />
             )}
           </div>
         </div>

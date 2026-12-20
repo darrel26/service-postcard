@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import QRCode from "qrcode";
@@ -21,6 +29,7 @@ import {
   Sticker as StickerIcon,
   Trash2,
   Users,
+  Volume2,
 } from "lucide-react";
 import {
   ApiError,
@@ -46,11 +55,14 @@ import {
   getAccessibleInk,
   normalizeThemeSnapshot,
   resolveSnapshotFromThemeWorld,
+  type AmbientEffectConfig,
+  type AmbientEffectKind,
   type FrameShape,
   type InnerBorderStyle,
   type PhotoPlacement,
   type PlacedSticker,
   type PostcardThemeSnapshot,
+  type ThemeAudioConfig,
   type ThemeWorldConfig,
 } from "@/lib/themes";
 import { useAppAuth } from "@/components/AppAuthContext";
@@ -61,7 +73,10 @@ import {
   PostcardBackFace,
   PostcardFrontFace,
 } from "@/components/stationery/PostcardCardFaces";
-import { StickerCanvas } from "@/components/stationery/StickerCanvas";
+import {
+  StickerCanvas,
+  StickerMobileToolbar,
+} from "@/components/stationery/StickerCanvas";
 import { AmbientLayer } from "@/components/stationery/AmbientLayer";
 import {
   ThemeAudioPlayer,
@@ -97,6 +112,13 @@ const DEFAULT_CONTENT: PostcardContent = {
   location: "Blue Bottle Courtyard",
 };
 
+const AMBIENT_EFFECT_LABELS: Record<AmbientEffectKind, string> = {
+  none: "None",
+  "falling-particles": "Falling particles",
+  "twinkling-field": "Twinkling field",
+  "soft-glow": "Soft glow",
+};
+
 interface StudioDraft {
   mode: PostcardMode;
   content: PostcardContent;
@@ -109,8 +131,10 @@ export function PostcardStudio() {
   const draftHydratedRef = useRef(false);
   const restoredDraftRef = useRef(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const [catalogLoading, setCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
   const [themes, setThemes] = useState<CatalogThemeWorld[]>([]);
   const [fonts, setFonts] = useState<CatalogFont[]>([]);
   const [stickerPacks, setStickerPacks] = useState<CatalogStickerPack[]>([]);
@@ -194,9 +218,26 @@ export function PostcardStudio() {
     }
   }, []);
 
+  const isFormUntouched =
+    !content.title.trim() &&
+    !content.message.trim() &&
+    !content.senderName.trim() &&
+    !(content.recipientName ?? "").trim() &&
+    !(content.eventDate ?? "").trim() &&
+    !(content.location ?? "").trim() &&
+    !photoUrl.trim() &&
+    snapshot.placedStickers.length === 0;
+
   // Autosave draft changes locally so signing in or refreshing never discards work.
   useEffect(() => {
     if (!draftHydratedRef.current || published) return;
+    const defaultThemeSlug = themes[0]?.slug ?? FALLBACK_SNAPSHOT.themeWorldSlug;
+    const hasCustomizations =
+      !isFormUntouched ||
+      mode !== "personal" ||
+      snapshot.themeWorldSlug !== defaultThemeSlug;
+    if (!hasCustomizations) return;
+
     const timer = window.setTimeout(() => {
       try {
         const draft: StudioDraft = {
@@ -214,7 +255,7 @@ export function PostcardStudio() {
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [mode, content, snapshot, photoUrl, published]);
+  }, [mode, content, snapshot, photoUrl, published, isFormUntouched, themes]);
 
   useEffect(() => {
     return () => {
@@ -238,6 +279,7 @@ export function PostcardStudio() {
     }
     restoredDraftRef.current = false;
     setDraftRestored(false);
+    setConfirmReset(false);
     setMode("personal");
     setContent(EMPTY_CONTENT);
     setPhotoUrl("");
@@ -253,42 +295,50 @@ export function PostcardStudio() {
     setLastAddedStickerNotice(null);
   }
 
-  useEffect(() => {
-    let active = true;
-    async function loadCatalog() {
-      try {
-        const cat = await getCatalog();
-        if (!active) return;
-        setThemes(cat.themes ?? []);
-        setFonts(cat.fonts ?? []);
-        setStickerPacks(cat.stickerPacks ?? []);
-        if (
-          !restoredDraftRef.current &&
-          cat.themes &&
-          cat.themes.length > 0
-        ) {
-          setSnapshot((prev) =>
-            resolveSnapshotFromThemeWorld(
-              cat.themes[0],
-              cat.fonts ?? [],
-              prev.placedStickers
-            )
-          );
-        }
-        if (cat.stickerPacks && cat.stickerPacks.length > 0) {
-          setActivePackSlug(cat.stickerPacks[0].slug);
-        }
-      } catch {
-        // Fallback snapshot remains active if API is temporarily unavailable
-      } finally {
-        if (active) setCatalogLoading(false);
+  const mountedRef = useRef(true);
+
+  const loadCatalog = useCallback(async () => {
+    setCatalogLoading(true);
+    setCatalogError(null);
+    try {
+      const cat = await getCatalog();
+      if (!mountedRef.current) return;
+      setThemes(cat.themes ?? []);
+      setFonts(cat.fonts ?? []);
+      setStickerPacks(cat.stickerPacks ?? []);
+      if (
+        !restoredDraftRef.current &&
+        cat.themes &&
+        cat.themes.length > 0
+      ) {
+        setSnapshot((prev) =>
+          resolveSnapshotFromThemeWorld(
+            cat.themes[0],
+            cat.fonts ?? [],
+            prev.placedStickers
+          )
+        );
       }
+      if (cat.stickerPacks && cat.stickerPacks.length > 0) {
+        setActivePackSlug((cur) => cur || cat.stickerPacks[0].slug);
+      }
+    } catch {
+      if (!mountedRef.current) return;
+      setCatalogError(
+        "Couldn't load the Theme World catalog. Using Classic stationery for now."
+      );
+    } finally {
+      if (mountedRef.current) setCatalogLoading(false);
     }
-    loadCatalog();
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    void loadCatalog();
+    return () => {
+      mountedRef.current = false;
+    };
+  }, [loadCatalog]);
 
   const orderedPacks = useMemo(() => {
     const activeWorld = themes.find(
@@ -316,29 +366,47 @@ export function PostcardStudio() {
     return DEFAULT_FONTS;
   }, [fonts]);
 
-  const previewContent: PostcardContent = useMemo(
-    () => ({
-      title: content.title.trim() ? content.title : DEFAULT_CONTENT.title,
-      message: content.message.trim()
-        ? content.message
-        : DEFAULT_CONTENT.message,
-      senderName: content.senderName.trim()
-        ? content.senderName
-        : DEFAULT_CONTENT.senderName,
-      recipientName: content.recipientName?.trim()
-        ? content.recipientName
-        : mode === "personal"
+  const previewContent: PostcardContent = useMemo(() => {
+    if (isFormUntouched) {
+      return {
+        ...DEFAULT_CONTENT,
+        recipientName:
+          mode === "personal"
+            ? DEFAULT_CONTENT.recipientName
+            : "Friends & Family",
+      };
+    }
+    return content;
+  }, [isFormUntouched, content, mode]);
+
+  const activeWorldConfig = useMemo(() => {
+    const activeWorld = themes.find(
+      (t) => t.slug === snapshot.themeWorldSlug
+    );
+    return (activeWorld?.config ?? undefined) as
+      | Partial<ThemeWorldConfig>
+      | undefined;
+  }, [themes, snapshot.themeWorldSlug]);
+
+  const worldAudio: ThemeAudioConfig =
+    activeWorldConfig?.audio ??
+    (snapshot.audio.kind !== "none" ? snapshot.audio : { kind: "none" });
+  const worldAmbient: AmbientEffectConfig =
+    activeWorldConfig?.ambientEffect ??
+    (snapshot.ambientEffect.kind !== "none"
+      ? snapshot.ambientEffect
+      : { kind: "none" });
+
+  function fillExampleContent() {
+    setContent({
+      ...DEFAULT_CONTENT,
+      recipientName:
+        mode === "personal"
           ? DEFAULT_CONTENT.recipientName
           : "Friends & Family",
-      eventDate: content.eventDate?.trim()
-        ? content.eventDate
-        : DEFAULT_CONTENT.eventDate,
-      location: content.location?.trim()
-        ? content.location
-        : DEFAULT_CONTENT.location,
-    }),
-    [content, mode]
-  );
+    });
+    setFieldErrors({});
+  }
 
   function selectThemeWorld(world: CatalogThemeWorld) {
     setSnapshot((prev) =>
@@ -573,7 +641,7 @@ export function PostcardStudio() {
                 <a
                   href={published.qrDataUrl}
                   download={`postcard-${published.slug}.png`}
-                  className="mt-2 text-xs font-medium text-[#73563a] underline underline-offset-4"
+                  className="mt-2 inline-flex min-h-11 sm:min-h-0 items-center text-xs font-medium text-[#73563a] underline underline-offset-4"
                 >
                   Download QR Code
                 </a>
@@ -594,7 +662,7 @@ export function PostcardStudio() {
                     <button
                       type="button"
                       onClick={() => copyText(published.shareUrl, "share")}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-[#29221d] px-3 py-2 text-xs font-medium text-[#f7f3eb]"
+                      className="inline-flex min-h-11 sm:min-h-0 shrink-0 items-center gap-1.5 rounded-lg bg-[#29221d] px-3 py-2 text-xs font-medium text-[#f7f3eb]"
                     >
                       {copiedField === "share" ? (
                         <Check className="h-3.5 w-3.5" />
@@ -606,7 +674,7 @@ export function PostcardStudio() {
                   </div>
                   <Link
                     href={`/p/${published.slug}`}
-                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#a8382b] hover:underline"
+                    className="mt-2 inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-[#a8382b] hover:underline"
                   >
                     Open Recipient View <ExternalLink className="h-3 w-3" />
                   </Link>
@@ -623,13 +691,13 @@ export function PostcardStudio() {
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <Link
                       href={`/manage/${published.slug}`}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
+                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
                     >
                       Open RSVP Manager <ExternalLink className="h-3 w-3" />
                     </Link>
                     <Link
                       href="/dashboard"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
+                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
                     >
                       All My Invitations →
                     </Link>
@@ -645,7 +713,7 @@ export function PostcardStudio() {
                   clearSavedDraft();
                   setPublished(null);
                 }}
-                className="text-sm font-medium text-[#6c5b4b] hover:text-[#29221d]"
+                className="inline-flex min-h-11 sm:min-h-0 items-center text-sm font-medium text-[#6c5b4b] hover:text-[#29221d]"
               >
                 ← Create another postcard
               </button>
@@ -659,71 +727,98 @@ export function PostcardStudio() {
   const { surface, envelope } = snapshot;
   const deskInk = getAccessibleInk(surface.deskBg, "#fcf9f2", "#29221d");
   const isLightDeskInk = deskInk === "#fcf9f2";
-  const isUsingSamplePreview =
-    !content.title.trim() && !content.message.trim();
-  const optionalDetailsCount = [
-    content.senderName.trim(),
-    content.recipientName?.trim() || "",
+  const isUsingSamplePreview = isFormUntouched;
+  const eventDetailsCount = [
     content.eventDate?.trim() || "",
     content.location?.trim() || "",
-    photoUrl.trim(),
   ].filter(Boolean).length;
+
+  const activeFace: "front" | "back" = isFlipped ? "back" : "front";
+  const isPreviewEditable =
+    previewView === "card" || previewEnvelopeUnsealed;
+  const selectedActiveSticker = isPreviewEditable
+    ? (snapshot.placedStickers.find(
+        (s) => s.id === selectedStickerId && s.face === activeFace
+      ) ?? null)
+    : null;
+  const maxStickerZIndex = snapshot.placedStickers.reduce(
+    (max, s) => Math.max(max, s.zIndex),
+    0
+  );
+
+  const styleSummaryParts = [
+    snapshot.font.name,
+    FRAME_SHAPE_OPTIONS.find((o) => o.id === snapshot.layoutConfig.frameShape)
+      ?.label ?? snapshot.layoutConfig.frameShape,
+    snapshot.audio.kind !== "none" ? "Audio on" : null,
+    snapshot.ambientEffect.kind !== "none" ? "Ambient on" : null,
+  ].filter(Boolean);
 
   return (
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="create" />
 
-      {/* Sticky mobile Edit / Preview switcher */}
-      <div className="sticky top-[57px] z-20 border-b border-[#e4dac8] bg-[#fcf9f2]/95 px-4 py-2.5 backdrop-blur-xs lg:hidden">
-        <div
-          role="tablist"
-          aria-label="Studio mobile view"
-          className="mx-auto grid max-w-md grid-cols-2 gap-1.5 rounded-xl bg-[#efe7da] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePane === "edit"}
-            onClick={() => setMobilePane("edit")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-              mobilePane === "edit"
-                ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
-                : "text-[#5d4f43]"
-            }`}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Edit Postcard
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mobilePane === "preview"}
-            onClick={() => setMobilePane("preview")}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
-              mobilePane === "preview"
-                ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
-                : "text-[#5d4f43]"
-            }`}
-          >
-            <Eye className="h-3.5 w-3.5" />
-            Live Preview
-            {snapshot.placedStickers.length > 0 && (
-              <span
-                aria-label={`${snapshot.placedStickers.length} stickers placed`}
-                className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
-                  mobilePane === "preview"
-                    ? "bg-[#f7f3eb] text-[#29221d]"
-                    : "bg-[#29221d] text-[#f7f3eb]"
-                }`}
-              >
-                {snapshot.placedStickers.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
+      <main className="mx-auto max-w-7xl px-6 py-8">
+        <header className="mb-6">
+          <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-[#29221d]">
+            Compose a Postcard
+          </h1>
+          <p className="mt-1 text-sm text-pretty text-[#6c5b4b]">
+            Craft a tactile invitation and preview it live before sealing.
+          </p>
+        </header>
 
-      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-6 py-8 lg:grid-cols-12">
+        {/* Mobile Edit / Preview switcher (non-overlapping segmented control) */}
+        <div className="mb-6 lg:hidden">
+          <div
+            role="tablist"
+            aria-label="Studio mobile view"
+            className="mx-auto grid max-w-md grid-cols-2 gap-1.5 rounded-xl border border-[#dfd4c1] bg-[#efe7da] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === "edit"}
+              onClick={() => setMobilePane("edit")}
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                mobilePane === "edit"
+                  ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
+                  : "text-[#5d4f43]"
+              }`}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+              Edit Postcard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobilePane === "preview"}
+              onClick={() => setMobilePane("preview")}
+              className={`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                mobilePane === "preview"
+                  ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
+                  : "text-[#5d4f43]"
+              }`}
+            >
+              <Eye className="h-3.5 w-3.5" />
+              Live Preview
+              {snapshot.placedStickers.length > 0 && (
+                <span
+                  aria-label={`${snapshot.placedStickers.length} stickers placed`}
+                  className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                    mobilePane === "preview"
+                      ? "bg-[#f7f3eb] text-[#29221d]"
+                      : "bg-[#29221d] text-[#f7f3eb]"
+                  }`}
+                >
+                  {snapshot.placedStickers.length}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
         {/* Left: Authoring & Theme World controls */}
         <form
           id="studio-postcard-form"
@@ -741,8 +836,8 @@ export function PostcardStudio() {
             <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-[#efe7da] p-1">
               {(
                 [
-                  { id: "personal", label: "Personal (1-to-1)", icon: Mail },
-                  { id: "group", label: "Group (1-to-Many)", icon: Users },
+                  { id: "personal", label: "Personal (1:1)", icon: Mail },
+                  { id: "group", label: "Group (RSVP)", icon: Users },
                 ] as const
               ).map((item) => {
                 const Icon = item.icon;
@@ -753,7 +848,7 @@ export function PostcardStudio() {
                     type="button"
                     aria-pressed={active}
                     onClick={() => setMode(item.id)}
-                    className={`relative flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                    className={`relative flex min-h-11 sm:min-h-0 items-center justify-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-medium whitespace-nowrap transition-colors ${
                       active ? "text-[#f7f3eb]" : "text-[#5d4f43]"
                     }`}
                   >
@@ -784,11 +879,26 @@ export function PostcardStudio() {
               <Sparkles className="h-3.5 w-3.5" />
               2. Theme Worlds
             </span>
+            {catalogError && (
+              <div
+                role="alert"
+                className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd4c1] bg-[#efe7da]/80 px-3 py-2 text-xs text-[#29221d]"
+              >
+                <span>{catalogError}</span>
+                <button
+                  type="button"
+                  onClick={() => void loadCatalog()}
+                  className="inline-flex min-h-9 sm:min-h-0 shrink-0 items-center rounded-full border border-[#29221d] bg-[#fcf9f2] px-3 py-1 text-xs font-medium text-[#29221d] hover:bg-[#efe7da]"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             {catalogLoading ? (
               <p className="mt-2 text-xs text-[#6c5b4b]">
                 Loading live catalog...
               </p>
-            ) : (
+            ) : themes.length > 0 ? (
               <div className="mt-2.5 grid grid-cols-2 gap-2">
                 {themes.map((world) => {
                   const active = snapshot.themeWorldSlug === world.slug;
@@ -824,7 +934,7 @@ export function PostcardStudio() {
                         {world.name}
                       </p>
                       <p
-                        className="mt-0.5 line-clamp-1 text-[10px]"
+                        className="mt-0.5 line-clamp-1 text-xs"
                         style={{ color: textMuted }}
                       >
                         {world.tagline}
@@ -832,6 +942,42 @@ export function PostcardStudio() {
                     </button>
                   );
                 })}
+              </div>
+            ) : (
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={
+                    snapshot.themeWorldSlug === FALLBACK_SNAPSHOT.themeWorldSlug
+                  }
+                  onClick={() =>
+                    setSnapshot((prev) => ({
+                      ...FALLBACK_SNAPSHOT,
+                      placedStickers: prev.placedStickers,
+                    }))
+                  }
+                  className="relative rounded-xl border border-[#29221d] p-2.5 text-left ring-2 ring-offset-2 ring-[#29221d]"
+                  style={{ backgroundColor: FALLBACK_SNAPSHOT.surface.cardBg }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#29221d] text-[#f7f3eb] ring-1 ring-white/80 shadow-xs"
+                  >
+                    <Check className="h-3 w-3" />
+                  </span>
+                  <p
+                    className="pr-6 text-xs font-semibold truncate"
+                    style={{ color: FALLBACK_SNAPSHOT.surface.textPrimary }}
+                  >
+                    {FALLBACK_SNAPSHOT.themeWorldName ?? "Classic Letterpress"}
+                  </p>
+                  <p
+                    className="mt-0.5 line-clamp-1 text-xs"
+                    style={{ color: FALLBACK_SNAPSHOT.surface.textMuted }}
+                  >
+                    Warm archival paper &amp; espresso ink
+                  </p>
+                </button>
               </div>
             )}
           </div>
@@ -860,7 +1006,7 @@ export function PostcardStudio() {
                     setFieldErrors((prev) => ({ ...prev, title: undefined }));
                   }
                 }}
-                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm ${
+                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm placeholder:text-[#736455] ${
                   fieldErrors.title ? "border-[#be123c]" : "border-[#d9ccb8]"
                 }`}
                 placeholder={DEFAULT_CONTENT.title}
@@ -894,7 +1040,7 @@ export function PostcardStudio() {
                     setFieldErrors((prev) => ({ ...prev, message: undefined }));
                   }
                 }}
-                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm ${
+                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm placeholder:text-[#736455] ${
                   fieldErrors.message ? "border-[#be123c]" : "border-[#d9ccb8]"
                 }`}
                 placeholder={DEFAULT_CONTENT.message}
@@ -910,148 +1056,143 @@ export function PostcardStudio() {
               )}
             </label>
 
-            {/* Progressive disclosure for optional event details & photo */}
-            <div className="rounded-xl border border-[#e6dccb] bg-[#f7f3eb]/60">
+            {/* Core stationery fields: From, To, Front Photo */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs">
+                <span className="text-[#6c5b4b]">From (Sender)</span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={content.senderName}
+                  onChange={(e) =>
+                    setContent((prev) => ({
+                      ...prev,
+                      senderName: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm placeholder:text-[#736455]"
+                  placeholder={DEFAULT_CONTENT.senderName}
+                />
+              </label>
+
+              <label className="block text-xs">
+                <span className="text-[#6c5b4b]">
+                  {mode === "personal" ? "To (Recipient)" : "Group Label"}
+                </span>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={content.recipientName || ""}
+                  onChange={(e) =>
+                    setContent((prev) => ({
+                      ...prev,
+                      recipientName: e.target.value,
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm placeholder:text-[#736455]"
+                  placeholder={
+                    mode === "personal"
+                      ? DEFAULT_CONTENT.recipientName
+                      : "Friends & Family"
+                  }
+                />
+              </label>
+            </div>
+
+            {/* Front Photo Upload */}
+            <div className="pt-0.5">
+              <span className="block text-xs text-[#6c5b4b]">
+                Front Photo (JPEG, PNG, WebP · max 5 MB · EXIF stripped)
+              </span>
+              <div className="mt-1.5 flex flex-wrap items-center gap-3">
+                <label className="inline-flex min-h-11 sm:min-h-0 cursor-pointer items-center gap-2 rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-xs font-medium hover:bg-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
+                  <ImagePlus className="h-4 w-4" />
+                  {uploading ? "Sanitizing & Uploading..." : "Upload Photo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handlePhotoChange}
+                    disabled={uploading}
+                    className="sr-only"
+                  />
+                </label>
+                {photoUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoUrl("")}
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs text-[#be123c] hover:underline"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" /> Remove
+                  </button>
+                )}
+              </div>
+              {uploadError && (
+                <p className="mt-1.5 text-xs text-[#be123c]" role="alert">
+                  {uploadError}
+                </p>
+              )}
+            </div>
+
+            {/* Lightweight inline toggle for optional event date & location */}
+            <div className="pt-1">
               <button
                 type="button"
                 aria-expanded={showOptionalDetails}
-                aria-controls="studio-optional-details-drawer"
+                aria-controls="studio-event-details-drawer"
                 onClick={() => setShowOptionalDetails((open) => !open)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#efe7da]/50 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+                className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 text-xs font-medium text-[#73563a] hover:text-[#29221d] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
               >
-                <span className="flex items-center gap-2 min-w-0">
-                  <span className="text-xs font-semibold uppercase tracking-[0.14em] text-[#6c5b4b]">
-                    Optional Details &amp; Photo
-                  </span>
-                  {optionalDetailsCount > 0 && (
-                    <span className="inline-flex items-center rounded-full bg-[#29221d] px-2 py-0.5 text-[10px] font-medium text-[#f7f3eb]">
-                      {optionalDetailsCount} added
-                    </span>
-                  )}
-                </span>
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-[#6c5b4b] transition-transform duration-200 ${
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
                     showOptionalDetails ? "rotate-180" : ""
                   }`}
                 />
+                <span>Add event date &amp; location</span>
+                {eventDetailsCount > 0 && (
+                  <span className="inline-flex items-center rounded-full bg-[#efe7da] px-2 py-0.5 text-[10px] font-medium text-[#5d4f43]">
+                    {eventDetailsCount} added
+                  </span>
+                )}
               </button>
 
               {showOptionalDetails && (
                 <div
-                  id="studio-optional-details-drawer"
-                  className="space-y-3 border-t border-[#e6dccb] px-4 pb-4 pt-3"
+                  id="studio-event-details-drawer"
+                  className="mt-2.5 grid grid-cols-1 gap-3 sm:grid-cols-2"
                 >
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="block text-xs">
-                      <span className="text-[#6c5b4b]">From (Sender)</span>
-                      <input
-                        type="text"
-                        maxLength={100}
-                        value={content.senderName}
-                        onChange={(e) =>
-                          setContent((prev) => ({
-                            ...prev,
-                            senderName: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-                        placeholder={DEFAULT_CONTENT.senderName}
-                      />
-                    </label>
+                  <label className="block text-xs">
+                    <span className="text-[#6c5b4b]">Date &amp; Time</span>
+                    <input
+                      type="text"
+                      maxLength={100}
+                      value={content.eventDate || ""}
+                      onChange={(e) =>
+                        setContent((prev) => ({
+                          ...prev,
+                          eventDate: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
+                      placeholder={DEFAULT_CONTENT.eventDate}
+                    />
+                  </label>
 
-                    <label className="block text-xs">
-                      <span className="text-[#6c5b4b]">
-                        {mode === "personal" ? "To (Recipient)" : "Group Label"}
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={100}
-                        value={content.recipientName || ""}
-                        onChange={(e) =>
-                          setContent((prev) => ({
-                            ...prev,
-                            recipientName: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-                        placeholder={
-                          mode === "personal"
-                            ? DEFAULT_CONTENT.recipientName
-                            : "Friends & Family"
-                        }
-                      />
-                    </label>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <label className="block text-xs">
-                      <span className="text-[#6c5b4b]">Date &amp; Time</span>
-                      <input
-                        type="text"
-                        maxLength={100}
-                        value={content.eventDate || ""}
-                        onChange={(e) =>
-                          setContent((prev) => ({
-                            ...prev,
-                            eventDate: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-                        placeholder={DEFAULT_CONTENT.eventDate}
-                      />
-                    </label>
-
-                    <label className="block text-xs">
-                      <span className="text-[#6c5b4b]">Location</span>
-                      <input
-                        type="text"
-                        maxLength={200}
-                        value={content.location || ""}
-                        onChange={(e) =>
-                          setContent((prev) => ({
-                            ...prev,
-                            location: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-                        placeholder={DEFAULT_CONTENT.location}
-                      />
-                    </label>
-                  </div>
-
-                  {/* Photo Upload */}
-                  <div className="pt-1">
-                    <span className="block text-xs text-[#6c5b4b]">
-                      Front Photo (JPEG, PNG, WebP · max 5 MB · EXIF stripped)
-                    </span>
-                    <div className="mt-1.5 flex items-center gap-3">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-xs font-medium hover:bg-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
-                        <ImagePlus className="h-4 w-4" />
-                        {uploading ? "Sanitizing & Uploading..." : "Upload Photo"}
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={handlePhotoChange}
-                          disabled={uploading}
-                          className="sr-only"
-                        />
-                      </label>
-                      {photoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setPhotoUrl("")}
-                          className="inline-flex items-center gap-1 text-xs text-red-700 hover:underline"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" /> Remove
-                        </button>
-                      )}
-                    </div>
-                    {uploadError && (
-                      <p className="mt-1.5 text-xs text-red-700" role="alert">
-                        {uploadError}
-                      </p>
-                    )}
-                  </div>
+                  <label className="block text-xs">
+                    <span className="text-[#6c5b4b]">Location</span>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      value={content.location || ""}
+                      onChange={(e) =>
+                        setContent((prev) => ({
+                          ...prev,
+                          location: e.target.value,
+                        }))
+                      }
+                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
+                      placeholder={DEFAULT_CONTENT.location}
+                    />
+                  </label>
                 </div>
               )}
             </div>
@@ -1131,8 +1272,7 @@ export function PostcardStudio() {
 
                 {orderedPacks.length === 0 ? (
                   <p className="text-xs text-[#6c5b4b]">
-                    No published sticker packs yet. Admins can upload transparent
-                    sticker packs in the Backoffice.
+                    No sticker packs are available right now.
                   </p>
                 ) : (
                   <>
@@ -1230,10 +1370,7 @@ export function PostcardStudio() {
                   Customize Style
                 </span>
                 <span className="truncate text-[11px] font-normal normal-case tracking-normal text-[#73563a]">
-                  {snapshot.font.name} ·{" "}
-                  {FRAME_SHAPE_OPTIONS.find(
-                    (o) => o.id === snapshot.layoutConfig.frameShape
-                  )?.label ?? snapshot.layoutConfig.frameShape}
+                  {styleSummaryParts.join(" · ")}
                 </span>
               </span>
               <ChevronDown
@@ -1369,6 +1506,98 @@ export function PostcardStudio() {
                     })}
                   </div>
                 </div>
+
+                {/* Atmosphere Controls (Audio & Ambient Effects) */}
+                <div className="border-t border-[#e6dccb] pt-3 space-y-2.5">
+                  <span className="block text-xs font-medium text-[#6c5b4b]">
+                    Atmosphere
+                  </span>
+
+                  {worldAudio.kind === "none" &&
+                  worldAmbient.kind === "none" ? (
+                    <p className="text-xs text-[#6c5b4b]">
+                      This Theme World uses clean paper with no audio or ambient
+                      motion.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {worldAudio.kind !== "none" && (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#dfd4c1] bg-white px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-[#29221d] truncate">
+                              <Volume2 className="h-3.5 w-3.5 shrink-0 text-[#73563a]" />
+                              <span className="truncate">
+                                {worldAudio.title || "Theme Soundtrack"}
+                              </span>
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#6c5b4b]">
+                              Plays when guests unseal your postcard.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={snapshot.audio.kind !== "none"}
+                            onClick={() =>
+                              setSnapshot((prev) => ({
+                                ...prev,
+                                audio:
+                                  prev.audio.kind !== "none"
+                                    ? { kind: "none" }
+                                    : worldAudio,
+                              }))
+                            }
+                            className={`min-h-11 sm:min-h-0 shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              snapshot.audio.kind !== "none"
+                                ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
+                                : "border-[#d9ccb8] bg-[#f7f3eb] text-[#5d4f43] hover:border-[#8b6b4a]"
+                            }`}
+                          >
+                            {snapshot.audio.kind !== "none" ? "On" : "Off"}
+                          </button>
+                        </div>
+                      )}
+
+                      {worldAmbient.kind !== "none" && (
+                        <div className="flex items-center justify-between gap-3 rounded-lg border border-[#dfd4c1] bg-white px-3 py-2">
+                          <div className="min-w-0">
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-[#29221d] truncate">
+                              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#73563a]" />
+                              <span className="truncate">
+                                {AMBIENT_EFFECT_LABELS[worldAmbient.kind] ??
+                                  worldAmbient.kind}
+                              </span>
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-[#6c5b4b]">
+                              Subtle motion around the postcard stage.
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-pressed={snapshot.ambientEffect.kind !== "none"}
+                            onClick={() =>
+                              setSnapshot((prev) => ({
+                                ...prev,
+                                ambientEffect:
+                                  prev.ambientEffect.kind !== "none"
+                                    ? { kind: "none" }
+                                    : worldAmbient,
+                              }))
+                            }
+                            className={`min-h-11 sm:min-h-0 shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                              snapshot.ambientEffect.kind !== "none"
+                                ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
+                                : "border-[#d9ccb8] bg-[#f7f3eb] text-[#5d4f43] hover:border-[#8b6b4a]"
+                            }`}
+                          >
+                            {snapshot.ambientEffect.kind !== "none"
+                              ? "On"
+                              : "Off"}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
@@ -1376,13 +1605,32 @@ export function PostcardStudio() {
           {draftRestored && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd4c1] bg-[#efe7da]/60 px-3.5 py-2 text-xs text-[#5d4f43]">
               <span>Restored your saved draft from this device.</span>
-              <button
-                type="button"
-                onClick={clearSavedDraft}
-                className="font-medium text-[#29221d] underline underline-offset-4 hover:opacity-80"
-              >
-                Reset draft
-              </button>
+              {confirmReset ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={clearSavedDraft}
+                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full bg-[#be123c] px-3 py-1 text-xs font-medium text-white hover:bg-[#9f1239]"
+                  >
+                    Confirm reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3 py-1 text-xs font-medium text-[#29221d] hover:bg-[#efe7da]"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="font-medium text-[#29221d] underline underline-offset-4 hover:opacity-80"
+                >
+                  Reset draft
+                </button>
+              )}
             </div>
           )}
 
@@ -1434,158 +1682,136 @@ export function PostcardStudio() {
             mobilePane === "preview" ? "block" : "hidden lg:block"
           } lg:col-span-7`}
         >
-          <div
-            className="sticky top-20 relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-6 sm:p-10 transition-colors duration-300"
-            style={{
-              backgroundColor: surface.deskBg,
-              backgroundImage: surface.deskTextureUrl
-                ? `url("${surface.deskTextureUrl}")`
-                : undefined,
-              backgroundSize: "cover",
-            }}
-          >
-            <AmbientLayer effect={snapshot.ambientEffect} contained />
+          <div className="sticky top-20 space-y-3">
+            <div
+              className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-6 sm:p-10 transition-colors duration-300"
+              style={{
+                backgroundColor: surface.deskBg,
+                backgroundImage: surface.deskTextureUrl
+                  ? `url("${surface.deskTextureUrl}")`
+                  : undefined,
+                backgroundSize: "cover",
+              }}
+            >
+              <AmbientLayer effect={snapshot.ambientEffect} contained />
 
-            <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <div
-                  className={`inline-flex rounded-full p-1 backdrop-blur-xs ${
-                    isLightDeskInk
-                      ? "bg-white/15 ring-1 ring-white/20"
-                      : "bg-black/10 ring-1 ring-black/5"
-                  }`}
-                >
-                  <button
-                    type="button"
-                    aria-pressed={previewView === "card"}
-                    onClick={() => setPreviewView("card")}
-                    className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
-                      previewView === "card"
-                        ? "bg-white text-[#29221d] shadow-xs"
-                        : "opacity-85 hover:opacity-100"
+              <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div
+                    className={`inline-flex rounded-full p-1 backdrop-blur-xs ${
+                      isLightDeskInk
+                        ? "bg-white/15 ring-1 ring-white/20"
+                        : "bg-black/10 ring-1 ring-black/5"
                     }`}
-                    style={
-                      previewView === "card" ? undefined : { color: deskInk }
-                    }
                   >
-                    Postcard
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={previewView === "envelope"}
-                    onClick={() => {
-                      setPreviewEnvelopeUnsealed(false);
-                      setPreviewView("envelope");
-                    }}
-                    className={`rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
-                      previewView === "envelope"
-                        ? "bg-white text-[#29221d] shadow-xs"
-                        : "opacity-85 hover:opacity-100"
-                    }`}
-                    style={
-                      previewView === "envelope"
-                        ? undefined
-                        : { color: deskInk }
-                    }
-                  >
-                    Envelope
-                  </button>
+                    <button
+                      type="button"
+                      aria-pressed={previewView === "card"}
+                      onClick={() => setPreviewView("card")}
+                      className={`min-h-11 sm:min-h-0 rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+                        previewView === "card"
+                          ? "bg-white text-[#29221d] shadow-xs"
+                          : "opacity-85 hover:opacity-100"
+                      }`}
+                      style={
+                        previewView === "card" ? undefined : { color: deskInk }
+                      }
+                    >
+                      Postcard
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={previewView === "envelope"}
+                      onClick={() => {
+                        setSelectedStickerId(null);
+                        setPreviewEnvelopeUnsealed(false);
+                        setPreviewView("envelope");
+                      }}
+                      className={`min-h-11 sm:min-h-0 rounded-full px-3.5 py-1 text-xs font-medium transition-colors ${
+                        previewView === "envelope"
+                          ? "bg-white text-[#29221d] shadow-xs"
+                          : "opacity-85 hover:opacity-100"
+                      }`}
+                      style={
+                        previewView === "envelope"
+                          ? undefined
+                          : { color: deskInk }
+                      }
+                    >
+                      Envelope
+                    </button>
+                  </div>
+
+                  {isUsingSamplePreview && (
+                    <div className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs ${
+                          isLightDeskInk
+                            ? "bg-white/15 text-[#fcf9f2] ring-1 ring-white/25"
+                            : "bg-black/10 text-[#29221d] ring-1 ring-black/10"
+                        }`}
+                      >
+                        Sample preview
+                      </span>
+                      <button
+                        type="button"
+                        onClick={fillExampleContent}
+                        className={`inline-flex min-h-11 sm:min-h-0 items-center rounded-full px-2.5 py-1 text-[11px] font-medium underline underline-offset-4 transition-opacity hover:opacity-100 ${
+                          isLightDeskInk
+                            ? "text-[#fcf9f2]/90"
+                            : "text-[#29221d]/85"
+                        }`}
+                      >
+                        Fill example
+                      </button>
+                    </div>
+                  )}
                 </div>
 
-                {isUsingSamplePreview && (
-                  <span
-                    className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs ${
-                      isLightDeskInk
-                        ? "bg-white/15 text-[#fcf9f2] ring-1 ring-white/25"
-                        : "bg-black/10 text-[#29221d] ring-1 ring-black/10"
-                    }`}
+                {previewView === "card" ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedStickerId(null);
+                      setIsFlipped((f) => !f);
+                    }}
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#29221d] shadow-xs hover:bg-white"
                   >
-                    Sample preview
-                  </span>
+                    <RotateCw className="h-3.5 w-3.5" />
+                    {isFlipped ? "Show Front" : "Flip to Back"}
+                  </button>
+                ) : (
+                  previewEnvelopeUnsealed && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStickerId(null);
+                          setIsFlipped((f) => !f);
+                        }}
+                        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#29221d] shadow-xs hover:bg-white"
+                      >
+                        <RotateCw className="h-3.5 w-3.5" />
+                        {isFlipped ? "Show Front" : "Flip to Back"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStickerId(null);
+                          setPreviewEnvelopeUnsealed(false);
+                        }}
+                        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#29221d] shadow-xs hover:bg-white"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        Re-seal Envelope
+                      </button>
+                    </div>
+                  )
                 )}
               </div>
 
-              {previewView === "card" ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedStickerId(null);
-                    setIsFlipped((f) => !f);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#29221d] shadow-xs hover:bg-white"
-                >
-                  <RotateCw className="h-3.5 w-3.5" />
-                  {isFlipped ? "Show Front" : "Flip to Back"}
-                </button>
-              ) : (
-                previewEnvelopeUnsealed && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewEnvelopeUnsealed(false)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-3.5 py-1.5 text-xs font-medium text-[#29221d] shadow-xs hover:bg-white"
-                  >
-                    <RotateCcw className="h-3.5 w-3.5" />
-                    Re-seal Envelope
-                  </button>
-                )
-              )}
-            </div>
-
-            <div className="relative z-10">
-              {previewView === "card" ? (
-                <FlippablePostcard
-                  isFlipped={isFlipped}
-                  motionMood={snapshot.motionMood}
-                  front={
-                    <PostcardFrontFace
-                      theme={snapshot}
-                      content={previewContent}
-                      photoUrl={photoUrl}
-                      overlay={
-                        <StickerCanvas
-                          face="front"
-                          stickers={snapshot.placedStickers}
-                          motionMood={snapshot.motionMood}
-                          editable={!isFlipped}
-                          selectedId={selectedStickerId}
-                          onSelect={setSelectedStickerId}
-                          onChange={updatePlacedSticker}
-                          onDelete={deletePlacedSticker}
-                        />
-                      }
-                    />
-                  }
-                  back={
-                    <PostcardBackFace
-                      theme={snapshot}
-                      content={previewContent}
-                      overlay={
-                        <StickerCanvas
-                          face="back"
-                          stickers={snapshot.placedStickers}
-                          motionMood={snapshot.motionMood}
-                          editable={isFlipped}
-                          selectedId={selectedStickerId}
-                          onSelect={setSelectedStickerId}
-                          onChange={updatePlacedSticker}
-                          onDelete={deletePlacedSticker}
-                        />
-                      }
-                    />
-                  }
-                />
-              ) : (
-                <EnvelopeScene
-                  envelope={envelope}
-                  motionMood={snapshot.motionMood}
-                  senderLabel={previewContent.senderName}
-                  recipientLabel={previewContent.recipientName}
-                  isUnsealed={previewEnvelopeUnsealed}
-                  onUnseal={() => {
-                    setPreviewEnvelopeUnsealed(true);
-                    previewAudioRef.current?.playFromGesture();
-                  }}
-                >
+              <div className="relative z-10">
+                {previewView === "card" ? (
                   <FlippablePostcard
                     isFlipped={isFlipped}
                     motionMood={snapshot.motionMood}
@@ -1599,6 +1825,12 @@ export function PostcardStudio() {
                             face="front"
                             stickers={snapshot.placedStickers}
                             motionMood={snapshot.motionMood}
+                            editable={!isFlipped}
+                            dockMobileToolbar
+                            selectedId={selectedStickerId}
+                            onSelect={setSelectedStickerId}
+                            onChange={updatePlacedSticker}
+                            onDelete={deletePlacedSticker}
                           />
                         }
                       />
@@ -1612,24 +1844,98 @@ export function PostcardStudio() {
                             face="back"
                             stickers={snapshot.placedStickers}
                             motionMood={snapshot.motionMood}
+                            editable={isFlipped}
+                            dockMobileToolbar
+                            selectedId={selectedStickerId}
+                            onSelect={setSelectedStickerId}
+                            onChange={updatePlacedSticker}
+                            onDelete={deletePlacedSticker}
                           />
                         }
                       />
                     }
                   />
-                </EnvelopeScene>
-              )}
+                ) : (
+                  <EnvelopeScene
+                    envelope={envelope}
+                    motionMood={snapshot.motionMood}
+                    senderLabel={previewContent.senderName}
+                    recipientLabel={previewContent.recipientName}
+                    isUnsealed={previewEnvelopeUnsealed}
+                    onUnseal={() => {
+                      setPreviewEnvelopeUnsealed(true);
+                      previewAudioRef.current?.playFromGesture();
+                    }}
+                  >
+                    <FlippablePostcard
+                      isFlipped={isFlipped}
+                      motionMood={snapshot.motionMood}
+                      front={
+                        <PostcardFrontFace
+                          theme={snapshot}
+                          content={previewContent}
+                          photoUrl={photoUrl}
+                          overlay={
+                            <StickerCanvas
+                              face="front"
+                              stickers={snapshot.placedStickers}
+                              motionMood={snapshot.motionMood}
+                              editable={previewEnvelopeUnsealed && !isFlipped}
+                              dockMobileToolbar
+                              selectedId={selectedStickerId}
+                              onSelect={setSelectedStickerId}
+                              onChange={updatePlacedSticker}
+                              onDelete={deletePlacedSticker}
+                            />
+                          }
+                        />
+                      }
+                      back={
+                        <PostcardBackFace
+                          theme={snapshot}
+                          content={previewContent}
+                          overlay={
+                            <StickerCanvas
+                              face="back"
+                              stickers={snapshot.placedStickers}
+                              motionMood={snapshot.motionMood}
+                              editable={previewEnvelopeUnsealed && isFlipped}
+                              dockMobileToolbar
+                              selectedId={selectedStickerId}
+                              onSelect={setSelectedStickerId}
+                              onChange={updatePlacedSticker}
+                              onDelete={deletePlacedSticker}
+                            />
+                          }
+                        />
+                      }
+                    />
+                  </EnvelopeScene>
+                )}
 
-              {snapshot.audio.kind !== "none" && (
-                <div className="mt-6">
-                  <ThemeAudioPlayer
-                    ref={previewAudioRef}
-                    audio={snapshot.audio}
-                    accentColor={surface.accentColor}
-                  />
-                </div>
-              )}
+                {snapshot.audio.kind !== "none" && (
+                  <div className="mt-6">
+                    <ThemeAudioPlayer
+                      ref={previewAudioRef}
+                      audio={snapshot.audio}
+                      accentColor={surface.accentColor}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
+
+            {selectedActiveSticker && (
+              <div className="sm:hidden">
+                <StickerMobileToolbar
+                  sticker={selectedActiveSticker}
+                  maxZIndex={maxStickerZIndex}
+                  onUpdate={updatePlacedSticker}
+                  onDelete={deletePlacedSticker}
+                  onDeselect={() => setSelectedStickerId(null)}
+                />
+              </div>
+            )}
           </div>
 
           <div className="lg:hidden mt-6 space-y-3">
@@ -1662,7 +1968,8 @@ export function PostcardStudio() {
             </button>
           </div>
         </div>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }

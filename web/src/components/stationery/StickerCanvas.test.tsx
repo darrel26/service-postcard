@@ -26,7 +26,7 @@ if (!globalThis.window || !globalThis.document) {
 
 const { MotionConfig, MotionGlobalConfig } = await import("motion/react");
 MotionGlobalConfig.skipAnimations = true;
-const { StickerCanvas } = await import("./StickerCanvas");
+const { StickerCanvas, StickerMobileToolbar } = await import("./StickerCanvas");
 
 const SAMPLE_STICKER: PlacedSticker = {
   id: "stk-1",
@@ -239,5 +239,99 @@ describe("StickerCanvas hardening", () => {
     expect(topLeftToolbar.getAttribute("data-toolbar-align")).toBe("left");
     expect(topLeftToolbar.className).toContain("top-full");
     expect(topLeftToolbar.className).toContain("left-0");
+  });
+
+  it("hides the in-card floating toolbar on mobile when dockMobileToolbar is true and uses Brass Ochre selection ring", () => {
+    const { getByRole, rerender } = render(
+      <MotionConfig reducedMotion="user">
+        <StickerCanvas
+          face="front"
+          stickers={[SAMPLE_STICKER]}
+          motionMood="crisp"
+          editable
+          selectedId="stk-1"
+          onSelect={() => {}}
+          onChange={() => {}}
+          onDelete={() => {}}
+        />
+      </MotionConfig>
+    );
+
+    const stickerButton = getByRole("button", {
+      name: /^Cozy Cat sticker on front/i,
+    });
+    expect(stickerButton.className).toContain("ring-[#8b6b4a]");
+
+    const defaultToolbar = getByRole("toolbar", {
+      name: "Cozy Cat sticker controls",
+    });
+    expect(defaultToolbar.className).toContain("flex");
+    expect(defaultToolbar.className).not.toContain("hidden sm:flex");
+
+    rerender(
+      <MotionConfig reducedMotion="user">
+        <StickerCanvas
+          face="front"
+          stickers={[SAMPLE_STICKER]}
+          motionMood="crisp"
+          editable
+          dockMobileToolbar
+          selectedId="stk-1"
+          onSelect={() => {}}
+          onChange={() => {}}
+          onDelete={() => {}}
+        />
+      </MotionConfig>
+    );
+
+    const dockedToolbar = getByRole("toolbar", {
+      name: "Cozy Cat sticker controls",
+    });
+    expect(dockedToolbar.className).toContain("hidden sm:flex");
+  });
+
+  it("renders StickerMobileToolbar with all 6 controls and handles scale, rotation, zIndex, delete, and deselect", () => {
+    const updates: PlacedSticker[] = [];
+    const deleted: string[] = [];
+    let deselected = 0;
+
+    const { getByRole, getByLabelText, getByText } = render(
+      <StickerMobileToolbar
+        sticker={SAMPLE_STICKER}
+        maxZIndex={4}
+        onUpdate={(next) => updates.push(next)}
+        onDelete={(id) => deleted.push(id)}
+        onDeselect={() => {
+          deselected += 1;
+        }}
+      />
+    );
+
+    expect(getByText("Cozy Cat")).toBeTruthy();
+    const toolbar = getByRole("toolbar", {
+      name: "Cozy Cat mobile controls",
+    });
+    expect(toolbar).toBeTruthy();
+
+    fireEvent.click(getByLabelText("Shrink Cozy Cat sticker"));
+    expect(updates.at(-1)?.scale).toBe(0.85);
+
+    fireEvent.click(getByLabelText("Grow Cozy Cat sticker"));
+    expect(updates.at(-1)?.scale).toBe(1.15);
+
+    fireEvent.click(getByLabelText("Rotate Cozy Cat sticker left"));
+    expect(updates.at(-1)?.rotationDeg).toBe(-15);
+
+    fireEvent.click(getByLabelText("Rotate Cozy Cat sticker right"));
+    expect(updates.at(-1)?.rotationDeg).toBe(15);
+
+    fireEvent.click(getByLabelText("Bring Cozy Cat sticker forward"));
+    expect(updates.at(-1)?.zIndex).toBe(5);
+
+    fireEvent.click(getByLabelText("Remove Cozy Cat sticker"));
+    expect(deleted).toEqual(["stk-1"]);
+
+    fireEvent.click(getByRole("button", { name: "Done" }));
+    expect(deselected).toBe(1);
   });
 });

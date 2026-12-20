@@ -18,11 +18,19 @@ interface StickerCanvasProps {
   stickers: PlacedSticker[];
   motionMood: MotionMood;
   editable?: boolean;
+  dockMobileToolbar?: boolean;
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   onChange?: (updated: PlacedSticker) => void;
   onDelete?: (id: string) => void;
 }
+
+const STICKER_SCALE_MIN = 0.4;
+const STICKER_SCALE_MAX = 2.2;
+const STICKER_SCALE_STEP = 0.15;
+const STICKER_ROTATION_MIN = -180;
+const STICKER_ROTATION_MAX = 180;
+const STICKER_ROTATION_STEP = 15;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
@@ -33,6 +41,7 @@ export function StickerCanvas({
   stickers,
   motionMood,
   editable = false,
+  dockMobileToolbar = false,
   selectedId = null,
   onSelect,
   onChange,
@@ -187,7 +196,14 @@ export function StickerCanvas({
         onSelect?.(sticker.id);
         onChange({
           ...sticker,
-          scale: Math.round(clamp(sticker.scale + 0.15, 0.4, 2.2) * 100) / 100,
+          scale:
+            Math.round(
+              clamp(
+                sticker.scale + STICKER_SCALE_STEP,
+                STICKER_SCALE_MIN,
+                STICKER_SCALE_MAX
+              ) * 100
+            ) / 100,
         });
         break;
       case "-":
@@ -196,7 +212,14 @@ export function StickerCanvas({
         onSelect?.(sticker.id);
         onChange({
           ...sticker,
-          scale: Math.round(clamp(sticker.scale - 0.15, 0.4, 2.2) * 100) / 100,
+          scale:
+            Math.round(
+              clamp(
+                sticker.scale - STICKER_SCALE_STEP,
+                STICKER_SCALE_MIN,
+                STICKER_SCALE_MAX
+              ) * 100
+            ) / 100,
         });
         break;
       case "[":
@@ -204,7 +227,11 @@ export function StickerCanvas({
         onSelect?.(sticker.id);
         onChange({
           ...sticker,
-          rotationDeg: clamp(sticker.rotationDeg - 15, -180, 180),
+          rotationDeg: clamp(
+            sticker.rotationDeg - STICKER_ROTATION_STEP,
+            STICKER_ROTATION_MIN,
+            STICKER_ROTATION_MAX
+          ),
         });
         break;
       case "]":
@@ -212,7 +239,11 @@ export function StickerCanvas({
         onSelect?.(sticker.id);
         onChange({
           ...sticker,
-          rotationDeg: clamp(sticker.rotationDeg + 15, -180, 180),
+          rotationDeg: clamp(
+            sticker.rotationDeg + STICKER_ROTATION_STEP,
+            STICKER_ROTATION_MIN,
+            STICKER_ROTATION_MAX
+          ),
         });
         break;
       case "Delete":
@@ -295,7 +326,7 @@ export function StickerCanvas({
                   : ""
               } ${
                 isSelected
-                  ? "ring-2 ring-amber-500 ring-offset-2"
+                  ? "ring-2 ring-[#8b6b4a] ring-offset-2"
                   : ""
               }`}
             >
@@ -326,7 +357,9 @@ export function StickerCanvas({
                     : toolbarAlign === "right"
                       ? "right-0"
                       : "left-1/2 -translate-x-1/2"
-                } z-50 flex items-center gap-1.5 sm:gap-1 rounded-full border border-[#d9ccb8] bg-[#29221d] px-1.5 py-1 text-[#f7f3eb] shadow-lg whitespace-nowrap`}
+                } z-50 ${
+                  dockMobileToolbar ? "hidden sm:flex" : "flex"
+                } items-center gap-1.5 sm:gap-1 rounded-full border border-[#d9ccb8] bg-[#29221d] px-1.5 py-1 text-[#f7f3eb] shadow-lg whitespace-nowrap`}
               >
                 <button
                   type="button"
@@ -336,8 +369,13 @@ export function StickerCanvas({
                     onChange({
                       ...stk,
                       scale:
-                        Math.round(clamp(stk.scale - 0.15, 0.4, 2.2) * 100) /
-                        100,
+                        Math.round(
+                          clamp(
+                            stk.scale - STICKER_SCALE_STEP,
+                            STICKER_SCALE_MIN,
+                            STICKER_SCALE_MAX
+                          ) * 100
+                        ) / 100,
                     })
                   }
                   className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
@@ -352,8 +390,13 @@ export function StickerCanvas({
                     onChange({
                       ...stk,
                       scale:
-                        Math.round(clamp(stk.scale + 0.15, 0.4, 2.2) * 100) /
-                        100,
+                        Math.round(
+                          clamp(
+                            stk.scale + STICKER_SCALE_STEP,
+                            STICKER_SCALE_MIN,
+                            STICKER_SCALE_MAX
+                          ) * 100
+                        ) / 100,
                     })
                   }
                   className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
@@ -367,7 +410,11 @@ export function StickerCanvas({
                   onClick={() =>
                     onChange({
                       ...stk,
-                      rotationDeg: clamp(stk.rotationDeg - 15, -180, 180),
+                      rotationDeg: clamp(
+                        stk.rotationDeg - STICKER_ROTATION_STEP,
+                        STICKER_ROTATION_MIN,
+                        STICKER_ROTATION_MAX
+                      ),
                     })
                   }
                   className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
@@ -381,7 +428,11 @@ export function StickerCanvas({
                   onClick={() =>
                     onChange({
                       ...stk,
-                      rotationDeg: clamp(stk.rotationDeg + 15, -180, 180),
+                      rotationDeg: clamp(
+                        stk.rotationDeg + STICKER_ROTATION_STEP,
+                        STICKER_ROTATION_MIN,
+                        STICKER_ROTATION_MAX
+                      ),
                     })
                   }
                   className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
@@ -416,6 +467,146 @@ export function StickerCanvas({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+export interface StickerMobileToolbarProps {
+  sticker: PlacedSticker;
+  maxZIndex: number;
+  onUpdate: (updated: PlacedSticker) => void;
+  onDelete: (id: string) => void;
+  onDeselect: () => void;
+}
+
+export function StickerMobileToolbar({
+  sticker,
+  maxZIndex,
+  onUpdate,
+  onDelete,
+  onDeselect,
+}: StickerMobileToolbarProps) {
+  return (
+    <div className="sm:hidden w-full rounded-xl border border-[#dfd4c1] bg-[#fcf9f2] p-2.5 text-[#29221d] shadow-xs">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="min-w-0 truncate text-xs font-medium text-[#29221d]">
+          {sticker.label}
+        </span>
+        <button
+          type="button"
+          onClick={onDeselect}
+          className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-[#dfd4c1] bg-white px-3 py-1.5 text-xs font-medium text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          Done
+        </button>
+      </div>
+      <div
+        role="toolbar"
+        aria-label={`${sticker.label} mobile controls`}
+        className="grid grid-cols-6 gap-1.5"
+      >
+        <button
+          type="button"
+          title="Shrink"
+          aria-label={`Shrink ${sticker.label} sticker`}
+          onClick={() =>
+            onUpdate({
+              ...sticker,
+              scale:
+                Math.round(
+                  clamp(
+                    sticker.scale - STICKER_SCALE_STEP,
+                    STICKER_SCALE_MIN,
+                    STICKER_SCALE_MAX
+                  ) * 100
+                ) / 100,
+            })
+          }
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#dfd4c1] bg-white text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          <Minus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Grow"
+          aria-label={`Grow ${sticker.label} sticker`}
+          onClick={() =>
+            onUpdate({
+              ...sticker,
+              scale:
+                Math.round(
+                  clamp(
+                    sticker.scale + STICKER_SCALE_STEP,
+                    STICKER_SCALE_MIN,
+                    STICKER_SCALE_MAX
+                  ) * 100
+                ) / 100,
+            })
+          }
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#dfd4c1] bg-white text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Rotate left"
+          aria-label={`Rotate ${sticker.label} sticker left`}
+          onClick={() =>
+            onUpdate({
+              ...sticker,
+              rotationDeg: clamp(
+                sticker.rotationDeg - STICKER_ROTATION_STEP,
+                STICKER_ROTATION_MIN,
+                STICKER_ROTATION_MAX
+              ),
+            })
+          }
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#dfd4c1] bg-white text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          <RotateCcw className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Rotate right"
+          aria-label={`Rotate ${sticker.label} sticker right`}
+          onClick={() =>
+            onUpdate({
+              ...sticker,
+              rotationDeg: clamp(
+                sticker.rotationDeg + STICKER_ROTATION_STEP,
+                STICKER_ROTATION_MIN,
+                STICKER_ROTATION_MAX
+              ),
+            })
+          }
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#dfd4c1] bg-white text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          <RotateCw className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Bring forward"
+          aria-label={`Bring ${sticker.label} sticker forward`}
+          onClick={() =>
+            onUpdate({
+              ...sticker,
+              zIndex: maxZIndex + 1,
+            })
+          }
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#dfd4c1] bg-white text-[#29221d] transition-colors hover:bg-[#f7f3eb] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#8b6b4a]"
+        >
+          <ArrowUp className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          title="Remove sticker"
+          aria-label={`Remove ${sticker.label} sticker`}
+          onClick={() => onDelete(sticker.id)}
+          className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[#be123c]/25 bg-white text-[#be123c] transition-colors hover:bg-[#be123c]/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#be123c]"
+        >
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }
