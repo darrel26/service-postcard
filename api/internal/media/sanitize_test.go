@@ -198,3 +198,47 @@ func TestValidateAudioBytes(t *testing.T) {
 		t.Fatalf("expected ErrAudioTooLarge, got %v", err)
 	}
 }
+
+func TestValidateVideoBytes(t *testing.T) {
+	for _, brand := range []string{"isom", "mp42", "avc1", "M4V "} {
+		t.Run("valid-"+brand, func(t *testing.T) {
+			data := make([]byte, 32)
+			data[3] = 0x20
+			copy(data[4:8], []byte("ftyp"))
+			copy(data[8:12], []byte(brand))
+			asset, err := ValidateVideoBytes(data)
+			if err != nil {
+				t.Fatalf("expected valid mp4 (%s), got %v", brand, err)
+			}
+			if asset.ContentType != "video/mp4" || asset.Ext != ".mp4" {
+				t.Fatalf("unexpected video result: %+v", asset)
+			}
+		})
+	}
+
+	invalidCases := []struct {
+		name string
+		data []byte
+	}{
+		{"empty", []byte{}},
+		{"truncated", []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p'}},
+		{"html", []byte("<html><script>alert(1)</script></html>")},
+		{"svg", []byte(`<svg xmlns="http://www.w3.org/2000/svg"></svg>`)},
+		{"webm", append([]byte{0x1A, 0x45, 0xDF, 0xA3}, make([]byte, 24)...)},
+		{"unsupported-brand", []byte{0x00, 0x00, 0x00, 0x18, 'f', 't', 'y', 'p', 'q', 't', ' ', ' '}},
+	}
+	for _, tc := range invalidCases {
+		t.Run("invalid-"+tc.name, func(t *testing.T) {
+			if _, err := ValidateVideoBytes(tc.data); !errors.Is(err, ErrUnsupportedVideoType) {
+				t.Fatalf("expected ErrUnsupportedVideoType for %s, got %v", tc.name, err)
+			}
+		})
+	}
+
+	oversized := make([]byte, MaxVideoBytes+1)
+	copy(oversized[4:8], []byte("ftyp"))
+	copy(oversized[8:12], []byte("isom"))
+	if _, err := ValidateVideoBytes(oversized); !errors.Is(err, ErrVideoTooLarge) {
+		t.Fatalf("expected ErrVideoTooLarge, got %v", err)
+	}
+}

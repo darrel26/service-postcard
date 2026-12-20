@@ -1,0 +1,79 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { ensureHappyDomEnv, setReducedMotion } from "@/test/happy-dom-env";
+import type { PostcardRecord } from "@/lib/api";
+
+ensureHappyDomEnv();
+
+const { MotionConfig, MotionGlobalConfig } = await import("motion/react");
+MotionGlobalConfig.skipAnimations = true;
+const { PostcardRevealClient } = await import("./PostcardRevealClient");
+
+const basePostcard: PostcardRecord = {
+  id: "pc-1",
+  slug: "family1234",
+  mode: "personal",
+  theme: { version: 2, themeWorldSlug: "vintage-air-mail" },
+  content: {
+    title: "Hari Ibu Keepsake",
+    message: "Thank you for everything, Mom.",
+    senderName: "Darrel",
+    recipientName: "Mom",
+  },
+  photoUrl: "https://media.example.com/uploads/mom.jpg",
+  videoUrl: "https://media.example.com/videos/mom-720p.mp4",
+  videoDownloadUrl: "https://media.example.com/videos/mom-1080p.mp4",
+  livingPhotoMode: "video",
+  createdAt: "2026-12-20T00:00:00Z",
+};
+
+describe("PostcardRevealClient Living Photo integration", () => {
+  afterEach(() => {
+    cleanup();
+    setReducedMotion(false);
+  });
+
+  it("preloads while sealed, plays and offers 1080p Save video on unseal, and pauses on flip", async () => {
+    const { container, getByRole } = render(
+      <MotionConfig reducedMotion="user">
+        <PostcardRevealClient postcard={basePostcard} />
+      </MotionConfig>
+    );
+
+    // Preload video exists while sealed
+    const preloadVideo = container.querySelector('video[preload="auto"]');
+    expect(preloadVideo).not.toBeNull();
+    expect(preloadVideo?.getAttribute("src")).toBe(basePostcard.videoUrl);
+
+    // Unseal by clicking wax seal button
+    const sealButton = getByRole("button", { name: /break wax seal|open/i });
+    fireEvent.click(sealButton);
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-living-photo-mode="video"]')
+      ).not.toBeNull();
+    });
+
+    const frame = container.querySelector('[data-living-photo-mode="video"]');
+    expect(frame?.getAttribute("data-living-photo-playing")).toBe("true");
+
+    // Save video link uses 1080p download URL
+    const saveLink = getByRole("link", { name: /save video/i });
+    expect(saveLink.getAttribute("href")).toBe(basePostcard.videoDownloadUrl);
+
+    // Flipping to back pauses the Living Photo
+    const flipBtn = getByRole("button", { name: /flip to read back/i });
+    fireEvent.click(flipBtn);
+    await waitFor(() => {
+      expect(frame?.getAttribute("data-living-photo-playing")).toBe("false");
+    });
+
+    // Flipping back to front resumes the Living Photo
+    const frontBtn = getByRole("button", { name: /show front/i });
+    fireEvent.click(frontBtn);
+    await waitFor(() => {
+      expect(frame?.getAttribute("data-living-photo-playing")).toBe("true");
+    });
+  });
+});

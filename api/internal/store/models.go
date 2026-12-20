@@ -27,6 +27,10 @@ const (
 
 	FontSourceGoogle = "google"
 	FontSourceWOFF2  = "woff2"
+
+	LivingPhotoModeNone     = ""
+	LivingPhotoModeVideo    = "video"
+	LivingPhotoModeFallback = "fallback"
 )
 
 var (
@@ -35,15 +39,18 @@ var (
 )
 
 type Postcard struct {
-	ID            string          `json:"id"`
-	Slug          string          `json:"slug"`
-	Mode          string          `json:"mode"`
-	ThemeJSON     json.RawMessage `json:"theme"`
-	ContentJSON   json.RawMessage `json:"content"`
-	PhotoURL      string          `json:"photoUrl,omitempty"`
-	OwnerUserID   string          `json:"ownerUserId,omitempty"`
-	HostTokenHash string          `json:"-"`
-	CreatedAt     time.Time       `json:"createdAt"`
+	ID               string          `json:"id"`
+	Slug             string          `json:"slug"`
+	Mode             string          `json:"mode"`
+	ThemeJSON        json.RawMessage `json:"theme"`
+	ContentJSON      json.RawMessage `json:"content"`
+	PhotoURL         string          `json:"photoUrl,omitempty"`
+	VideoURL         string          `json:"videoUrl,omitempty"`
+	VideoDownloadURL string          `json:"videoDownloadUrl,omitempty"`
+	LivingPhotoMode  string          `json:"livingPhotoMode,omitempty"`
+	OwnerUserID      string          `json:"ownerUserId,omitempty"`
+	HostTokenHash    string          `json:"-"`
+	CreatedAt        time.Time       `json:"createdAt"`
 }
 
 type PostcardWithSummary struct {

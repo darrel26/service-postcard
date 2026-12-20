@@ -2,6 +2,7 @@ export type PostcardMode = "personal" | "group";
 export type RSVPStatus = "going" | "maybe" | "declined";
 export type CatalogStatus = "draft" | "published" | "archived";
 export type FontSource = "google" | "woff2";
+export type LivingPhotoMode = "" | "video" | "fallback";
 
 export interface PostcardContent {
   title: string;
@@ -19,6 +20,9 @@ export interface PostcardRecord {
   theme: Record<string, unknown>;
   content: PostcardContent;
   photoUrl?: string;
+  videoUrl?: string;
+  videoDownloadUrl?: string;
+  livingPhotoMode?: LivingPhotoMode;
   ownerUserId?: string;
   createdAt: string;
 }
@@ -563,4 +567,52 @@ export async function adminUploadAudio(
     body: form,
   });
   return parseResponse<UploadAssetResponse>(res);
+}
+
+export async function adminUploadVideo(
+  file: File,
+  authToken: string | null
+): Promise<UploadAssetResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/admin/uploads/video`, {
+    method: "POST",
+    headers: authHeaders(authToken),
+    body: form,
+  });
+  return parseResponse<UploadAssetResponse>(res);
+}
+
+export async function adminGetPostcard(
+  slug: string,
+  authToken: string | null
+): Promise<PostcardRecord> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/admin/postcards/${encodeURIComponent(slug)}`,
+    {
+      headers: authHeaders(authToken),
+      cache: "no-store",
+    }
+  );
+  return parseResponse<PostcardRecord>(res);
+}
+
+export async function adminUpdatePostcardLivingPhoto(
+  slug: string,
+  input: {
+    livingPhotoMode: LivingPhotoMode;
+    videoUrl?: string;
+    videoDownloadUrl?: string;
+  },
+  authToken: string | null
+): Promise<PostcardRecord> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/admin/postcards/${encodeURIComponent(slug)}/living-photo`,
+    {
+      method: "PUT",
+      headers: authHeaders(authToken, { "Content-Type": "application/json" }),
+      body: JSON.stringify(input),
+    }
+  );
+  return parseResponse<PostcardRecord>(res);
 }

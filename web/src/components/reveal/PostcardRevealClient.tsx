@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, Pencil, RotateCw, Send } from "lucide-react";
+import { CheckCircle2, Download, Pencil, RotateCw, Send } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import {
   ApiError,
   submitRSVP,
@@ -36,10 +37,15 @@ export function PostcardRevealClient({
     surface.isDark ??
     getAccessibleInk(surface.cardBg, "#ffffff", "#29221d") === "#ffffff";
 
+  const prefersReduced = useReducedMotion();
   const audioRef = useRef<ThemeAudioHandle | null>(null);
   const revealedRegionRef = useRef<HTMLDivElement | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
+  const saveVideoUrl =
+    postcard.livingPhotoMode === "video"
+      ? postcard.videoDownloadUrl || postcard.videoUrl || ""
+      : "";
 
   useEffect(() => {
     if (!isUnsealed) return;
@@ -165,6 +171,21 @@ export function PostcardRevealClient({
       </h1>
       <AmbientLayer effect={snapshot.ambientEffect} />
 
+      {/* Preload Living Photo video while the envelope is still sealed (unless reduced motion) */}
+      {!isUnsealed &&
+        !prefersReduced &&
+        postcard.livingPhotoMode === "video" &&
+        postcard.videoUrl && (
+          <video
+            src={postcard.videoUrl}
+            preload="auto"
+            muted
+            playsInline
+            aria-hidden="true"
+            className="hidden"
+          />
+        )}
+
       <div className="relative z-10 mx-auto max-w-2xl space-y-8">
         <EnvelopeScene
           envelope={envelope}
@@ -195,6 +216,9 @@ export function PostcardRevealClient({
                     theme={snapshot}
                     content={postcard.content}
                     photoUrl={postcard.photoUrl}
+                    livingPhotoMode={postcard.livingPhotoMode}
+                    videoUrl={postcard.videoUrl}
+                    isLivingPhotoActive={isUnsealed && !isFlipped}
                     cornerHint="Tap to read back →"
                     overlay={
                       <StickerCanvas
@@ -221,16 +245,32 @@ export function PostcardRevealClient({
               />
             </div>
 
-            <div className="flex justify-center">
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setIsFlipped((f) => !f)}
-                className="inline-flex items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="inline-flex items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ outlineColor: surface.accentColor }}
               >
                 <RotateCw className="h-3.5 w-3.5" />
                 {isFlipped ? "Show Front" : "Flip to Read Back"}
               </button>
+              {saveVideoUrl && (
+                <a
+                  href={saveVideoUrl}
+                  download={`living-photo-${postcard.slug}.mp4`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    borderColor: surface.cardBorder,
+                    outlineColor: surface.accentColor,
+                  }}
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Save video
+                </a>
+              )}
             </div>
           </div>
         </EnvelopeScene>

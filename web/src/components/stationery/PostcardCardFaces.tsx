@@ -1,14 +1,18 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { PostcardContent } from "@/lib/api";
+import type { LivingPhotoMode, PostcardContent } from "@/lib/api";
 import type { PostcardThemeSnapshot } from "@/lib/themes";
 import { useDynamicFont } from "@/lib/font-loader";
+import { LivingPhotoFrame } from "./LivingPhotoFrame";
 
 interface PostcardFaceProps {
   theme: PostcardThemeSnapshot;
   content: PostcardContent;
   photoUrl?: string;
+  livingPhotoMode?: LivingPhotoMode;
+  videoUrl?: string;
+  isLivingPhotoActive?: boolean;
   overlay?: ReactNode;
   cornerHint?: string;
 }
@@ -17,6 +21,9 @@ export function PostcardFrontFace({
   theme,
   content,
   photoUrl,
+  livingPhotoMode,
+  videoUrl,
+  isLivingPhotoActive = true,
   overlay,
   cornerHint,
 }: PostcardFaceProps) {
@@ -126,11 +133,14 @@ export function PostcardFrontFace({
               }`}
               style={{ borderColor: surface.cardBorder }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={photoUrl}
+              <LivingPhotoFrame
+                photoUrl={photoUrl}
                 alt={title || "Postcard photo"}
-                className={`${isFullBleed ? "h-60 sm:h-64" : "h-48 sm:h-56"} w-full object-cover`}
+                className={isFullBleed ? "h-60 sm:h-64" : "h-48 sm:h-56"}
+                livingPhotoMode={livingPhotoMode}
+                videoUrl={videoUrl}
+                isActive={isLivingPhotoActive}
+                accentColor={surface.accentColor}
               />
               {isPolaroid && (location || title) && (
                 <p

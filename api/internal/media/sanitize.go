@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	MaxUploadBytes     = 5 << 20 // 5 MB
-	MaxFontBytes       = 2 << 20 // 2 MB
-	MaxAudioBytes      = 5 << 20 // 5 MB
+	MaxUploadBytes     = 5 << 20  // 5 MB
+	MaxFontBytes       = 2 << 20  // 2 MB
+	MaxAudioBytes      = 5 << 20  // 5 MB
+	MaxVideoBytes      = 20 << 20 // 20 MB
 	MaxImageDimension  = 4096
 	MaxResizedEdge     = 1600
 	DefaultJPEGQuality = 86
@@ -31,9 +32,11 @@ var (
 	ErrFileTooLarge         = errors.New("file exceeds 5 MB limit")
 	ErrFontTooLarge         = errors.New("font file exceeds 2 MB limit")
 	ErrAudioTooLarge        = errors.New("audio file exceeds 5 MB limit")
+	ErrVideoTooLarge        = errors.New("video file exceeds 20 MB limit")
 	ErrUnsupportedMediaType = errors.New("unsupported media type: only JPEG, PNG, and WebP images are allowed")
 	ErrUnsupportedFontType  = errors.New("unsupported font type: only WOFF2 fonts are allowed")
 	ErrUnsupportedAudioType = errors.New("unsupported audio type: only MP3, OGG, and M4A audio files are allowed")
+	ErrUnsupportedVideoType = errors.New("unsupported video type: only MP4 videos are allowed")
 	ErrImageDimensions      = errors.New("image dimensions exceed maximum allowed 4096x4096")
 	ErrInvalidImage         = errors.New("invalid or corrupted image payload")
 )
@@ -311,4 +314,35 @@ func ValidateAudioBytes(raw []byte) (*ValidatedAsset, error) {
 	}
 
 	return nil, ErrUnsupportedAudioType
+}
+
+// ReadAndValidateVideo reads up to MaxVideoBytes+1 and verifies MP4 ISO-BMFF magic bytes.
+func ReadAndValidateVideo(r io.Reader) (*ValidatedAsset, error) {
+	limited := io.LimitReader(r, MaxVideoBytes+1)
+	raw, err := io.ReadAll(limited)
+	if err != nil {
+		return nil, fmt.Errorf("read video upload: %w", err)
+	}
+	return ValidateVideoBytes(raw)
+}
+
+// ValidateVideoBytes verifies size <= 20 MB and ISO-BMFF "ftyp" MP4 container signature.
+func ValidateVideoBytes(raw []byte) (*ValidatedAsset, error) {
+	if len(raw) > MaxVideoBytes {
+		return nil, ErrVideoTooLarge
+	}
+	if len(raw) < 12 || !bytes.Equal(raw[4:8], []byte("ftyp")) {
+		return nil, ErrUnsupportedVideoType
+	}
+	brand := string(raw[8:12])
+	switch brand {
+	case "isom", "iso2", "iso5", "iso6", "mp41", "mp42", "avc1", "M4V ":
+		return &ValidatedAsset{
+			Data:        raw,
+			ContentType: "video/mp4",
+			Ext:         ".mp4",
+		}, nil
+	default:
+		return nil, ErrUnsupportedVideoType
+	}
 }

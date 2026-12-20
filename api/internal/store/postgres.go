@@ -29,10 +29,16 @@ var schemaStatements = []string{
 		theme_json TEXT NOT NULL,
 		content_json TEXT NOT NULL,
 		photo_url TEXT NOT NULL DEFAULT '',
+		video_url TEXT NOT NULL DEFAULT '',
+		video_download_url TEXT NOT NULL DEFAULT '',
+		living_photo_mode TEXT NOT NULL DEFAULT '' CHECK (living_photo_mode IN ('', 'video', 'fallback')),
 		owner_user_id TEXT NOT NULL DEFAULT '',
 		host_token_hash TEXT NOT NULL,
 		created_at TEXT NOT NULL
 	)`,
+	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS video_url TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS video_download_url TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS living_photo_mode TEXT NOT NULL DEFAULT '' CHECK (living_photo_mode IN ('', 'video', 'fallback'))`,
 	`CREATE INDEX IF NOT EXISTS idx_postcards_slug ON postcards(slug)`,
 	`CREATE INDEX IF NOT EXISTS idx_postcards_owner_user_id ON postcards(owner_user_id, created_at DESC)`,
 	`CREATE TABLE IF NOT EXISTS rsvps (
@@ -188,14 +194,17 @@ func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) (retErr error) 
 	}
 	_, err := s.db.ExecContext(
 		ctx,
-		`INSERT INTO postcards (id, slug, mode, theme_json, content_json, photo_url, owner_user_id, host_token_hash, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		`INSERT INTO postcards (id, slug, mode, theme_json, content_json, photo_url, video_url, video_download_url, living_photo_mode, owner_user_id, host_token_hash, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
 		p.ID,
 		p.Slug,
 		p.Mode,
 		string(p.ThemeJSON),
 		string(p.ContentJSON),
 		p.PhotoURL,
+		p.VideoURL,
+		p.VideoDownloadURL,
+		p.LivingPhotoMode,
 		p.OwnerUserID,
 		p.HostTokenHash,
 		p.CreatedAt.UTC().Format(time.RFC3339Nano),
@@ -211,7 +220,7 @@ func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (_ *Postcard
 	defer func() { endDBSpan(span, retErr) }()
 	row := s.db.QueryRowContext(
 		ctx,
-		`SELECT id, slug, mode, theme_json, content_json, photo_url, owner_user_id, host_token_hash, created_at
+		`SELECT id, slug, mode, theme_json, content_json, photo_url, video_url, video_download_url, living_photo_mode, owner_user_id, host_token_hash, created_at
 		 FROM postcards WHERE slug = $1`,
 		slug,
 	)
@@ -229,6 +238,9 @@ func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (_ *Postcard
 		&themeStr,
 		&contentStr,
 		&p.PhotoURL,
+		&p.VideoURL,
+		&p.VideoDownloadURL,
+		&p.LivingPhotoMode,
 		&p.OwnerUserID,
 		&p.HostTokenHash,
 		&createdStr,
@@ -263,7 +275,7 @@ func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string
 	defer func() { endDBSpan(span, retErr) }()
 	query := `
 		SELECT
-			p.id, p.slug, p.mode, p.theme_json, p.content_json, p.photo_url, p.owner_user_id, p.host_token_hash, p.created_at,
+			p.id, p.slug, p.mode, p.theme_json, p.content_json, p.photo_url, p.video_url, p.video_download_url, p.living_photo_mode, p.owner_user_id, p.host_token_hash, p.created_at,
 			COUNT(r.id) AS total_count,
 			COALESCE(SUM(CASE WHEN r.status = 'going' THEN 1 ELSE 0 END), 0) AS going_count,
 			COALESCE(SUM(CASE WHEN r.status = 'maybe' THEN 1 ELSE 0 END), 0) AS maybe_count,
@@ -295,6 +307,9 @@ func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string
 			&themeStr,
 			&contentStr,
 			&item.Postcard.PhotoURL,
+			&item.Postcard.VideoURL,
+			&item.Postcard.VideoDownloadURL,
+			&item.Postcard.LivingPhotoMode,
 			&item.Postcard.OwnerUserID,
 			&item.Postcard.HostTokenHash,
 			&createdStr,
@@ -318,6 +333,33 @@ func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string
 		return nil, fmt.Errorf("iterate postcards: %w", err)
 	}
 	return out, nil
+}
+
+func (s *Store) UpdatePostcardLivingPhoto(ctx context.Context, slug, mode, videoURL, videoDownloadURL string) (_ *Postcard, retErr error) {
+	ctx, span := startDBSpan(ctx, "UpdatePostcardLivingPhoto")
+	defer func() { endDBSpan(span, retErr) }()
+
+	res, err := s.db.ExecContext(
+		ctx,
+		`UPDATE postcards
+		 SET living_photo_mode = $1, video_url = $2, video_download_url = $3
+		 WHERE slug = $4`,
+		mode,
+		videoURL,
+		videoDownloadURL,
+		slug,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("update postcard living photo: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return nil, fmt.Errorf("check updated rows: %w", err)
+	}
+	if affected == 0 {
+		return nil, ErrNotFound
+	}
+	return s.GetPostcardBySlug(ctx, slug)
 }
 
 func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) (retErr error) {

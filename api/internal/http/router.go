@@ -187,6 +187,10 @@ func NewRouter(cfg Config) http.Handler {
 	mux.HandleFunc("POST /api/v1/admin/uploads/image", s.requireAdmin(s.handleAdminUploadImage))
 	mux.HandleFunc("POST /api/v1/admin/uploads/font", s.requireAdmin(s.handleAdminUploadFont))
 	mux.HandleFunc("POST /api/v1/admin/uploads/audio", s.requireAdmin(s.handleAdminUploadAudio))
+	mux.HandleFunc("POST /api/v1/admin/uploads/video", s.requireAdmin(s.handleAdminUploadVideo))
+
+	mux.HandleFunc("GET /api/v1/admin/postcards/{slug}", s.requireAdmin(s.handleAdminGetPostcard))
+	mux.HandleFunc("PUT /api/v1/admin/postcards/{slug}/living-photo", s.requireAdmin(s.handleAdminUpdatePostcardLivingPhoto))
 
 	if cfg.LocalMediaDir != "" {
 		mux.HandleFunc("GET /media/{path...}", s.handleServeLocalMedia)

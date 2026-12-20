@@ -880,6 +880,137 @@ func (s *server) handleAdminUploadAudio(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+func (s *server) handleAdminUploadVideo(w http.ResponseWriter, r *http.Request) {
+	if s.mediaStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "media storage is not configured")
+		return
+	}
+	reader, cleanup, ok := extractUploadReader(w, r, media.MaxVideoBytes)
+	if !ok {
+		return
+	}
+	defer cleanup()
+
+	asset, err := media.ReadAndValidateVideo(reader)
+	if err != nil {
+		var maxBytesErr *http.MaxBytesError
+		switch {
+		case errors.As(err, &maxBytesErr), errors.Is(err, media.ErrVideoTooLarge):
+			writeError(w, http.StatusRequestEntityTooLarge, media.ErrVideoTooLarge.Error())
+		default:
+			writeError(w, http.StatusUnsupportedMediaType, media.ErrUnsupportedVideoType.Error())
+		}
+		return
+	}
+	key := media.NewPrefixedObjectKey("videos", asset.Ext)
+	publicURL, err := s.mediaStore.Put(r.Context(), key, asset.Data, asset.ContentType)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to store video asset")
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{
+		"url":         publicURL,
+		"contentType": asset.ContentType,
+	})
+}
+
+type updateLivingPhotoRequest struct {
+	LivingPhotoMode  string `json:"livingPhotoMode"`
+	VideoURL         string `json:"videoUrl"`
+	VideoDownloadURL string `json:"videoDownloadUrl"`
+}
+
+func isValidMediaURL(raw string) bool {
+	return strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") || strings.HasPrefix(raw, "/media/")
+}
+
+func (s *server) handleAdminGetPostcard(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, "slug is required")
+		return
+	}
+	card, err := s.store.GetPostcardBySlug(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "postcard not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load postcard")
+		return
+	}
+	writeJSON(w, http.StatusOK, card)
+}
+
+func (s *server) handleAdminUpdatePostcardLivingPhoto(w http.ResponseWriter, r *http.Request) {
+	slug := strings.TrimSpace(r.PathValue("slug"))
+	if slug == "" {
+		writeError(w, http.StatusBadRequest, "slug is required")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+	var req updateLivingPhotoRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request body")
+		return
+	}
+
+	mode := strings.TrimSpace(req.LivingPhotoMode)
+	videoURL := strings.TrimSpace(req.VideoURL)
+	videoDownloadURL := strings.TrimSpace(req.VideoDownloadURL)
+
+	existing, err := s.store.GetPostcardBySlug(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "postcard not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load postcard")
+		return
+	}
+
+	switch mode {
+	case store.LivingPhotoModeNone:
+		videoURL = ""
+		videoDownloadURL = ""
+	case store.LivingPhotoModeFallback:
+		if strings.TrimSpace(existing.PhotoURL) == "" {
+			writeError(w, http.StatusBadRequest, "fallback mode requires the postcard to have a photo")
+			return
+		}
+		videoURL = ""
+		videoDownloadURL = ""
+	case store.LivingPhotoModeVideo:
+		if videoURL == "" {
+			writeError(w, http.StatusBadRequest, "videoUrl is required when livingPhotoMode is 'video'")
+			return
+		}
+		if !isValidMediaURL(videoURL) {
+			writeError(w, http.StatusBadRequest, "videoUrl must be a valid http(s) or /media/ URL")
+			return
+		}
+		if videoDownloadURL != "" && !isValidMediaURL(videoDownloadURL) {
+			writeError(w, http.StatusBadRequest, "videoDownloadUrl must be a valid http(s) or /media/ URL")
+			return
+		}
+	default:
+		writeError(w, http.StatusBadRequest, "livingPhotoMode must be '', 'video', or 'fallback'")
+		return
+	}
+
+	updated, err := s.store.UpdatePostcardLivingPhoto(r.Context(), slug, mode, videoURL, videoDownloadURL)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "postcard not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to update postcard living photo")
+		return
+	}
+	writeJSON(w, http.StatusOK, updated)
+}
+
 func extractUploadReader(w http.ResponseWriter, r *http.Request, maxBytes int64) (io.Reader, func(), bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes+64*1024)
 	ct := r.Header.Get("Content-Type")

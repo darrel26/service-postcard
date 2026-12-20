@@ -586,3 +586,155 @@ func TestEndToEndAdminCatalogToAttenderSnapshotPreservation(t *testing.T) {
 		t.Fatalf("expected partyholder dashboard to list postcard, got %d: %s", meRec.Code, meRec.Body.String())
 	}
 }
+
+func TestAdminVideoUploadAndLivingPhotoAttachment(t *testing.T) {
+	h, _ := newTestRouter(t, 20)
+
+	// Create a postcard with a photo as partyholder
+	createRec := httptest.NewRecorder()
+	h.ServeHTTP(createRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+		"mode":"personal",
+		"theme":{"version":2,"themeWorldSlug":"vintage-air-mail"},
+		"content":{"title":"Sunday Dinner","message":"See you soon","senderName":"Maya"},
+		"photoUrl":"https://media.postcard.example/uploads/family.jpg"
+	}`)), "party-1"))
+	if createRec.Code != http.StatusCreated {
+		t.Fatalf("create postcard failed: %d %s", createRec.Code, createRec.Body.String())
+	}
+	var created createPostcardResponse
+	decodeEnvelopeData(t, createRec.Body.Bytes(), &created)
+
+	// Build a minimal valid MP4 header
+	validMP4 := make([]byte, 64)
+	validMP4[3] = 0x20
+	copy(validMP4[4:8], []byte("ftyp"))
+	copy(validMP4[8:12], []byte("isom"))
+
+	// Non-admin & anonymous cannot upload video
+	anonUp := httptest.NewRecorder()
+	h.ServeHTTP(anonUp, httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/video", bytes.NewReader(validMP4)))
+	if anonUp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401 for anonymous video upload, got %d", anonUp.Code)
+	}
+	partyUp := httptest.NewRecorder()
+	h.ServeHTTP(partyUp, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/video", bytes.NewReader(validMP4)), "party-1"))
+	if partyUp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for partyholder video upload, got %d", partyUp.Code)
+	}
+
+	// Admin disguised HTML upload is rejected with 415
+	badUp := httptest.NewRecorder()
+	h.ServeHTTP(badUp, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/video", strings.NewReader("<html><script>alert(1)</script></html>")), "admin-1"))
+	if badUp.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("expected 415 for HTML disguised as video, got %d: %s", badUp.Code, badUp.Body.String())
+	}
+
+	// Admin oversized (>20MB) upload is rejected with 413
+	oversized := make([]byte, media.MaxVideoBytes+1024)
+	copy(oversized[4:8], []byte("ftyp"))
+	copy(oversized[8:12], []byte("isom"))
+	bigUp := httptest.NewRecorder()
+	h.ServeHTTP(bigUp, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/video", bytes.NewReader(oversized)), "admin-1"))
+	if bigUp.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized video, got %d: %s", bigUp.Code, bigUp.Body.String())
+	}
+
+	// Admin valid MP4 upload succeeds
+	okUp := httptest.NewRecorder()
+	h.ServeHTTP(okUp, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/uploads/video", bytes.NewReader(validMP4)), "admin-1"))
+	if okUp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for valid MP4 upload, got %d: %s", okUp.Code, okUp.Body.String())
+	}
+	var uploaded struct {
+		URL         string `json:"url"`
+		ContentType string `json:"contentType"`
+	}
+	decodeEnvelopeData(t, okUp.Body.Bytes(), &uploaded)
+	if uploaded.ContentType != "video/mp4" || !strings.Contains(uploaded.URL, "/videos/") || !strings.HasSuffix(uploaded.URL, ".mp4") {
+		t.Fatalf("unexpected upload response: %+v", uploaded)
+	}
+
+	// Non-admin cannot look up or attach living photo
+	partyGet := httptest.NewRecorder()
+	h.ServeHTTP(partyGet, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/admin/postcards/"+created.Slug, nil), "party-1"))
+	if partyGet.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for partyholder admin postcard lookup, got %d", partyGet.Code)
+	}
+	partyPut := httptest.NewRecorder()
+	h.ServeHTTP(partyPut, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(`{"livingPhotoMode":"fallback"}`)), "party-1"))
+	if partyPut.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for partyholder living photo attach, got %d", partyPut.Code)
+	}
+
+	// Admin lookup succeeds
+	adminGet := httptest.NewRecorder()
+	h.ServeHTTP(adminGet, withBearer(httptest.NewRequest(http.MethodGet, "/api/v1/admin/postcards/"+created.Slug, nil), "admin-1"))
+	if adminGet.Code != http.StatusOK {
+		t.Fatalf("expected 200 for admin postcard lookup, got %d: %s", adminGet.Code, adminGet.Body.String())
+	}
+
+	// Validation: mode=video without videoUrl -> 400
+	badMode := httptest.NewRecorder()
+	h.ServeHTTP(badMode, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(`{"livingPhotoMode":"video"}`)), "admin-1"))
+	if badMode.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for video mode without videoUrl, got %d", badMode.Code)
+	}
+
+	// Validation: unsupported mode -> 400
+	badEnum := httptest.NewRecorder()
+	h.ServeHTTP(badEnum, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(`{"livingPhotoMode":"cartoon"}`)), "admin-1"))
+	if badEnum.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid livingPhotoMode, got %d", badEnum.Code)
+	}
+
+	// Unknown slug -> 404
+	notFound := httptest.NewRecorder()
+	h.ServeHTTP(notFound, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/missing-slug/living-photo", strings.NewReader(`{"livingPhotoMode":""}`)), "admin-1"))
+	if notFound.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown slug, got %d", notFound.Code)
+	}
+
+	// Admin attaches video renditions
+	attachBody := `{"livingPhotoMode":"video","videoUrl":"` + uploaded.URL + `","videoDownloadUrl":"` + uploaded.URL + `"}`
+	attachRec := httptest.NewRecorder()
+	h.ServeHTTP(attachRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(attachBody)), "admin-1"))
+	if attachRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for attach living photo, got %d: %s", attachRec.Code, attachRec.Body.String())
+	}
+
+	// Public postcard endpoint returns attached Living Photo fields
+	pubGet := httptest.NewRecorder()
+	h.ServeHTTP(pubGet, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug, nil))
+	if pubGet.Code != http.StatusOK {
+		t.Fatalf("expected 200 for public postcard get, got %d", pubGet.Code)
+	}
+	var pubCard store.Postcard
+	decodeEnvelopeData(t, pubGet.Body.Bytes(), &pubCard)
+	if pubCard.LivingPhotoMode != store.LivingPhotoModeVideo || pubCard.VideoURL != uploaded.URL || pubCard.VideoDownloadURL != uploaded.URL {
+		t.Fatalf("expected public postcard to include Living Photo fields, got %+v", pubCard)
+	}
+
+	// Admin switches to fallback mode (clears video URLs)
+	fbRec := httptest.NewRecorder()
+	h.ServeHTTP(fbRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(`{"livingPhotoMode":"fallback"}`)), "admin-1"))
+	if fbRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for fallback mode, got %d: %s", fbRec.Code, fbRec.Body.String())
+	}
+	var fbCard store.Postcard
+	decodeEnvelopeData(t, fbRec.Body.Bytes(), &fbCard)
+	if fbCard.LivingPhotoMode != store.LivingPhotoModeFallback || fbCard.VideoURL != "" || fbCard.VideoDownloadURL != "" {
+		t.Fatalf("expected fallback mode with empty video URLs, got %+v", fbCard)
+	}
+
+	// Admin clears Living Photo
+	clearRec := httptest.NewRecorder()
+	h.ServeHTTP(clearRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/postcards/"+created.Slug+"/living-photo", strings.NewReader(`{"livingPhotoMode":""}`)), "admin-1"))
+	if clearRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for clear living photo, got %d: %s", clearRec.Code, clearRec.Body.String())
+	}
+	var clearedCard store.Postcard
+	decodeEnvelopeData(t, clearRec.Body.Bytes(), &clearedCard)
+	if clearedCard.LivingPhotoMode != "" || clearedCard.VideoURL != "" || clearedCard.VideoDownloadURL != "" {
+		t.Fatalf("expected cleared living photo fields, got %+v", clearedCard)
+	}
+}

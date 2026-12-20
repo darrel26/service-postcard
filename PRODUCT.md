@@ -18,7 +18,7 @@ Postcard Studio lets everyday hosts compose and send digital postcards and small
 
 ## Positioning
 
-Unlike generic e-vite platforms built around event logistics or ticketing, Postcard Studio centers strictly on the tactile keepsake **postcard** itself—envelope unsealing, wax seal break, and 3D card flip—paired with curated Theme Worlds, dual-mode (`personal` 1-to-1 and `group` 1-to-many) zero-signup RSVPs, and exactly three complimentary enhancements: **Customizable Stickers**, **Audio Attachment**, and **Ambient Effects**.
+Unlike generic e-vite platforms built around event logistics or ticketing, Postcard Studio centers strictly on the tactile keepsake **postcard** itself—envelope unsealing, wax seal break, and 3D card flip—paired with curated Theme Worlds, dual-mode (`personal` 1-to-1 and `group` 1-to-many) zero-signup RSVPs, and exactly three complimentary enhancements: **Customizable Stickers**, **Audio Attachment**, and **Ambient Effects**. **Living Photo** (faithful, done-for-you subtle animation of a host's real photo, attached by an operator) is offered separately as a paid add-on outside the three complimentary enhancements.
 
 ## Operating Context
 
@@ -28,12 +28,12 @@ Unlike generic e-vite platforms built around event logistics or ticketing, Postc
 
 ## Capabilities and Constraints
 
-- **Core product boundary:** The postcard itself is the core product. Complimentary additions are intentionally scoped to three features for now: **Customizable Stickers** (both-sides free placement), **Audio Attachment**, and **Ambient Effects**.
+- **Core product boundary:** The postcard itself is the core product. Complimentary additions are intentionally scoped to three features for now: **Customizable Stickers** (both-sides free placement), **Audio Attachment**, and **Ambient Effects**. **Living Photo** sits outside this complimentary set as a paid, done-for-you add-on fulfilled exclusively by admins (hosts never upload video directly).
 - **Zero-signup Attender flow:** Guests must never be required to sign in or create an account to view a postcard or submit an RSVP.
 - **Dual-mode RSVPs:** Supports both `personal` (1-to-1) and `group` (1-to-many) RSVP flows.
 - **Runtime-configurable catalog:** All Fonts, Sticker Packs, and Theme Worlds remain admin-configurable without code deploys.
-- **Media & security invariants:** Enforce a 5 MB upload cap, verify magic bytes (JPEG/PNG/WebP only; reject SVG/HTML/PDF/GIF), decode and re-encode uploads to strip EXIF metadata and neutralize polyglots, store under random UUID keys with `X-Content-Type-Options: nosniff`, hash cryptographically random host tokens, and maintain default-deny RLS on Postgres.
-- **Monetization (undecided):** Free and open access for now; no monetization, pricing tiers, or paywall commitments have been decided.
+- **Media & security invariants:** Enforce a 5 MB upload cap on photos (and a 20 MB cap on admin-only MP4 Living Photo uploads), verify magic bytes (JPEG/PNG/WebP for images; ISO BMFF `ftyp` MP4 for admin video; reject SVG/HTML/PDF/GIF), decode and re-encode image uploads to strip EXIF metadata and neutralize polyglots, store under random UUID keys with `X-Content-Type-Options: nosniff`, hash cryptographically random host tokens, and maintain default-deny RLS on Postgres.
+- **Monetization:** Core postcards and the three complimentary enhancements remain free and open; **Living Photo** is a paid, done-for-you add-on (initially concierge-fulfilled via manual payment, with automated checkout planned after demand validation).
 
 ## Brand Commitments
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Film,
   Lock,
   Palette,
   Sticker,
@@ -11,10 +12,11 @@ import {
 import { useAppAuth } from "@/components/AppAuthContext";
 import { StudioHeader } from "@/components/StudioHeader";
 import { FontsManager } from "./FontsManager";
+import { LivingPhotoManager } from "./LivingPhotoManager";
 import { StickerPacksManager } from "./StickerPacksManager";
 import { ThemeWorldsManager } from "./ThemeWorldsManager";
 
-type AdminTab = "themes" | "stickers" | "fonts";
+type AdminTab = "themes" | "stickers" | "fonts" | "living-photo";
 
 export function AdminBackofficeClient() {
   const { isLoaded, isSignedIn, isAdmin } = useAppAuth();
@@ -84,6 +86,7 @@ export function AdminBackofficeClient() {
                 { id: "themes", label: "Theme Worlds", icon: Palette },
                 { id: "stickers", label: "Sticker Packs", icon: Sticker },
                 { id: "fonts", label: "Fonts", icon: Type },
+                { id: "living-photo", label: "Living Photo", icon: Film },
               ] as const
             ).map((item) => {
               const Icon = item.icon;
@@ -121,6 +124,7 @@ export function AdminBackofficeClient() {
         {tab === "themes" && <ThemeWorldsManager />}
         {tab === "stickers" && <StickerPacksManager />}
         {tab === "fonts" && <FontsManager />}
+        {tab === "living-photo" && <LivingPhotoManager />}
       </main>
     </div>
   );
