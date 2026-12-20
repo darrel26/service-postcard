@@ -261,7 +261,7 @@ export function StickerCanvas({
       ref={containerRef}
       data-sticker-canvas={face}
       onClick={() => editable && onSelect?.(null)}
-      className={`absolute inset-0 z-20 overflow-hidden ${
+      className={`@container absolute inset-0 z-20 overflow-hidden ${
         editable ? "pointer-events-auto" : "pointer-events-none"
       }`}
     >
@@ -318,7 +318,7 @@ export function StickerCanvas({
                 e.stopPropagation();
                 onSelect?.(stk.id);
               }}
-              className={`relative flex h-20 w-20 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
+              className={`relative flex aspect-square w-[12.5cqw] min-w-[44px] items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                 editable
                   ? `touch-none ${
                       draggingId === stk.id ? "cursor-grabbing" : "cursor-grab"

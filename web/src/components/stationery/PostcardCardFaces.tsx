@@ -51,7 +51,7 @@ export function PostcardFrontFace({
 
   return (
     <div
-      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
+      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -118,7 +118,7 @@ export function PostcardFrontFace({
       <div
         className={`relative z-10 my-5 flex min-w-0 flex-1 ${
           isSplit && hasVisualMedia
-            ? "flex-col sm:flex-row items-center gap-5"
+            ? "flex-row items-center gap-5"
             : "flex-col items-center justify-center"
         }`}
       >
@@ -127,13 +127,13 @@ export function PostcardFrontFace({
             <div
               className={`min-w-0 overflow-hidden border shadow-md ${
                 isFullBleed
-                  ? "-mx-6 sm:-mx-8 w-[calc(100%+3rem)] sm:w-[calc(100%+4rem)] border-x-0 rounded-none"
+                  ? "-mx-8 w-[calc(100%+4rem)] border-x-0 rounded-none"
                   : isPolaroid
                     ? "w-full max-w-sm bg-white p-3 pb-7 text-[#29221d]"
                     : isArch
                       ? "w-full max-w-sm rounded-t-full rounded-b-lg"
                       : isSplit
-                        ? "w-full sm:w-1/2 rounded-lg"
+                        ? "w-1/2 rounded-lg"
                         : "w-full max-w-md rounded-lg"
               }`}
               style={{ borderColor: surface.cardBorder }}
@@ -166,7 +166,7 @@ export function PostcardFrontFace({
               <div className="min-w-0 flex-1 text-left space-y-2">
                 {(title || isPreview) && (
                   <h2
-                    className={`min-w-0 break-words text-2xl sm:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+                    className={`min-w-0 break-words text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
                     style={{ fontFamily }}
                   >
                     {title || "Untitled Postcard"}
@@ -189,13 +189,13 @@ export function PostcardFrontFace({
               isArch
                 ? "max-w-sm rounded-t-full rounded-b-lg px-8 pt-14 pb-10"
                 : isEditorial
-                  ? "border-solid rounded-none px-6 py-10 sm:py-12"
-                  : "rounded-lg px-6 py-10 sm:py-12"
+                  ? "border-solid rounded-none px-6 py-12"
+                  : "rounded-lg px-6 py-12"
             }`}
             style={{ borderColor: surface.cardBorder }}
           >
             <h2
-              className={`min-w-0 max-w-full break-words text-3xl sm:text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+              className={`min-w-0 max-w-full break-words text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
               style={{ fontFamily }}
             >
               {title || (isPreview ? "Untitled Postcard" : "A Postcard For You")}
@@ -269,7 +269,7 @@ export function PostcardBackFace({
 
   return (
     <div
-      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
+      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -308,10 +308,10 @@ export function PostcardBackFace({
         </span>
       </div>
 
-      <div className="relative z-10 my-5 grid min-w-0 flex-1 grid-cols-1 gap-6 sm:grid-cols-12">
+      <div className="relative z-10 my-5 grid min-w-0 flex-1 grid-cols-12 gap-6">
         {/* Left: handwritten/styled message */}
         <div
-          className="sm:col-span-7 min-w-0 break-words flex flex-col justify-between sm:border-r sm:pr-6"
+          className="col-span-7 min-w-0 break-words flex flex-col justify-between border-r pr-6"
           style={{ borderColor: surface.cardBorder }}
         >
           <div className="min-w-0">
@@ -324,9 +324,9 @@ export function PostcardBackFace({
               </p>
             )}
             {(hasMessage || isPreview) && (
-              <div className="min-w-0 max-h-[210px] sm:max-h-[250px] overflow-y-auto pr-1">
+              <div className="min-w-0 max-h-[250px] overflow-y-auto pr-1">
                 <p
-                  className="min-w-0 break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
+                  className="min-w-0 break-words whitespace-pre-wrap text-lg leading-relaxed"
                   style={{ fontFamily }}
                 >
                   {hasMessage
@@ -347,9 +347,9 @@ export function PostcardBackFace({
         </div>
 
         {/* Right: postal address lines & event details */}
-        <div className="sm:col-span-5 min-w-0 break-words flex flex-col justify-between gap-4 border-t pt-4 sm:border-t-0 sm:pt-0" style={{ borderColor: surface.cardBorder }}>
-          <div className="flex items-start justify-between gap-4 sm:flex-col sm:items-stretch sm:justify-between sm:flex-1">
-            <div className="min-w-0 flex-1 space-y-3 text-sm sm:order-2">
+        <div className="col-span-5 min-w-0 break-words flex flex-col justify-between gap-4" style={{ borderColor: surface.cardBorder }}>
+          <div className="flex flex-1 flex-col items-stretch justify-between gap-4">
+            <div className="order-2 min-w-0 flex-1 space-y-3 text-sm">
               {title || isPreview ? (
                 <div
                   className="min-w-0 border-b pb-1.5"
@@ -414,12 +414,12 @@ export function PostcardBackFace({
               )}
             </div>
 
-            <div className="shrink-0 sm:order-1 sm:flex sm:items-center sm:justify-end sm:gap-2">
+            <div className="order-1 flex shrink-0 items-center justify-end gap-2">
               <svg
                 viewBox="0 0 36 22"
                 fill="none"
                 aria-hidden="true"
-                className="hidden sm:block h-5 w-9 opacity-35"
+                className="block h-5 w-9 opacity-35"
                 style={{ color: surface.accentColor }}
               >
                 <path
