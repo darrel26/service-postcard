@@ -63,7 +63,7 @@ export function AdminBackofficeClient() {
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="admin" />
 
-      <div className="border-b border-[#e4dac8] bg-[#fcf9f2]/95 sticky top-0 z-20 backdrop-blur-xs">
+      <div className="border-b border-[#e4dac8] bg-[#fcf9f2]/95 sticky top-[57px] z-20 backdrop-blur-xs">
         <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4 px-6 pt-3">
           <div className="pb-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#73563a]">

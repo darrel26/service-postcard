@@ -2,7 +2,11 @@
 
 import { motion, useReducedMotion } from "motion/react";
 import { getMoodSprings } from "@/lib/motion-presets";
-import type { EnvelopeConfig, MotionMood } from "@/lib/themes";
+import {
+  getAccessibleInk,
+  type EnvelopeConfig,
+  type MotionMood,
+} from "@/lib/themes";
 
 interface WaxSealProps {
   envelope: EnvelopeConfig;
@@ -19,6 +23,11 @@ export function WaxSeal({
 }: WaxSealProps) {
   const prefersReduced = useReducedMotion();
   const springs = getMoodSprings(motionMood);
+  const focusOutlineColor = getAccessibleInk(
+    envelope.bodyBg,
+    "#fcf9f2",
+    "#29221d"
+  );
 
   return (
     <motion.button
@@ -37,10 +46,11 @@ export function WaxSeal({
             }
       }
       transition={springs.waxPop}
-      className="relative z-20 flex h-20 w-20 cursor-pointer items-center justify-center rounded-full shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-amber-700"
+      className="relative z-20 flex h-20 w-20 cursor-pointer items-center justify-center rounded-full shadow-lg focus-visible:outline-2 focus-visible:outline-offset-4"
       style={{
         backgroundColor: envelope.sealBg,
         color: envelope.sealText,
+        outlineColor: focusOutlineColor,
         boxShadow:
           "inset 0 2px 6px rgba(255,255,255,0.28), inset 0 -4px 8px rgba(0,0,0,0.28), 0 8px 20px rgba(0,0,0,0.24)",
       }}

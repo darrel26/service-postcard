@@ -6,7 +6,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-[#f7f3eb] text-[#29221d] flex items-center px-6 py-12 lg:py-16">
       <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5 space-y-6 text-center lg:text-left">
-          <p className="font-serif text-base text-[#8b6b4a]">Postcard Studio</p>
+          <p className="font-serif text-base text-[#73563a]">Postcard Studio</p>
           <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.5rem] tracking-[-0.025em] leading-[1.12] text-balance">
             Send invitations that feel like real mail.
           </h1>

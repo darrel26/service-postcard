@@ -37,8 +37,21 @@ export function PostcardRevealClient({
     getAccessibleInk(surface.cardBg, "#ffffff", "#29221d") === "#ffffff";
 
   const audioRef = useRef<ThemeAudioHandle | null>(null);
+  const revealedRegionRef = useRef<HTMLDivElement | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
+
+  useEffect(() => {
+    if (!isUnsealed) return;
+    if (revealedRegionRef.current) {
+      revealedRegionRef.current.focus();
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      revealedRegionRef.current?.focus();
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [isUnsealed]);
 
   const [guestName, setGuestName] = useState(
     postcard.mode === "personal" ? postcard.content.recipientName || "" : ""
@@ -147,6 +160,9 @@ export function PostcardRevealClient({
         color: deskInk,
       }}
     >
+      <h1 className="sr-only">
+        {postcard.content.title || "Postcard Invitation"}
+      </h1>
       <AmbientLayer effect={snapshot.ambientEffect} />
 
       <div className="relative z-10 mx-auto max-w-2xl space-y-8">
@@ -158,7 +174,11 @@ export function PostcardRevealClient({
           isUnsealed={isUnsealed}
           onUnseal={handleUnseal}
         >
-          <div className="space-y-4">
+          <div
+            ref={revealedRegionRef}
+            tabIndex={-1}
+            className="space-y-4 outline-none"
+          >
             <div
               onClick={() => {
                 if (!isFlipped && !window.getSelection()?.toString()) {

@@ -132,7 +132,7 @@ export function DashboardClient() {
         ) : loading ? (
           <p className="text-sm text-[#6c5b4b]">Loading invitations...</p>
         ) : error ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50/70 p-6 text-sm text-red-800">
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-[#be123c]">
             {error}
           </div>
         ) : items.length === 0 ? (
