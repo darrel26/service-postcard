@@ -174,23 +174,23 @@ export function HostManageClient({
   return (
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="manage" />
-      <main className="px-4 py-10 sm:px-6 sm:py-12">
-        <div className="mx-auto max-w-3xl space-y-8">
-          <header className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dfd4c1] pb-6">
+      <main className="px-4 py-6 sm:px-6 sm:py-12">
+        <div className="mx-auto max-w-3xl space-y-6 sm:space-y-8">
+          <header className="flex flex-col sm:flex-row sm:items-start justify-between gap-3.5 sm:gap-4 border-b border-[#dfd4c1] pb-5 sm:pb-6">
             <div className="min-w-0 flex-1">
               {isSignedIn && (
                 <Link
                   href="/dashboard"
-                  className="-ml-2 mb-1 inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#6c5b4b] hover:text-[#29221d]"
+                  className="-ml-2 mb-1 inline-flex min-h-10 lg:min-h-0 items-center gap-1 rounded-lg px-2 py-1 text-xs text-[#6c5b4b] hover:text-[#29221d]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
                   Back to Dashboard
                 </Link>
               )}
-              <p className="text-xs uppercase tracking-[0.2em] text-[#73563a]">
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.2em] text-[#73563a]">
                 Host Dashboard · {postcard.mode} mode
               </p>
-              <h1 className="mt-1 min-w-0 break-words font-serif text-3xl">
+              <h1 className="mt-1 min-w-0 break-words font-serif text-2xl sm:text-3xl">
                 {postcard.content.title}
               </h1>
               {(postcard.content.eventDate || postcard.content.location) && (
@@ -203,7 +203,7 @@ export function HostManageClient({
             </div>
             <Link
               href={`/p/${postcard.slug}`}
-              className="inline-flex min-h-11 lg:min-h-0 shrink-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium transition-colors hover:bg-white active:scale-[0.98]"
+              className="inline-flex w-full sm:w-auto min-h-11 lg:min-h-0 shrink-0 items-center justify-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium transition-colors hover:bg-white active:scale-[0.98]"
             >
               View Postcard <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
@@ -211,41 +211,41 @@ export function HostManageClient({
 
         {/* Summary stats */}
         <section
-          className={`grid gap-4 ${
+          className={`grid gap-3 sm:gap-4 ${
             postcard.mode === "personal"
               ? "grid-cols-3"
               : "grid-cols-2 sm:grid-cols-4"
           }`}
         >
-          <div className="rounded-xl border border-[#dfd4c1] bg-[#fcf9f2] p-4">
-            <p className="text-xs uppercase tracking-wider text-[#6c5b4b]">
+          <div className="rounded-xl border border-[#dfd4c1] bg-[#fcf9f2] p-3.5 sm:p-4">
+            <p className="text-[11px] sm:text-xs uppercase tracking-wider text-[#6c5b4b]">
               Total
             </p>
-            <p className="mt-1 font-serif text-3xl tabular-nums">{summary.total}</p>
+            <p className="mt-1 font-serif text-2xl sm:text-3xl tabular-nums">{summary.total}</p>
           </div>
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
-            <p className="text-xs uppercase tracking-wider text-emerald-800">
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 sm:p-4">
+            <p className="text-[11px] sm:text-xs uppercase tracking-wider text-emerald-800">
               {postcard.mode === "personal" ? "Accepted" : "Going"}
             </p>
-            <p className="mt-1 font-serif text-3xl tabular-nums text-emerald-900">
+            <p className="mt-1 font-serif text-2xl sm:text-3xl tabular-nums text-emerald-900">
               {summary.going}
             </p>
           </div>
           {postcard.mode !== "personal" && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
-              <p className="text-xs uppercase tracking-wider text-amber-800">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 sm:p-4">
+              <p className="text-[11px] sm:text-xs uppercase tracking-wider text-amber-800">
                 Maybe
               </p>
-              <p className="mt-1 font-serif text-3xl tabular-nums text-amber-900">
+              <p className="mt-1 font-serif text-2xl sm:text-3xl tabular-nums text-amber-900">
                 {summary.maybe}
               </p>
             </div>
           )}
-          <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4">
-            <p className="text-xs uppercase tracking-wider text-rose-800">
+          <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-3.5 sm:p-4">
+            <p className="text-[11px] sm:text-xs uppercase tracking-wider text-rose-800">
               Declined
             </p>
-            <p className="mt-1 font-serif text-3xl tabular-nums text-rose-900">
+            <p className="mt-1 font-serif text-2xl sm:text-3xl tabular-nums text-rose-900">
               {summary.declined}
             </p>
           </div>

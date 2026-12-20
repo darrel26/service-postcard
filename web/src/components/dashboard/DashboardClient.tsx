@@ -110,20 +110,20 @@ export function DashboardClient() {
   return (
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="dashboard" />
-      <main className="px-4 py-10 sm:px-6 sm:py-12">
-        <div className="mx-auto max-w-4xl space-y-8">
-          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dfd4c1] pb-6">
+      <main className="px-4 py-6 sm:px-6 sm:py-12">
+        <div className="mx-auto max-w-4xl space-y-6 sm:space-y-8">
+          <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 border-b border-[#dfd4c1] pb-5 sm:pb-6">
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-[#73563a]">
+              <p className="text-[11px] sm:text-xs uppercase tracking-[0.2em] text-[#73563a]">
                 {isAdmin ? "Admin · All Invitations" : "Partyholder Dashboard"}
               </p>
-              <h1 className="mt-1 font-serif text-3xl">Your Sent Postcards</h1>
+              <h1 className="mt-1 font-serif text-2xl sm:text-3xl">Your Sent Postcards</h1>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2 sm:gap-2.5">
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
+                  className="inline-flex flex-1 sm:flex-none min-h-11 lg:min-h-0 items-center justify-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
                 >
                   <Shield className="h-3.5 w-3.5" />
                   Backoffice
@@ -131,7 +131,7 @@ export function DashboardClient() {
               )}
               <Link
                 href="/create"
-                className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                className="inline-flex flex-1 sm:flex-none min-h-11 lg:min-h-0 items-center justify-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Postcard
@@ -245,7 +245,7 @@ export function DashboardClient() {
               return (
               <article
                 key={postcard.id}
-                className={`rounded-2xl border p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                className={`rounded-2xl border p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
                   isSelected
                     ? "border-brass bg-white"
                     : "border-hairline bg-cotton"
@@ -299,11 +299,11 @@ export function DashboardClient() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={() => copyShareLink(postcard.slug)}
-                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
+                    className="inline-flex min-h-10 lg:min-h-0 items-center justify-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
                   >
                     {copiedSlug === postcard.slug ? (
                       <>
@@ -319,13 +319,13 @@ export function DashboardClient() {
                   </button>
                   <Link
                     href={`/p/${postcard.slug}`}
-                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
+                    className="inline-flex min-h-10 lg:min-h-0 items-center justify-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
                   >
                     View <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </Link>
                   <Link
                     href={`/manage/${postcard.slug}`}
-                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full bg-espresso px-4 py-2 text-xs font-medium text-parchment transition-colors hover:bg-espresso-hover active:scale-[0.98]"
+                    className="col-span-2 sm:col-span-1 inline-flex min-h-10 lg:min-h-0 items-center justify-center gap-1 rounded-full bg-espresso px-4 py-2 text-xs font-medium text-parchment transition-colors hover:bg-espresso-hover active:scale-[0.98]"
                   >
                     Manage RSVPs
                   </Link>

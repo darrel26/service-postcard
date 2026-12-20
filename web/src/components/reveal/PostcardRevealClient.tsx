@@ -222,8 +222,8 @@ export function PostcardRevealClient({
     <main
       className={`relative min-h-dvh px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 transition-colors duration-300 ${
         isUnsealed
-          ? "pt-12 sm:pt-16"
-          : "flex flex-col justify-center pt-16 sm:pt-20"
+          ? "pt-6 sm:pt-16"
+          : "flex flex-col justify-center pt-12 sm:pt-20"
       }`}
       style={{
         backgroundColor: surface.deskBg,
@@ -262,7 +262,7 @@ export function PostcardRevealClient({
           />
         )}
 
-      <div className="relative z-10 mx-auto w-full max-w-2xl space-y-8">
+      <div className="relative z-10 mx-auto w-full max-w-2xl space-y-6 sm:space-y-8">
         <EnvelopeScene
           envelope={envelope}
           motionMood={snapshot.motionMood}
@@ -370,7 +370,7 @@ export function PostcardRevealClient({
         {isUnsealed && (
           <section
             aria-label="Invitation Response"
-            className="mx-auto max-w-xl rounded-2xl border p-6 shadow-md"
+            className="mx-auto max-w-xl rounded-2xl border p-4 sm:p-6 shadow-md"
             style={{
               backgroundColor: surface.cardBg,
               borderColor: surface.cardBorder,

@@ -82,13 +82,13 @@ export function AdminBackofficeClient() {
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="admin" />
 
-      <div className="border-b border-[#e4dac8] bg-[#fcf9f2]/95 md:sticky md:top-[57px] z-20 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-x-4 gap-y-2 px-4 sm:px-6 pt-3">
-          <div className="pb-2 sm:pb-2.5">
+      <div className="sticky top-[89px] sm:top-[53px] z-20 border-b border-[#e4dac8] bg-[#fcf9f2]/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-x-4 gap-y-1.5 px-3.5 sm:px-6 pt-2.5 sm:pt-3">
+          <div className="pb-1.5 sm:pb-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#73563a]">
               Platform Backoffice
             </p>
-            <h1 className="font-serif text-lg leading-tight">
+            <h1 className="font-serif text-base sm:text-lg leading-tight">
               Postcard Catalog Studio
             </h1>
           </div>
@@ -96,7 +96,7 @@ export function AdminBackofficeClient() {
           <div
             role="tablist"
             aria-label="Catalog sections"
-            className="-mx-4 flex w-[calc(100%+2rem)] sm:mx-0 sm:w-auto gap-1 overflow-x-auto px-4 sm:px-0"
+            className="-mx-3.5 flex w-[calc(100%+1.75rem)] sm:mx-0 sm:w-auto gap-1 overflow-x-auto px-3.5 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {(
               [
@@ -136,7 +136,7 @@ export function AdminBackofficeClient() {
         role="tabpanel"
         id={`admin-panel-${tab}`}
         aria-labelledby={`admin-tab-${tab}`}
-        className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8"
+        className="mx-auto max-w-7xl px-3.5 sm:px-6 py-4 sm:py-8"
       >
         {tab === "themes" && <ThemeWorldsManager />}
         {tab === "stickers" && <StickerPacksManager />}
