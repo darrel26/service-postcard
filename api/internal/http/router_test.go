@@ -137,6 +137,37 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 	if rsvpRec.Code != http.StatusCreated {
 		t.Fatalf("expected 201 on RSVP, got %d: %s", rsvpRec.Code, rsvpRec.Body.String())
 	}
+	var createdRSVP createRSVPResponse
+	decodeEnvelopeData(t, rsvpRec.Body.Bytes(), &createdRSVP)
+	if createdRSVP.ID == "" || createdRSVP.EditToken == "" {
+		t.Fatalf("expected RSVP id and editToken, got %+v", createdRSVP)
+	}
+
+	// 4b. Reject RSVP update with missing/wrong edit token
+	badUpdateReq := httptest.NewRequest(http.MethodPut, "/api/v1/postcards/"+created.Slug+"/rsvps/"+createdRSVP.ID, strings.NewReader(`{
+		"guestName": "Sam",
+		"status": "declined",
+		"note": "Changed plans"
+	}`))
+	badUpdateReq.Header.Set("X-RSVP-Edit-Token", "wrong-edit-token")
+	badUpdateRec := httptest.NewRecorder()
+	h.ServeHTTP(badUpdateRec, badUpdateReq)
+	if badUpdateRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on RSVP update with wrong token, got %d", badUpdateRec.Code)
+	}
+
+	// 4c. Update RSVP in place with valid edit token (no duplicate row)
+	updateReq := httptest.NewRequest(http.MethodPut, "/api/v1/postcards/"+created.Slug+"/rsvps/"+createdRSVP.ID, strings.NewReader(`{
+		"guestName": "Sam",
+		"status": "going",
+		"note": "Count me in!"
+	}`))
+	updateReq.Header.Set("X-RSVP-Edit-Token", createdRSVP.EditToken)
+	updateRec := httptest.NewRecorder()
+	h.ServeHTTP(updateRec, updateReq)
+	if updateRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on RSVP update, got %d: %s", updateRec.Code, updateRec.Body.String())
+	}
 
 	// 5. Reject invalid RSVP status & empty guestName
 	badRsvp := httptest.NewRecorder()

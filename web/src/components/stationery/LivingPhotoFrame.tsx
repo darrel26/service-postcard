@@ -172,23 +172,29 @@ export function LivingPhotoFrame({
         </span>
       )}
 
-      {/* WCAG 2.2.2 keyboard-accessible Pause/Play control isolated from card flip */}
+      {/* WCAG 2.2.2 keyboard-accessible Pause/Play control (44x44px hit area) isolated from card flip */}
       <button
         type="button"
+        tabIndex={isActive ? 0 : -1}
         aria-label={shouldPlay ? "Pause living photo" : "Play living photo"}
         aria-pressed={shouldPlay}
         onClick={(e) => {
           e.stopPropagation();
           setUserPaused((prev) => !prev);
         }}
-        className="absolute bottom-2 right-2 z-10 inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white shadow-sm backdrop-blur-xs transition-transform hover:scale-105 active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="absolute bottom-0.5 right-0.5 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ outlineColor: accentColor }}
       >
-        {shouldPlay ? (
-          <Pause className="h-3.5 w-3.5" aria-hidden="true" />
-        ) : (
-          <Play className="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true" />
-        )}
+        <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white shadow-sm backdrop-blur-xs transition-transform hover:scale-105 active:scale-95">
+          {shouldPlay ? (
+            <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <Play
+              className="h-3.5 w-3.5 translate-x-[0.5px]"
+              aria-hidden="true"
+            />
+          )}
+        </span>
       </button>
     </div>
   );

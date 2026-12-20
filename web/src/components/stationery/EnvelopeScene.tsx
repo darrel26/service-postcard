@@ -326,9 +326,26 @@ export function EnvelopeScene({
       data-reduced-motion="false"
       data-motion-mood={motionMood}
     >
-      {/* 3D Perspective Stage for the Envelope */}
-      <div
-        className="relative mx-auto w-full max-w-xl"
+      {/* 3D Perspective Stage for the Envelope — collapses cleanly after emergence so the V-flap never clips off the top */}
+      <motion.div
+        aria-hidden={isUnsealed}
+        animate={
+          isUnsealed
+            ? { opacity: 0, height: 0, marginBottom: 0 }
+            : { opacity: 1, height: "auto", marginBottom: 0 }
+        }
+        transition={
+          isUnsealed
+            ? {
+                duration: 0.36,
+                delay: choreography.cardDelay + 0.16,
+                ease: [0.22, 1, 0.36, 1],
+              }
+            : { duration: 0.28, ease: [0.22, 1, 0.36, 1] }
+        }
+        className={`relative mx-auto w-full max-w-xl ${
+          isUnsealed ? "pointer-events-none overflow-hidden" : "overflow-visible"
+        }`}
         style={{ perspective: 1200 }}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
@@ -503,7 +520,7 @@ export function EnvelopeScene({
             </AnimatePresence>
           </div>
         </motion.div>
-      </div>
+      </motion.div>
 
       {/* Postcard emergence with mood-specific follow-through */}
       <AnimatePresence>
@@ -522,7 +539,7 @@ export function EnvelopeScene({
               ...springs.paperSettle,
               delay: choreography.cardDelay,
             }}
-            className="relative z-20 -mt-32 w-full"
+            className="relative z-20 w-full"
           >
             {children}
           </motion.div>

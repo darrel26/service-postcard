@@ -1820,6 +1820,7 @@ export function PostcardStudio() {
                         theme={snapshot}
                         content={previewContent}
                         photoUrl={photoUrl}
+                        isPreview
                         overlay={
                           <StickerCanvas
                             face="front"
@@ -1839,6 +1840,7 @@ export function PostcardStudio() {
                       <PostcardBackFace
                         theme={snapshot}
                         content={previewContent}
+                        isPreview
                         overlay={
                           <StickerCanvas
                             face="back"
@@ -1875,6 +1877,7 @@ export function PostcardStudio() {
                           theme={snapshot}
                           content={previewContent}
                           photoUrl={photoUrl}
+                          isPreview
                           overlay={
                             <StickerCanvas
                               face="front"
@@ -1894,6 +1897,7 @@ export function PostcardStudio() {
                         <PostcardBackFace
                           theme={snapshot}
                           content={previewContent}
+                          isPreview
                           overlay={
                             <StickerCanvas
                               face="back"

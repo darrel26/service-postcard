@@ -13,6 +13,7 @@ interface PostcardFaceProps {
   livingPhotoMode?: LivingPhotoMode;
   videoUrl?: string;
   isLivingPhotoActive?: boolean;
+  isPreview?: boolean;
   overlay?: ReactNode;
   cornerHint?: string;
 }
@@ -24,6 +25,7 @@ export function PostcardFrontFace({
   livingPhotoMode,
   videoUrl,
   isLivingPhotoActive = true,
+  isPreview = false,
   overlay,
   cornerHint,
 }: PostcardFaceProps) {
@@ -156,12 +158,14 @@ export function PostcardFrontFace({
             </div>
             {isSplit && (
               <div className="min-w-0 flex-1 text-left space-y-2">
-                <h2
-                  className={`min-w-0 break-words text-2xl sm:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
-                  style={{ fontFamily }}
-                >
-                  {title || "Untitled Postcard"}
-                </h2>
+                {(title || isPreview) && (
+                  <h2
+                    className={`min-w-0 break-words text-2xl sm:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+                    style={{ fontFamily }}
+                  >
+                    {title || "Untitled Postcard"}
+                  </h2>
+                )}
                 {location && (
                   <p
                     className="min-w-0 break-words text-sm"
@@ -188,7 +192,7 @@ export function PostcardFrontFace({
               className={`min-w-0 max-w-full break-words text-3xl sm:text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
               style={{ fontFamily }}
             >
-              {title || "Untitled Postcard"}
+              {title || (isPreview ? "Untitled Postcard" : "A Postcard For You")}
             </h2>
             {location && (
               <p
@@ -208,7 +212,7 @@ export function PostcardFrontFace({
         style={{ borderColor: surface.cardBorder }}
       >
         <div className="min-w-0 flex-1">
-          {hasVisualMedia && !isSplit && (
+          {hasVisualMedia && !isSplit && (title || isPreview) && (
             <h2
               className="min-w-0 break-words text-2xl leading-snug"
               style={{ fontFamily }}
@@ -240,6 +244,7 @@ export function PostcardFrontFace({
 export function PostcardBackFace({
   theme,
   content,
+  isPreview = false,
   overlay,
 }: Omit<PostcardFaceProps, "photoUrl">) {
   useDynamicFont(theme.font);
@@ -312,16 +317,18 @@ export function PostcardBackFace({
                 Dear {recipientName},
               </p>
             )}
-            <div className="min-w-0 max-h-[210px] sm:max-h-[250px] overflow-y-auto pr-1">
-              <p
-                className="min-w-0 break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
-                style={{ fontFamily }}
-              >
-                {hasMessage
-                  ? content.message
-                  : "Write your invitation note here..."}
-              </p>
-            </div>
+            {(hasMessage || isPreview) && (
+              <div className="min-w-0 max-h-[210px] sm:max-h-[250px] overflow-y-auto pr-1">
+                <p
+                  className="min-w-0 break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
+                  style={{ fontFamily }}
+                >
+                  {hasMessage
+                    ? content.message
+                    : "Write your invitation note here..."}
+                </p>
+              </div>
+            )}
           </div>
           {senderName && (
             <p
@@ -348,20 +355,28 @@ export function PostcardBackFace({
           </div>
 
           <div className="min-w-0 space-y-3 text-sm">
-            <div
-              className="min-w-0 border-b pb-1.5"
-              style={{ borderColor: surface.cardBorder }}
-            >
-              <p
-                className="text-[10px] uppercase tracking-[0.18em]"
-                style={{ color: surface.textMuted }}
+            {title || isPreview ? (
+              <div
+                className="min-w-0 border-b pb-1.5"
+                style={{ borderColor: surface.cardBorder }}
               >
-                Event
-              </p>
-              <p className="min-w-0 break-words font-medium">
-                {title || "Untitled Event"}
-              </p>
-            </div>
+                <p
+                  className="text-[10px] uppercase tracking-[0.18em]"
+                  style={{ color: surface.textMuted }}
+                >
+                  Event
+                </p>
+                <p className="min-w-0 break-words font-medium">
+                  {title || "Untitled Event"}
+                </p>
+              </div>
+            ) : (
+              <div
+                aria-hidden="true"
+                className="h-6 border-b opacity-50"
+                style={{ borderColor: surface.cardBorder }}
+              />
+            )}
             {eventDate ? (
               <div
                 className="min-w-0 border-b pb-1.5"

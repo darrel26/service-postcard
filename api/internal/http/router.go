@@ -65,6 +65,11 @@ type createRSVPRequest struct {
 	Note      string `json:"note,omitempty"`
 }
 
+type createRSVPResponse struct {
+	*store.RSVP
+	EditToken string `json:"editToken,omitempty"`
+}
+
 type managePostcardResponse struct {
 	Postcard *store.Postcard   `json:"postcard"`
 	Summary  store.RSVPSummary `json:"summary"`
@@ -163,6 +168,7 @@ func NewRouter(cfg Config) http.Handler {
 	// Public attender routes (and hybrid owner/admin/legacy-token manage route)
 	mux.HandleFunc("GET /api/v1/postcards/{slug}", s.handleGetPostcard)
 	mux.HandleFunc("POST /api/v1/postcards/{slug}/rsvps", s.handleCreateRSVP)
+	mux.HandleFunc("PUT /api/v1/postcards/{slug}/rsvps/{id}", s.handleUpdateRSVP)
 	mux.HandleFunc("GET /api/v1/postcards/{slug}/manage", s.handleManagePostcard)
 
 	// Admin-only backoffice routes
@@ -390,13 +396,20 @@ func (s *server) handleCreateRSVP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rawEditToken, editTokenHash, err := store.GenerateHostToken()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to generate RSVP edit token")
+		return
+	}
+
 	rsvp := &store.RSVP{
-		ID:         uuid.NewString(),
-		PostcardID: card.ID,
-		GuestName:  req.GuestName,
-		Status:     req.Status,
-		Note:       req.Note,
-		CreatedAt:  time.Now().UTC(),
+		ID:            uuid.NewString(),
+		PostcardID:    card.ID,
+		GuestName:     req.GuestName,
+		Status:        req.Status,
+		Note:          req.Note,
+		EditTokenHash: editTokenHash,
+		CreatedAt:     time.Now().UTC(),
 	}
 
 	if err := s.store.CreateRSVP(r.Context(), rsvp); err != nil {
@@ -404,7 +417,93 @@ func (s *server) handleCreateRSVP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusCreated, rsvp)
+	writeJSON(w, http.StatusCreated, createRSVPResponse{
+		RSVP:      rsvp,
+		EditToken: rawEditToken,
+	})
+}
+
+func (s *server) handleUpdateRSVP(w http.ResponseWriter, r *http.Request) {
+	if !s.rsvpLimiter.Allow(s.extractClientIP(r)) {
+		writeError(w, http.StatusTooManyRequests, "RSVP rate limit exceeded; please try again shortly")
+		return
+	}
+
+	slug := r.PathValue("slug")
+	rsvpID := strings.TrimSpace(r.PathValue("id"))
+	if rsvpID == "" {
+		writeError(w, http.StatusBadRequest, "rsvp id is required")
+		return
+	}
+
+	card, err := s.store.GetPostcardBySlug(r.Context(), slug)
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "postcard not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load postcard")
+		return
+	}
+
+	existing, err := s.store.GetRSVPByID(r.Context(), rsvpID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && existing.PostcardID != card.ID) {
+		writeError(w, http.StatusNotFound, "RSVP not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "failed to load RSVP")
+		return
+	}
+
+	editToken := strings.TrimSpace(r.Header.Get("X-RSVP-Edit-Token"))
+	if !store.VerifyHostToken(editToken, existing.EditTokenHash) {
+		writeError(w, http.StatusForbidden, "valid X-RSVP-Edit-Token header required to update RSVP")
+		return
+	}
+
+	r.Body = http.MaxBytesReader(w, r.Body, 16<<10) // 16 KB cap
+	var req createRSVPRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request body")
+		return
+	}
+
+	req.GuestName = strings.TrimSpace(req.GuestName)
+	req.Status = strings.TrimSpace(req.Status)
+	req.Note = strings.TrimSpace(req.Note)
+
+	if req.GuestName == "" {
+		writeError(w, http.StatusBadRequest, "guestName is required")
+		return
+	}
+	if len(req.GuestName) > 100 {
+		writeError(w, http.StatusBadRequest, "guestName must be 100 characters or fewer")
+		return
+	}
+	if req.Status != store.RSVPStatusGoing && req.Status != store.RSVPStatusMaybe && req.Status != store.RSVPStatusDeclined {
+		writeError(w, http.StatusBadRequest, "status must be 'going', 'maybe', or 'declined'")
+		return
+	}
+	if len(req.Note) > 500 {
+		writeError(w, http.StatusBadRequest, "note must be 500 characters or fewer")
+		return
+	}
+
+	existing.GuestName = req.GuestName
+	existing.Status = req.Status
+	existing.Note = req.Note
+
+	if err := s.store.UpdateRSVP(r.Context(), existing); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			writeError(w, http.StatusNotFound, "RSVP not found")
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "failed to update RSVP")
+		return
+	}
+
+	writeJSON(w, http.StatusOK, existing)
 }
 
 func (s *server) handleManagePostcard(w http.ResponseWriter, r *http.Request) {

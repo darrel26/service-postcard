@@ -106,4 +106,54 @@ describe("PostcardRevealClient Living Photo integration", () => {
     expect(video?.style.opacity).toBe("1");
     expect(frame?.querySelector("img")).toBeNull();
   });
+
+  it("isolates Living Photo clicks from card flip, removes hidden play button from tab order, announces transitions, and hides authoring placeholders", async () => {
+    const emptyMessageCard: PostcardRecord = {
+      ...basePostcard,
+      content: {
+        ...basePostcard.content,
+        message: "",
+      },
+    };
+
+    const { container, getByRole } = render(
+      <MotionConfig reducedMotion="user">
+        <PostcardRevealClient postcard={emptyMessageCard} />
+      </MotionConfig>
+    );
+
+    const sealButton = getByRole("button", { name: /break wax seal|open/i });
+    fireEvent.click(sealButton);
+
+    await waitFor(() => {
+      expect(getByRole("region", { name: /opened postcard/i })).not.toBeNull();
+    });
+
+    // Screen-reader status announcement on unseal
+    const statusNode = container.querySelector('[role="status"][aria-live="polite"]');
+    expect(statusNode?.textContent).toContain("Envelope opened");
+
+    // Clicking inside Living Photo frame does not flip the card
+    const frame = container.querySelector('[data-living-photo-mode="video"]');
+    expect(frame).not.toBeNull();
+    fireEvent.click(frame!);
+    expect(getByRole("button", { name: /flip to read back/i })).not.toBeNull();
+
+    // Pause button is focusable on front face
+    const pauseBtn = getByRole("button", { name: /pause living photo/i });
+    expect(pauseBtn.getAttribute("tabindex")).toBe("0");
+
+    // Flip to back: status updates, front Play/Pause leaves Tab order, and authoring placeholder does not leak
+    fireEvent.click(getByRole("button", { name: /flip to read back/i }));
+    await waitFor(() => {
+      expect(statusNode?.textContent).toContain("Showing back of postcard");
+    });
+    const hiddenPlayBtn = container.querySelector(
+      '[data-living-photo-mode="video"] button'
+    );
+    expect(hiddenPlayBtn?.getAttribute("tabindex")).toBe("-1");
+    expect(container.textContent).not.toContain(
+      "Write your invitation note here..."
+    );
+  });
 });

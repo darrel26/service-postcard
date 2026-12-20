@@ -25,16 +25,19 @@ const (
 )
 
 var defaultSensitiveHeaders = map[string]bool{
-	"authorization": true,
-	"cookie":        true,
-	"set-cookie":    true,
-	"x-host-token":  true,
-	"x-api-key":     true,
+	"authorization":     true,
+	"cookie":            true,
+	"set-cookie":        true,
+	"x-host-token":      true,
+	"x-rsvp-edit-token": true,
+	"x-api-key":         true,
 }
 
 var defaultRedactFields = []string{
 	"hostToken",
 	"host_token",
+	"editToken",
+	"edit_token",
 	"token",
 	"secret",
 	"password",
@@ -120,7 +123,7 @@ func (s *server) withSecurityAndCORS(next http.Handler) http.Handler {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Vary", "Origin")
 			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Host-Token")
+			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Host-Token, X-RSVP-Edit-Token")
 			w.Header().Set("Access-Control-Expose-Headers", HeaderTraceID)
 		}
 

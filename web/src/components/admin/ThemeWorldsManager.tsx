@@ -1094,6 +1094,7 @@ export function ThemeWorldsManager() {
               <PostcardFrontFace
                 theme={previewSnapshot}
                 content={previewContent}
+                isPreview
               />
             )}
 
@@ -1101,6 +1102,7 @@ export function ThemeWorldsManager() {
               <PostcardBackFace
                 theme={previewSnapshot}
                 content={previewContent}
+                isPreview
               />
             )}
 
@@ -1116,6 +1118,7 @@ export function ThemeWorldsManager() {
                 <PostcardFrontFace
                   theme={previewSnapshot}
                   content={previewContent}
+                  isPreview
                 />
               </EnvelopeScene>
             )}

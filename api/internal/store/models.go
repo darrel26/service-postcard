@@ -111,12 +111,13 @@ type ThemeWorld struct {
 }
 
 type RSVP struct {
-	ID         string    `json:"id"`
-	PostcardID string    `json:"postcardId"`
-	GuestName  string    `json:"guestName"`
-	Status     string    `json:"status"`
-	Note       string    `json:"note,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
+	ID            string    `json:"id"`
+	PostcardID    string    `json:"postcardId"`
+	GuestName     string    `json:"guestName"`
+	Status        string    `json:"status"`
+	Note          string    `json:"note,omitempty"`
+	EditTokenHash string    `json:"-"`
+	CreatedAt     time.Time `json:"createdAt"`
 }
 
 type RSVPSummary struct {

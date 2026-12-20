@@ -79,6 +79,7 @@ export function FlippablePostcard({
             pointerEvents: isFlipped ? "none" : "auto",
           }}
           aria-hidden={isFlipped}
+          inert={isFlipped ? true : undefined}
           data-face="front"
         >
           {front}
@@ -92,6 +93,7 @@ export function FlippablePostcard({
             pointerEvents: isFlipped ? "auto" : "none",
           }}
           aria-hidden={!isFlipped}
+          inert={!isFlipped ? true : undefined}
           data-face="back"
         >
           {back}

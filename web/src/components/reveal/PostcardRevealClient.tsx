@@ -7,6 +7,7 @@ import { useReducedMotion } from "motion/react";
 import {
   ApiError,
   submitRSVP,
+  updateRSVP,
   type PostcardRecord,
   type RSVPStatus,
 } from "@/lib/api";
@@ -42,6 +43,7 @@ export function PostcardRevealClient({
   const revealedRegionRef = useRef<HTMLDivElement | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
+  const [statusAnnouncement, setStatusAnnouncement] = useState("");
   const [downloadingVideo, setDownloadingVideo] = useState(false);
   const saveVideoUrl =
     postcard.livingPhotoMode === "video"
@@ -89,6 +91,8 @@ export function PostcardRevealClient({
   );
   const [status, setStatus] = useState<RSVPStatus>("going");
   const [note, setNote] = useState("");
+  const [rsvpId, setRsvpId] = useState<string | null>(null);
+  const [rsvpEditToken, setRsvpEditToken] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,11 +103,19 @@ export function PostcardRevealClient({
       const raw = window.sessionStorage.getItem(rsvpStorageKey);
       if (!raw) return;
       const saved = JSON.parse(raw) as {
+        rsvpId?: string;
+        editToken?: string;
         guestName?: string;
         status?: RSVPStatus;
         note?: string;
       };
       if (saved && typeof saved === "object" && saved.guestName) {
+        if (typeof saved.rsvpId === "string" && saved.rsvpId) {
+          setRsvpId(saved.rsvpId);
+        }
+        if (typeof saved.editToken === "string" && saved.editToken) {
+          setRsvpEditToken(saved.editToken);
+        }
         setGuestName(saved.guestName);
         if (
           saved.status === "going" ||
@@ -135,8 +147,16 @@ export function PostcardRevealClient({
 
   function handleUnseal() {
     setIsUnsealed(true);
+    setStatusAnnouncement("Envelope opened. Showing front of postcard.");
     // Start uploaded R2 audio synchronously inside the wax-seal tap gesture.
     audioRef.current?.playFromGesture();
+  }
+
+  function handleFlip(nextFlipped: boolean) {
+    setIsFlipped(nextFlipped);
+    setStatusAnnouncement(
+      nextFlipped ? "Showing back of postcard." : "Showing front of postcard."
+    );
   }
 
   async function handleSubmitRSVP(e: FormEvent) {
@@ -150,15 +170,33 @@ export function PostcardRevealClient({
     try {
       const trimmedName = guestName.trim();
       const trimmedNote = note.trim();
-      await submitRSVP(postcard.slug, {
-        guestName: trimmedName,
-        status,
-        note: trimmedNote || undefined,
-      });
+      let savedId = rsvpId;
+      let savedEditToken = rsvpEditToken;
+
+      if (savedId && savedEditToken) {
+        await updateRSVP(postcard.slug, savedId, savedEditToken, {
+          guestName: trimmedName,
+          status,
+          note: trimmedNote || undefined,
+        });
+      } else {
+        const created = await submitRSVP(postcard.slug, {
+          guestName: trimmedName,
+          status,
+          note: trimmedNote || undefined,
+        });
+        savedId = created.id;
+        savedEditToken = created.editToken ?? null;
+        setRsvpId(savedId);
+        setRsvpEditToken(savedEditToken);
+      }
+
       try {
         window.sessionStorage.setItem(
           rsvpStorageKey,
           JSON.stringify({
+            rsvpId: savedId,
+            editToken: savedEditToken,
             guestName: trimmedName,
             status,
             note: trimmedNote,
@@ -194,6 +232,14 @@ export function PostcardRevealClient({
       <h1 className="sr-only">
         {postcard.content.title || "Postcard Invitation"}
       </h1>
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {statusAnnouncement}
+      </div>
       <AmbientLayer effect={snapshot.ambientEffect} />
 
       {/* Preload Living Photo video while the envelope is still sealed (unless reduced motion) */}
@@ -222,13 +268,22 @@ export function PostcardRevealClient({
         >
           <div
             ref={revealedRegionRef}
+            role="region"
+            aria-label="Opened postcard"
             tabIndex={-1}
             className="space-y-4 outline-none"
           >
             <div
-              onClick={() => {
+              onClick={(e) => {
+                if (
+                  (e.target as HTMLElement | null)?.closest(
+                    "[data-living-photo-mode]"
+                  )
+                ) {
+                  return;
+                }
                 if (!isFlipped && !window.getSelection()?.toString()) {
-                  setIsFlipped(true);
+                  handleFlip(true);
                 }
               }}
               className={isFlipped ? "rounded-xl" : "cursor-pointer rounded-xl"}
@@ -273,11 +328,11 @@ export function PostcardRevealClient({
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setIsFlipped((f) => !f)}
-                className="inline-flex items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                onClick={() => handleFlip(!isFlipped)}
+                className="inline-flex min-h-11 sm:min-h-0 items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ outlineColor: surface.accentColor }}
               >
-                <RotateCw className="h-3.5 w-3.5" />
+                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                 {isFlipped ? "Show Front" : "Flip to Read Back"}
               </button>
               {saveVideoUrl && (
@@ -285,7 +340,7 @@ export function PostcardRevealClient({
                   href={saveVideoUrl}
                   download={saveVideoFilename}
                   onClick={handleSaveVideo}
-                  className="inline-flex items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
                     outlineColor: surface.accentColor,
@@ -359,14 +414,14 @@ export function PostcardRevealClient({
                     setSubmitted(false);
                     setError(null);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-80 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
                     color: surface.textPrimary,
                     outlineColor: surface.accentColor,
                   }}
                 >
-                  <Pencil className="h-3.5 w-3.5" />
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                   Update response
                 </button>
               </div>
@@ -499,7 +554,7 @@ export function PostcardRevealClient({
         <footer className="pt-4 text-center">
           <Link
             href="/create"
-            className="text-xs underline underline-offset-4 opacity-85 hover:opacity-100"
+            className="inline-flex min-h-11 items-center px-3 text-xs underline underline-offset-4 opacity-85 hover:opacity-100"
             style={{ color: deskInk }}
           >
             Create your own digital postcard →

@@ -46,6 +46,7 @@ export interface RSVPRecord {
   guestName: string;
   status: RSVPStatus;
   note?: string;
+  editToken?: string;
   createdAt: string;
 }
 
@@ -271,6 +272,26 @@ export async function submitRSVP(
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return parseResponse<RSVPRecord>(res);
+}
+
+export async function updateRSVP(
+  slug: string,
+  rsvpId: string,
+  editToken: string,
+  payload: { guestName: string; status: RSVPStatus; note?: string }
+): Promise<RSVPRecord> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/postcards/${encodeURIComponent(slug)}/rsvps/${encodeURIComponent(rsvpId)}`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "X-RSVP-Edit-Token": editToken,
+      },
       body: JSON.stringify(payload),
     }
   );

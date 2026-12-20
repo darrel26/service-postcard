@@ -47,8 +47,10 @@ var schemaStatements = []string{
 		guest_name TEXT NOT NULL,
 		status TEXT NOT NULL CHECK (status IN ('going', 'maybe', 'declined')),
 		note TEXT NOT NULL DEFAULT '',
+		edit_token_hash TEXT NOT NULL DEFAULT '',
 		created_at TEXT NOT NULL
 	)`,
+	`ALTER TABLE rsvps ADD COLUMN IF NOT EXISTS edit_token_hash TEXT NOT NULL DEFAULT ''`,
 	`CREATE INDEX IF NOT EXISTS idx_rsvps_postcard_id ON rsvps(postcard_id, created_at DESC)`,
 	`CREATE TABLE IF NOT EXISTS fonts (
 		id TEXT PRIMARY KEY,
@@ -370,17 +372,73 @@ func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) (retErr error) {
 	}
 	_, err := s.db.ExecContext(
 		ctx,
-		`INSERT INTO rsvps (id, postcard_id, guest_name, status, note, created_at)
-		 VALUES ($1, $2, $3, $4, $5, $6)`,
+		`INSERT INTO rsvps (id, postcard_id, guest_name, status, note, edit_token_hash, created_at)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		r.ID,
 		r.PostcardID,
 		r.GuestName,
 		r.Status,
 		r.Note,
+		r.EditTokenHash,
 		r.CreatedAt.UTC().Format(time.RFC3339Nano),
 	)
 	if err != nil {
 		return fmt.Errorf("insert rsvp: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) GetRSVPByID(ctx context.Context, id string) (_ *RSVP, retErr error) {
+	ctx, span := startDBSpan(ctx, "GetRSVPByID")
+	defer func() { endDBSpan(span, retErr) }()
+	var (
+		r          RSVP
+		createdStr string
+	)
+	err := s.db.QueryRowContext(
+		ctx,
+		`SELECT id, postcard_id, guest_name, status, note, edit_token_hash, created_at
+		 FROM rsvps
+		 WHERE id = $1`,
+		id,
+	).Scan(&r.ID, &r.PostcardID, &r.GuestName, &r.Status, &r.Note, &r.EditTokenHash, &createdStr)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get rsvp: %w", err)
+	}
+	parsedTime, err := time.Parse(time.RFC3339Nano, createdStr)
+	if err != nil {
+		return nil, fmt.Errorf("parse rsvp created_at: %w", err)
+	}
+	r.CreatedAt = parsedTime
+	return &r, nil
+}
+
+func (s *Store) UpdateRSVP(ctx context.Context, r *RSVP) (retErr error) {
+	ctx, span := startDBSpan(ctx, "UpdateRSVP")
+	defer func() { endDBSpan(span, retErr) }()
+	res, err := s.db.ExecContext(
+		ctx,
+		`UPDATE rsvps
+		 SET guest_name = $1, status = $2, note = $3
+		 WHERE id = $4 AND postcard_id = $5`,
+		r.GuestName,
+		r.Status,
+		r.Note,
+		r.ID,
+		r.PostcardID,
+	)
+	if err != nil {
+		return fmt.Errorf("update rsvp: %w", err)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("check updated rsvp rows: %w", err)
+	}
+	if affected == 0 {
+		return ErrNotFound
 	}
 	return nil
 }
