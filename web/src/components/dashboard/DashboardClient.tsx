@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Check,
   Copy,
@@ -20,11 +21,27 @@ import { useAppAuth } from "@/components/AppAuthContext";
 import { StudioHeader } from "@/components/StudioHeader";
 
 export function DashboardClient() {
+  const router = useRouter();
   const { isLoaded, isSignedIn, isAdmin, getToken } = useAppAuth();
   const [items, setItems] = useState<PostcardWithSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>([]);
+  const [batchCopied, setBatchCopied] = useState(false);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        router.push("/create");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [router]);
 
   useEffect(() => {
     if (!isLoaded) return;
@@ -67,6 +84,26 @@ export function DashboardClient() {
       setTimeout(() => setCopiedSlug((cur) => (cur === slug ? null : cur)), 1800);
     } catch {
       // Clipboard may be unavailable in restricted contexts
+    }
+  }
+
+  function toggleSelect(slug: string) {
+    setSelectedSlugs((prev) =>
+      prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
+    );
+  }
+
+  async function copySelectedLinks() {
+    if (selectedSlugs.length === 0) return;
+    const text = selectedSlugs
+      .map((slug) => `${window.location.origin}/p/${slug}`)
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setBatchCopied(true);
+      setTimeout(() => setBatchCopied(false), 1800);
+    } catch {
+      // Clipboard may be unavailable
     }
   }
 
@@ -145,7 +182,7 @@ export function DashboardClient() {
             </div>
           </div>
         ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-[#be123c]">
+          <div className="rounded-2xl border border-wax-error/30 bg-wax-error-bg p-6 text-sm text-wax-error">
             {error}
           </div>
         ) : items.length === 0 ? (
@@ -166,16 +203,67 @@ export function DashboardClient() {
           </div>
         ) : (
           <div className="grid gap-4">
-            {items.map(({ postcard, summary }) => (
+            {selectedSlugs.length > 0 && (
+              <div
+                role="region"
+                aria-label="Batch actions"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline bg-linen px-4 py-2.5 text-xs text-espresso"
+              >
+                <span className="font-medium">
+                  {selectedSlugs.length} selected
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={copySelectedLinks}
+                    className="inline-flex min-h-9 sm:min-h-0 items-center gap-1.5 rounded-full bg-espresso px-3.5 py-1.5 font-medium text-parchment hover:bg-espresso-hover"
+                  >
+                    {batchCopied ? (
+                      <>
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copied links
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Copy Share Links
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSlugs([])}
+                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full border border-input-border bg-white px-3 py-1.5 font-medium text-espresso hover:bg-parchment"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+            {items.map(({ postcard, summary }) => {
+              const isSelected = selectedSlugs.includes(postcard.slug);
+              return (
               <article
                 key={postcard.id}
-                className="rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className={`rounded-2xl border p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
+                  isSelected
+                    ? "border-brass bg-white"
+                    : "border-hairline bg-cotton"
+                }`}
               >
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full bg-[#efe7da] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
-                      {postcard.mode}
-                    </span>
+                <div className="flex items-start gap-3 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(postcard.slug)}
+                    aria-label={`Select ${postcard.content.title}`}
+                    className="mt-1.5 h-4 w-4 rounded border-input-border accent-espresso"
+                  />
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-linen px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-umber">
+                        {postcard.mode}
+                      </span>
                     <span className="text-xs text-[#73563a]">
                       {new Date(postcard.createdAt).toLocaleDateString()}
                     </span>
@@ -204,9 +292,10 @@ export function DashboardClient() {
                         {summary.maybe} maybe
                       </span>
                     )}
-                    <span className="text-rose-700">
+                    <span className="text-wax-error">
                       {summary.declined} declined
                     </span>
+                  </div>
                   </div>
                 </div>
 
@@ -236,13 +325,14 @@ export function DashboardClient() {
                   </Link>
                   <Link
                     href={`/manage/${postcard.slug}`}
-                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] transition-colors hover:bg-[#3f342c] active:scale-[0.98]"
+                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full bg-espresso px-4 py-2 text-xs font-medium text-parchment transition-colors hover:bg-espresso-hover active:scale-[0.98]"
                   >
                     Manage RSVPs
                   </Link>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

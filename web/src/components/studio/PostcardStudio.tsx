@@ -27,6 +27,7 @@ import {
   Sparkles,
   Sticker as StickerIcon,
   Trash2,
+  Undo2,
   Users,
   Volume2,
 } from "lucide-react";
@@ -166,6 +167,14 @@ export function PostcardStudio() {
   const [showOptionalDetails, setShowOptionalDetails] = useState(false);
   const [showStickersDrawer, setShowStickersDrawer] = useState(false);
   const [showStyleDrawer, setShowStyleDrawer] = useState(false);
+  const [studioMode, setStudioMode] = useState<"guided" | "advanced">("guided");
+  const [activeStep, setActiveStep] = useState<
+    "write" | "style" | "embellish" | "send"
+  >("write");
+  const [draftStatus, setDraftStatus] = useState<"idle" | "saving" | "saved">(
+    "idle"
+  );
+  const [stickerHistory, setStickerHistory] = useState<PlacedSticker[][]>([]);
   const [mobilePane, setMobilePane] = useState<"edit" | "preview">("edit");
   const previewAudioRef = useRef<ThemeAudioHandle | null>(null);
 
@@ -238,6 +247,7 @@ export function PostcardStudio() {
       snapshot.themeWorldSlug !== defaultThemeSlug;
     if (!hasCustomizations) return;
 
+    setDraftStatus("saving");
     const timer = window.setTimeout(() => {
       try {
         const draft: StudioDraft = {
@@ -250,6 +260,7 @@ export function PostcardStudio() {
           STUDIO_DRAFT_STORAGE_KEY,
           JSON.stringify(draft)
         );
+        setDraftStatus("saved");
       } catch {
         // Ignore quota or private-browsing storage errors
       }
@@ -440,10 +451,13 @@ export function PostcardStudio() {
       rotationDeg: sticker.defaultTiltDeg || 0,
       zIndex: maxZ + 1,
     };
-    setSnapshot((prev) => ({
-      ...prev,
-      placedStickers: [...prev.placedStickers, placed],
-    }));
+    setSnapshot((prev) => {
+      setStickerHistory((h) => [...h.slice(-19), prev.placedStickers]);
+      return {
+        ...prev,
+        placedStickers: [...prev.placedStickers, placed],
+      };
+    });
     setSelectedStickerId(placed.id);
     setPreviewView("card");
     setLastAddedStickerNotice({ label: sticker.label, face });
@@ -467,12 +481,43 @@ export function PostcardStudio() {
 
   function deletePlacedSticker(id: string) {
     setStickerLimitNotice(null);
-    setSnapshot((prev) => ({
-      ...prev,
-      placedStickers: prev.placedStickers.filter((s) => s.id !== id),
-    }));
+    setSnapshot((prev) => {
+      setStickerHistory((h) => [...h.slice(-19), prev.placedStickers]);
+      return {
+        ...prev,
+        placedStickers: prev.placedStickers.filter((s) => s.id !== id),
+      };
+    });
     setSelectedStickerId((cur) => (cur === id ? null : cur));
   }
+
+  const undoStickerChange = useCallback(() => {
+    setStickerHistory((history) => {
+      if (history.length === 0) return history;
+      const previous = history[history.length - 1];
+      setSnapshot((prev) => ({
+        ...prev,
+        placedStickers: previous,
+      }));
+      setSelectedStickerId(null);
+      return history.slice(0, -1);
+    });
+  }, []);
+
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+        if (stickerHistory.length > 0) {
+          e.preventDefault();
+          undoStickerChange();
+        }
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [stickerHistory.length, undoStickerChange]);
 
   async function handlePhotoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -685,23 +730,23 @@ export function PostcardStudio() {
                 </div>
 
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-amber-900">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-ochre-warn">
                     Host RSVP Management
                   </label>
-                  <p className="mt-0.5 text-[11px] text-amber-800">
+                  <p className="mt-0.5 text-xs text-ochre-warn">
                     Saved to your Partyholder Dashboard. View guest responses
                     anytime.
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-3">
                     <Link
                       href={`/manage/${published.slug}`}
-                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
+                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-ochre-warn hover:underline"
                     >
                       Open RSVP Manager <ExternalLink className="h-3 w-3" />
                     </Link>
                     <Link
                       href="/dashboard"
-                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-amber-900 hover:underline"
+                      className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs font-medium text-ochre-warn hover:underline"
                     >
                       All My Invitations →
                     </Link>
@@ -763,13 +808,58 @@ export function PostcardStudio() {
       <StudioHeader active="create" />
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-6">
-          <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-[#29221d]">
-            Compose a Postcard
-          </h1>
-          <p className="mt-1 text-sm text-pretty text-[#6c5b4b]">
-            Craft a tactile invitation and preview it live before sealing.
-          </p>
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-espresso">
+              Compose a Postcard
+            </h1>
+            <p className="mt-1 text-sm text-pretty text-umber">
+              Craft a tactile invitation and preview it live before sealing.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {draftStatus !== "idle" && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="text-xs text-umber"
+              >
+                {draftStatus === "saving"
+                  ? "Saving draft…"
+                  : "Draft saved locally"}
+              </span>
+            )}
+            <div
+              role="group"
+              aria-label="Studio density mode"
+              className="inline-flex rounded-full border border-hairline bg-linen p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                aria-pressed={studioMode === "guided"}
+                onClick={() => setStudioMode("guided")}
+                className={`min-h-9 sm:min-h-0 rounded-full px-3 py-1 font-medium transition-colors ${
+                  studioMode === "guided"
+                    ? "bg-espresso text-parchment shadow-2xs"
+                    : "text-body-ink hover:text-espresso"
+                }`}
+              >
+                Guided
+              </button>
+              <button
+                type="button"
+                aria-pressed={studioMode === "advanced"}
+                onClick={() => setStudioMode("advanced")}
+                className={`min-h-9 sm:min-h-0 rounded-full px-3 py-1 font-medium transition-colors ${
+                  studioMode === "advanced"
+                    ? "bg-espresso text-parchment shadow-2xs"
+                    : "text-body-ink hover:text-espresso"
+                }`}
+              >
+                Advanced
+              </button>
+            </div>
+          </div>
         </header>
 
         {/* Mobile Edit / Preview switcher (non-overlapping segmented control) */}
@@ -809,7 +899,7 @@ export function PostcardStudio() {
               {snapshot.placedStickers.length > 0 && (
                 <span
                   aria-label={`${snapshot.placedStickers.length} stickers placed`}
-                  className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold leading-none ${
+                  className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none ${
                     mobilePane === "preview"
                       ? "bg-[#f7f3eb] text-[#29221d]"
                       : "bg-[#29221d] text-[#f7f3eb]"
@@ -830,13 +920,54 @@ export function PostcardStudio() {
           noValidate
           className={`${
             mobilePane === "edit" ? "block" : "hidden lg:block"
-          } lg:col-span-5 space-y-6 rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-4 sm:p-6 shadow-xs`}
+          } lg:col-span-5 space-y-6 rounded-2xl border border-hairline bg-cotton p-4 sm:p-6 shadow-xs`}
         >
+          {studioMode === "guided" && (
+            <nav
+              aria-label="Postcard authoring steps"
+              className="grid grid-cols-4 gap-1 rounded-xl bg-linen p-1"
+            >
+              {(
+                [
+                  { id: "write", label: "Write" },
+                  { id: "style", label: "Style" },
+                  { id: "embellish", label: "Embellish" },
+                  { id: "send", label: "Send" },
+                ] as const
+              ).map((step) => {
+                const isCurrent = activeStep === step.id;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    aria-current={isCurrent ? "step" : undefined}
+                    onClick={() => {
+                      setActiveStep(step.id);
+                      if (step.id === "embellish") setShowStickersDrawer(true);
+                      if (step.id === "style") setShowStyleDrawer(true);
+                    }}
+                    className={`min-h-10 sm:min-h-0 rounded-lg px-2 py-1.5 text-[13px] font-medium transition-colors ${
+                      isCurrent
+                        ? "bg-espresso text-parchment shadow-2xs"
+                        : "text-body-ink hover:text-espresso"
+                    }`}
+                  >
+                    {step.label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
           {/* 1. Invitation mode */}
+          {(studioMode === "advanced" || activeStep === "write") && (
           <div>
-            <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5b4b]">
-              1. Invitation Mode
+            <span className="block text-[13px] font-semibold text-espresso">
+              Invitation Mode
             </span>
+            <p className="mt-0.5 text-xs text-umber">
+              Group mode lets multiple guests submit RSVPs from one shared link.
+            </p>
             <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-[#efe7da] p-1">
               {(
                 [
@@ -876,13 +1007,18 @@ export function PostcardStudio() {
               })}
             </div>
           </div>
+          )}
 
           {/* 2. Live Catalog Theme Worlds */}
+          {(studioMode === "advanced" || activeStep === "style") && (
           <div>
-            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5b4b]">
-              <Sparkles className="h-3.5 w-3.5" />
-              2. Theme Worlds
+            <span className="flex items-center gap-1.5 text-[13px] font-semibold text-espresso">
+              <Sparkles className="h-3.5 w-3.5 text-brass-ink" />
+              Theme Worlds
             </span>
+            <p className="mt-0.5 text-xs text-umber">
+              A Theme World sets your paper palette, envelope, and wax seal.
+            </p>
             {catalogError && (
               <div
                 role="alert"
@@ -985,15 +1121,17 @@ export function PostcardStudio() {
               </div>
             )}
           </div>
+          )}
 
           {/* 3. Invitation Details */}
+          {(studioMode === "advanced" || activeStep === "write") && (
           <div className="space-y-3">
-            <span className="block text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5b4b]">
-              3. Invitation Details
+            <span className="block text-[13px] font-semibold text-espresso">
+              Invitation Details
             </span>
 
-            <label className="block text-xs">
-              <span className="text-[#6c5b4b]">Title *</span>
+            <label className="block text-[13px]">
+              <span className="text-umber">Title *</span>
               <input
                 ref={titleInputRef}
                 type="text"
@@ -1019,7 +1157,7 @@ export function PostcardStudio() {
                 <p
                   id="studio-title-error"
                   role="alert"
-                  className="mt-1 text-xs text-[#be123c]"
+                  className="mt-1 text-xs text-wax-error"
                 >
                   {fieldErrors.title}
                 </p>
@@ -1053,7 +1191,7 @@ export function PostcardStudio() {
                 <p
                   id="studio-message-error"
                   role="alert"
-                  className="mt-1 text-xs text-[#be123c]"
+                  className="mt-1 text-xs text-wax-error"
                 >
                   {fieldErrors.message}
                 </p>
@@ -1124,14 +1262,14 @@ export function PostcardStudio() {
                   <button
                     type="button"
                     onClick={() => setPhotoUrl("")}
-                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs text-[#be123c] hover:underline"
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 text-xs text-wax-error hover:underline"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Remove
                   </button>
                 )}
               </div>
               {uploadError && (
-                <p className="mt-1.5 text-xs text-[#be123c]" role="alert">
+                <p className="mt-1.5 text-xs text-wax-error" role="alert">
                   {uploadError}
                 </p>
               )}
@@ -1153,7 +1291,7 @@ export function PostcardStudio() {
                 />
                 <span>Add event date &amp; location</span>
                 {eventDetailsCount > 0 && (
-                  <span className="inline-flex items-center rounded-full bg-[#efe7da] px-2 py-0.5 text-[10px] font-medium text-[#5d4f43]">
+                  <span className="inline-flex items-center rounded-full bg-[#efe7da] px-2 py-0.5 text-xs font-medium text-[#5d4f43]">
                     {eventDetailsCount} added
                   </span>
                 )}
@@ -1201,31 +1339,46 @@ export function PostcardStudio() {
               )}
             </div>
           </div>
+          )}
 
           {/* 4. Both-Sides Cross-Pack Sticker Tray (Collapsible) */}
-          <div className="rounded-xl border border-[#e6dccb] bg-[#f7f3eb]/60">
+          {(studioMode === "advanced" || activeStep === "embellish") && (
+          <div className="rounded-xl border border-hairline bg-parchment/60">
+            <div className="flex items-center justify-between gap-2 pr-2">
             <button
               type="button"
               aria-expanded={showStickersDrawer}
               aria-controls="studio-stickers-drawer"
               onClick={() => setShowStickersDrawer((open) => !open)}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#efe7da]/50 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+              className="flex flex-1 items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-linen/50 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <StickerIcon className="h-3.5 w-3.5 shrink-0 text-[#73563a]" />
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5b4b]">
-                  4. Stickers (Optional)
+                <StickerIcon className="h-3.5 w-3.5 shrink-0 text-brass-ink" />
+                <span className="text-[13px] font-semibold text-espresso">
+                  Stickers (Optional)
                 </span>
-                <span className="text-[11px] font-normal normal-case tracking-normal text-[#73563a]">
+                <span className="text-xs font-normal text-brass-ink">
                   ({snapshot.placedStickers.length}/{MAX_PLACED_STICKERS})
                 </span>
               </span>
               <ChevronDown
-                className={`h-4 w-4 shrink-0 text-[#6c5b4b] transition-transform duration-200 ${
+                className={`h-4 w-4 shrink-0 text-umber transition-transform duration-200 ${
                   showStickersDrawer ? "rotate-180" : ""
                 }`}
               />
             </button>
+            {stickerHistory.length > 0 && (
+              <button
+                type="button"
+                onClick={undoStickerChange}
+                title="Undo last sticker change (Cmd/Ctrl+Z)"
+                className="inline-flex min-h-9 sm:min-h-0 shrink-0 items-center gap-1 rounded-full border border-input-border bg-white px-2.5 py-1 text-xs font-medium text-espresso hover:bg-linen"
+              >
+                <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Undo
+              </button>
+            )}
+            </div>
 
             {showStickersDrawer && (
               <div
@@ -1233,13 +1386,13 @@ export function PostcardStudio() {
                 className="space-y-3 border-t border-[#e6dccb] px-4 pb-4 pt-3"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#6c5b4b]">
+                  <span className="text-xs text-[#6c5b4b]">
                     Place stickers on:
                   </span>
                   <div
                     role="group"
                     aria-label="Target postcard face for new stickers"
-                    className="inline-flex items-center rounded-lg bg-[#efe7da] p-0.5 text-[11px]"
+                    className="inline-flex items-center rounded-lg bg-[#efe7da] p-0.5 text-xs"
                   >
                     <button
                       type="button"
@@ -1289,7 +1442,7 @@ export function PostcardStudio() {
                             type="button"
                             aria-pressed={active}
                             onClick={() => setActivePackSlug(pack.slug)}
-                            className={`min-h-11 sm:min-h-0 rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                            className={`min-h-11 sm:min-h-0 rounded-full border px-2.5 py-1 text-xs font-medium ${
                               active
                                 ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
                                 : "border-[#d9ccb8] bg-white text-[#5d4f43]"
@@ -1319,7 +1472,7 @@ export function PostcardStudio() {
                               decoding="async"
                               className="h-10 w-10 object-contain"
                             />
-                            <span className="text-[10px] truncate w-full text-center text-[#5d4f43]">
+                            <span className="text-xs truncate w-full text-center text-[#5d4f43]">
                               {stk.label}
                             </span>
                           </button>
@@ -1353,29 +1506,31 @@ export function PostcardStudio() {
                 )}
 
                 {stickerLimitNotice && (
-                  <p role="alert" className="text-xs text-amber-800">
+                  <p role="alert" className="text-xs text-ochre-warn">
                     {stickerLimitNotice}
                   </p>
                 )}
               </div>
             )}
           </div>
+          )}
 
           {/* Progressive disclosure for optional style overrides */}
-          <div className="rounded-xl border border-[#e6dccb] bg-[#f7f3eb]/60">
+          {(studioMode === "advanced" || activeStep === "style" || activeStep === "embellish") && (
+          <div className="rounded-xl border border-hairline bg-parchment/60">
             <button
               type="button"
               aria-expanded={showStyleDrawer}
               aria-controls="studio-style-drawer"
               onClick={() => setShowStyleDrawer((open) => !open)}
-              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#efe7da]/50 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+              className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-linen/50 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brass"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#73563a]" />
-                <span className="text-xs font-semibold uppercase tracking-[0.18em] text-[#6c5b4b]">
-                  Customize Style
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-brass-ink" />
+                <span className="text-[13px] font-semibold text-espresso">
+                  Customize Style &amp; Atmosphere
                 </span>
-                <span className="truncate text-[11px] font-normal normal-case tracking-normal text-[#73563a]">
+                <span className="truncate text-xs font-normal text-brass-ink">
                   {styleSummaryParts.join(" · ")}
                 </span>
               </span>
@@ -1536,7 +1691,7 @@ export function PostcardStudio() {
                                 {worldAudio.title || "Theme Soundtrack"}
                               </span>
                             </p>
-                            <p className="mt-0.5 text-[11px] text-[#6c5b4b]">
+                            <p className="mt-0.5 text-xs text-[#6c5b4b]">
                               Plays when guests unseal your postcard.
                             </p>
                           </div>
@@ -1573,7 +1728,7 @@ export function PostcardStudio() {
                                   worldAmbient.kind}
                               </span>
                             </p>
-                            <p className="mt-0.5 text-[11px] text-[#6c5b4b]">
+                            <p className="mt-0.5 text-xs text-[#6c5b4b]">
                               Subtle motion around the postcard stage.
                             </p>
                           </div>
@@ -1607,6 +1762,7 @@ export function PostcardStudio() {
               </div>
             )}
           </div>
+          )}
 
           {draftRestored && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd4c1] bg-[#efe7da]/60 px-3.5 py-2 text-xs text-[#5d4f43]">
@@ -1616,7 +1772,7 @@ export function PostcardStudio() {
                   <button
                     type="button"
                     onClick={clearSavedDraft}
-                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full bg-[#be123c] px-3 py-1 text-xs font-medium text-white hover:bg-[#9f1239]"
+                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full bg-wax-error px-3 py-1 text-xs font-medium text-white hover:bg-[#9f1239]"
                   >
                     Confirm reset
                   </button>
@@ -1658,13 +1814,13 @@ export function PostcardStudio() {
           {publishError && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-[#be123c] space-y-2"
+              className="rounded-xl border border-wax-error/30 bg-wax-error-bg px-3.5 py-2.5 text-[13px] text-wax-error space-y-2"
             >
               <p>{publishError}</p>
               {publishNeedsAuth && (
                 <Link
                   href="/sign-in?redirect_url=/create"
-                  className="inline-flex min-h-11 lg:min-h-0 items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center rounded-full bg-espresso px-3.5 py-1.5 text-xs font-medium text-parchment hover:bg-espresso-hover"
                 >
                   Sign in to publish
                 </Link>
@@ -1672,14 +1828,64 @@ export function PostcardStudio() {
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={publishing || uploading}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#29221d] px-6 py-3.5 text-sm font-medium text-[#f7f3eb] shadow-sm transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
-          >
-            <Send className="h-4 w-4" />
-            {publishing ? "Sealing & Publishing..." : "Publish & Get Share Link"}
-          </button>
+          {studioMode === "guided" && activeStep !== "send" ? (
+            <div className="flex items-center justify-between gap-3 pt-2">
+              {activeStep !== "write" ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setActiveStep(
+                      activeStep === "style" ? "write" : "style"
+                    )
+                  }
+                  className="inline-flex min-h-11 items-center rounded-full border border-input-border bg-white px-5 py-2.5 text-sm font-medium text-espresso hover:bg-parchment"
+                >
+                  Back
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  if (activeStep === "write") {
+                    setActiveStep("style");
+                  } else if (activeStep === "style") {
+                    setActiveStep("embellish");
+                    setShowStickersDrawer(true);
+                  } else {
+                    setActiveStep("send");
+                  }
+                }}
+                className="inline-flex min-h-11 items-center rounded-full bg-espresso px-6 py-2.5 text-sm font-medium text-parchment hover:bg-espresso-hover"
+              >
+                {activeStep === "write"
+                  ? "Next: Style →"
+                  : activeStep === "style"
+                    ? "Next: Embellish →"
+                    : "Next: Review & Send →"}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {studioMode === "guided" && (
+                <div className="rounded-xl border border-hairline bg-parchment/70 p-4 text-[13px] text-body-ink space-y-1">
+                  <p className="font-semibold text-espresso">Ready to seal?</p>
+                  <p>
+                    Mode: <span className="font-medium text-espresso">{mode === "personal" ? "Personal (1:1)" : "Group (RSVP)"}</span> · World: <span className="font-medium text-espresso">{snapshot.themeWorldName ?? "Classic Letterpress"}</span> · Stickers: <span className="font-medium text-espresso">{snapshot.placedStickers.length}</span>
+                  </p>
+                </div>
+              )}
+              <button
+                type="submit"
+                disabled={publishing || uploading}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-espresso px-6 py-3.5 text-sm font-medium text-parchment shadow-sm transition-transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                {publishing ? "Sealing & Publishing..." : "Publish & Get Share Link"}
+              </button>
+            </div>
+          )}
         </form>
 
         {/* Right: Live tactile preview with both-sides interactive StickerCanvas */}
@@ -1756,7 +1962,7 @@ export function PostcardStudio() {
                   {isUsingSamplePreview && (
                     <div className="inline-flex items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium backdrop-blur-xs ${
+                        className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium backdrop-blur-xs ${
                           isLightDeskInk
                             ? "bg-white/15 text-[#fcf9f2] ring-1 ring-white/25"
                             : "bg-black/10 text-[#29221d] ring-1 ring-black/10"
@@ -1767,7 +1973,7 @@ export function PostcardStudio() {
                       <button
                         type="button"
                         onClick={fillExampleContent}
-                        className={`inline-flex min-h-11 sm:min-h-0 items-center rounded-full px-2.5 py-1 text-[11px] font-medium underline underline-offset-4 transition-opacity hover:opacity-100 ${
+                        className={`inline-flex min-h-11 sm:min-h-0 items-center rounded-full px-2.5 py-1 text-xs font-medium underline underline-offset-4 transition-opacity hover:opacity-100 ${
                           isLightDeskInk
                             ? "text-[#fcf9f2]/90"
                             : "text-[#29221d]/85"
@@ -1957,7 +2163,7 @@ export function PostcardStudio() {
             {publishError && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-[#be123c] space-y-2"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-wax-error space-y-2"
               >
                 <p>{publishError}</p>
                 {publishNeedsAuth && (
