@@ -6,37 +6,47 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/service-postcard/api/internal/config"
 )
 
 func TestValidateProductionConfig(t *testing.T) {
-	validProd := runtimeConfig{
-		AppEnv:            "production",
-		RawCORSOrigins:    "https://postcard.example.duckdns.org",
-		SupabaseURL:       "https://project.supabase.co",
-		SupabaseSecretKey: "sb_secret_test",
-		ClerkJWKSURL:      "https://clerk.example.dev/.well-known/jwks.json",
-		ClerkIssuer:       "https://clerk.example.dev",
+	validProd := config.Config{
+		App: config.AppConfig{Env: "production"},
+		CORS: config.CORSConfig{
+			AllowedOrigins: "https://postcard.example.duckdns.org",
+		},
+		Media: config.MediaConfig{
+			SupabaseURL:       "https://project.supabase.co",
+			SupabaseSecretKey: "sb_secret_test",
+		},
+		Clerk: config.ClerkConfig{
+			JWKSURL: "https://clerk.example.dev/.well-known/jwks.json",
+			Issuer:  "https://clerk.example.dev",
+		},
 	}
 
 	t.Run("development mode skips strict production checks", func(t *testing.T) {
-		if err := validateProductionConfig(runtimeConfig{AppEnv: ""}); err != nil {
+		c1 := config.Config{App: config.AppConfig{Env: ""}}
+		if err := c1.ValidateProduction(); err != nil {
 			t.Fatalf("expected nil error in default dev mode, got %v", err)
 		}
-		if err := validateProductionConfig(runtimeConfig{AppEnv: "development"}); err != nil {
+		c2 := config.Config{App: config.AppConfig{Env: "development"}}
+		if err := c2.ValidateProduction(); err != nil {
 			t.Fatalf("expected nil error in explicit dev mode, got %v", err)
 		}
 	})
 
 	t.Run("valid production config passes", func(t *testing.T) {
-		if err := validateProductionConfig(validProd); err != nil {
+		if err := validProd.ValidateProduction(); err != nil {
 			t.Fatalf("expected valid prod config to pass, got %v", err)
 		}
 	})
 
 	t.Run("missing supabase storage fails in production", func(t *testing.T) {
 		cfg := validProd
-		cfg.SupabaseURL = ""
-		err := validateProductionConfig(cfg)
+		cfg.Media.SupabaseURL = ""
+		err := cfg.ValidateProduction()
 		if err == nil || !strings.Contains(err.Error(), "SUPABASE_URL") {
 			t.Fatalf("expected SUPABASE_URL error, got %v", err)
 		}
@@ -44,8 +54,8 @@ func TestValidateProductionConfig(t *testing.T) {
 
 	t.Run("missing clerk jwks or issuer fails in production", func(t *testing.T) {
 		cfg := validProd
-		cfg.ClerkIssuer = ""
-		err := validateProductionConfig(cfg)
+		cfg.Clerk.Issuer = ""
+		err := cfg.ValidateProduction()
 		if err == nil || !strings.Contains(err.Error(), "CLERK_JWKS_URL") {
 			t.Fatalf("expected CLERK error, got %v", err)
 		}
@@ -53,8 +63,8 @@ func TestValidateProductionConfig(t *testing.T) {
 
 	t.Run("wildcard CORS fails in production", func(t *testing.T) {
 		cfg := validProd
-		cfg.RawCORSOrigins = "*"
-		err := validateProductionConfig(cfg)
+		cfg.CORS.AllowedOrigins = "*"
+		err := cfg.ValidateProduction()
 		if err == nil || !strings.Contains(err.Error(), "must not contain '*'") {
 			t.Fatalf("expected wildcard CORS error, got %v", err)
 		}
@@ -62,8 +72,8 @@ func TestValidateProductionConfig(t *testing.T) {
 
 	t.Run("localhost-only CORS fails in production", func(t *testing.T) {
 		cfg := validProd
-		cfg.RawCORSOrigins = "http://localhost:3000,http://127.0.0.1:3000"
-		err := validateProductionConfig(cfg)
+		cfg.CORS.AllowedOrigins = "http://localhost:3000,http://127.0.0.1:3000"
+		err := cfg.ValidateProduction()
 		if err == nil || !strings.Contains(err.Error(), "non-localhost") {
 			t.Fatalf("expected non-localhost CORS error, got %v", err)
 		}
@@ -71,27 +81,39 @@ func TestValidateProductionConfig(t *testing.T) {
 
 	t.Run("empty CORS fails in production", func(t *testing.T) {
 		cfg := validProd
-		cfg.RawCORSOrigins = ""
-		err := validateProductionConfig(cfg)
+		cfg.CORS.AllowedOrigins = ""
+		err := cfg.ValidateProduction()
 		if err == nil || !strings.Contains(err.Error(), "CORS_ALLOWED_ORIGINS must be explicitly set") {
 			t.Fatalf("expected empty CORS error, got %v", err)
 		}
 	})
 }
 
+func TestProbePathForFlag(t *testing.T) {
+	if got := probePathForFlag("ready"); got != "/readyz" {
+		t.Fatalf("expected /readyz, got %q", got)
+	}
+	if got := probePathForFlag(""); got != "/readyz" {
+		t.Fatalf("expected /readyz default, got %q", got)
+	}
+	if got := probePathForFlag("live"); got != "/healthz" {
+		t.Fatalf("expected /healthz, got %q", got)
+	}
+}
+
 func TestRunHealthcheck(t *testing.T) {
 	t.Run("succeeds on 200 OK", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path != "/healthz" {
+			if r.URL.Path != "/readyz" {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			_, _ = w.Write([]byte(`{"trace_id":"abc","timestamp":"2026-12-20T00:00:00Z","message":"success","data":{"status":"ready"}}`))
 		}))
 		defer srv.Close()
 
-		if err := runHealthcheck(context.Background(), srv.URL+"/healthz"); err != nil {
+		if err := runHealthcheck(context.Background(), srv.URL+"/readyz"); err != nil {
 			t.Fatalf("expected healthcheck to succeed, got %v", err)
 		}
 	})
@@ -102,7 +124,7 @@ func TestRunHealthcheck(t *testing.T) {
 		}))
 		defer srv.Close()
 
-		if err := runHealthcheck(context.Background(), srv.URL+"/healthz"); err == nil {
+		if err := runHealthcheck(context.Background(), srv.URL+"/readyz"); err == nil {
 			t.Fatalf("expected healthcheck to fail on 503")
 		}
 	})
@@ -111,7 +133,7 @@ func TestRunHealthcheck(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(http.StatusOK)
 		}))
-		url := srv.URL + "/healthz"
+		url := srv.URL + "/readyz"
 		srv.Close()
 
 		if err := runHealthcheck(context.Background(), url); err == nil {

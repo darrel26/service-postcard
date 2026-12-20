@@ -107,7 +107,9 @@ func (s *Store) GetFontByID(ctx context.Context, id string) (*Font, error) {
 	return scanFontRow(row)
 }
 
-func (s *Store) ListFonts(ctx context.Context, publishedOnly bool) ([]Font, error) {
+func (s *Store) ListFonts(ctx context.Context, publishedOnly bool) (_ []Font, retErr error) {
+	ctx, span := startDBSpan(ctx, "ListFonts")
+	defer func() { endDBSpan(span, retErr) }()
 	query := `SELECT id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at FROM fonts`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`
@@ -259,7 +261,9 @@ func (s *Store) GetStickerPackByID(ctx context.Context, id string) (*StickerPack
 	return pack, nil
 }
 
-func (s *Store) ListStickerPacks(ctx context.Context, publishedOnly bool) ([]StickerPack, error) {
+func (s *Store) ListStickerPacks(ctx context.Context, publishedOnly bool) (_ []StickerPack, retErr error) {
+	ctx, span := startDBSpan(ctx, "ListStickerPacks")
+	defer func() { endDBSpan(span, retErr) }()
 	query := `SELECT id, slug, name, description, cover_url, status, sort_order, created_at, updated_at FROM sticker_packs`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`
@@ -505,7 +509,9 @@ func (s *Store) GetThemeWorldByID(ctx context.Context, id string) (*ThemeWorld, 
 	return scanThemeWorldRow(row)
 }
 
-func (s *Store) ListThemeWorlds(ctx context.Context, publishedOnly bool) ([]ThemeWorld, error) {
+func (s *Store) ListThemeWorlds(ctx context.Context, publishedOnly bool) (_ []ThemeWorld, retErr error) {
+	ctx, span := startDBSpan(ctx, "ListThemeWorlds")
+	defer func() { endDBSpan(span, retErr) }()
 	query := `SELECT id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at FROM theme_worlds`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`

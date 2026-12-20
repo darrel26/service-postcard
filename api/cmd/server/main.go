@@ -7,75 +7,26 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
-	"os/signal"
-	"strconv"
 	"strings"
-	"syscall"
+	"sync/atomic"
 	"time"
 
+	"github.com/service-postcard/api/internal/config"
+	"github.com/service-postcard/api/internal/grace"
 	httpapi "github.com/service-postcard/api/internal/http"
 	"github.com/service-postcard/api/internal/media"
 	"github.com/service-postcard/api/internal/store"
+	"github.com/service-postcard/api/internal/telemetry"
 )
 
-type runtimeConfig struct {
-	AppEnv             string
-	Port               string
-	DatabaseURL        string
-	RawCORSOrigins     string
-	AllowedOrigins     []string
-	TrustedProxies     []string
-	AuthorizedParties  []string
-	SupabaseURL        string
-	SupabaseSecretKey  string
-	ClerkJWKSURL       string
-	ClerkIssuer        string
-}
-
-func validateProductionConfig(cfg runtimeConfig) error {
-	if !strings.EqualFold(strings.TrimSpace(cfg.AppEnv), "production") {
-		return nil
+func probePathForFlag(probe string) string {
+	switch strings.ToLower(strings.TrimSpace(probe)) {
+	case "live", "health", "healthz":
+		return "/healthz"
+	default:
+		return "/readyz"
 	}
-
-	var errs []string
-	if strings.TrimSpace(cfg.SupabaseURL) == "" || strings.TrimSpace(cfg.SupabaseSecretKey) == "" {
-		errs = append(errs, "SUPABASE_URL and SUPABASE_SECRET_KEY are required in production (local disk media fallback is disabled)")
-	}
-	if strings.TrimSpace(cfg.ClerkJWKSURL) == "" || strings.TrimSpace(cfg.ClerkIssuer) == "" {
-		errs = append(errs, "CLERK_JWKS_URL and CLERK_ISSUER are required in production")
-	}
-
-	origins := splitNonEmptyCSV(cfg.RawCORSOrigins)
-	if len(origins) == 0 {
-		errs = append(errs, "CORS_ALLOWED_ORIGINS must be explicitly set in production")
-	} else {
-		hasNonLocalOrigin := false
-		for _, origin := range origins {
-			if origin == "*" {
-				errs = append(errs, "CORS_ALLOWED_ORIGINS must not contain '*' in production")
-				continue
-			}
-			parsed, err := url.Parse(origin)
-			if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-				errs = append(errs, fmt.Sprintf("CORS_ALLOWED_ORIGINS contains invalid origin %q", origin))
-				continue
-			}
-			host := strings.ToLower(parsed.Hostname())
-			if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-				hasNonLocalOrigin = true
-			}
-		}
-		if !hasNonLocalOrigin {
-			errs = append(errs, "CORS_ALLOWED_ORIGINS must include at least one non-localhost origin in production")
-		}
-	}
-
-	if len(errs) > 0 {
-		return errors.New(strings.Join(errs, "; "))
-	}
-	return nil
 }
 
 func runHealthcheck(ctx context.Context, healthURL string) error {
@@ -96,183 +47,186 @@ func runHealthcheck(ctx context.Context, healthURL string) error {
 	return nil
 }
 
+type httpGraceServer struct {
+	srv *http.Server
+}
+
+func (h *httpGraceServer) Name() string { return "http" }
+
+func (h *httpGraceServer) Start() error {
+	slog.Info("starting api server", "addr", h.srv.Addr)
+	err := h.srv.ListenAndServe()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (h *httpGraceServer) Shutdown(ctx context.Context) error {
+	slog.Info("draining api server")
+	return h.srv.Shutdown(ctx)
+}
+
 func main() {
-	healthcheckFlag := flag.Bool("healthcheck", false, "run HTTP healthcheck against local /healthz endpoint and exit")
+	healthcheckFlag := flag.Bool("healthcheck", false, "run HTTP healthcheck against local probe endpoint and exit")
+	probeFlag := flag.String("probe", "ready", "probe target for -healthcheck: ready (/readyz) or live (/healthz)")
 	flag.Parse()
 
-	port := envOrDefault("PORT", "8080")
 	if *healthcheckFlag {
+		port := strings.TrimSpace(os.Getenv("PORT"))
+		if port == "" {
+			port = "8080"
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		if err := runHealthcheck(ctx, "http://127.0.0.1:"+port+"/healthz"); err != nil {
+		probeURL := "http://127.0.0.1:" + port + probePathForFlag(*probeFlag)
+		if err := runHealthcheck(ctx, probeURL); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
 		os.Exit(0)
 	}
 
-	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	slog.SetDefault(logger)
+	cfg, err := config.InitConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
+		os.Exit(1)
+	}
 
 	ctx := context.Background()
 
-	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
-	if dbURL == "" {
-		logger.Error("DATABASE_URL is required (set a Supabase or local PostgreSQL connection URL)")
-		os.Exit(1)
-	}
-	rawCORS := strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS"))
-	allowedOrigins := splitNonEmptyCSV(envOrDefault("CORS_ALLOWED_ORIGINS", "http://localhost:3000"))
-	trustedProxies := splitNonEmptyCSV(os.Getenv("TRUSTED_PROXIES"))
-	authorizedParties := splitNonEmptyCSV(os.Getenv("CLERK_AUTHORIZED_PARTIES"))
-	supabaseURL := strings.TrimSpace(os.Getenv("SUPABASE_URL"))
-	supabaseSecretKey := strings.TrimSpace(os.Getenv("SUPABASE_SECRET_KEY"))
-	clerkJWKSURL := strings.TrimSpace(os.Getenv("CLERK_JWKS_URL"))
-	clerkIssuer := strings.TrimSpace(os.Getenv("CLERK_ISSUER"))
-
-	cfg := runtimeConfig{
-		AppEnv:            strings.TrimSpace(os.Getenv("APP_ENV")),
-		Port:              port,
-		DatabaseURL:       dbURL,
-		RawCORSOrigins:    rawCORS,
-		AllowedOrigins:    allowedOrigins,
-		TrustedProxies:    trustedProxies,
-		AuthorizedParties: authorizedParties,
-		SupabaseURL:       supabaseURL,
-		SupabaseSecretKey: supabaseSecretKey,
-		ClerkJWKSURL:      clerkJWKSURL,
-		ClerkIssuer:       clerkIssuer,
-	}
-	if err := validateProductionConfig(cfg); err != nil {
-		logger.Error("invalid production configuration", "error", err)
-		os.Exit(1)
-	}
-	rateLimit := 10
-	if rawLimit := os.Getenv("UPLOAD_RATE_LIMIT_PER_MIN"); rawLimit != "" {
-		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
-			rateLimit = n
-		}
-	}
-	rsvpRateLimit := 20
-	if rawLimit := os.Getenv("RSVP_RATE_LIMIT_PER_MIN"); rawLimit != "" {
-		if n, err := strconv.Atoi(rawLimit); err == nil && n > 0 {
-			rsvpRateLimit = n
-		}
-	}
-
-	st, err := store.Open(ctx, dbURL)
+	logServer, err := telemetry.InitLog(ctx, telemetry.LogConfig{
+		Level:           cfg.Log.Level,
+		Instrumentation: cfg.Log.Instrumentation,
+		ServiceName:     cfg.App.ServiceName,
+		OtelEnabled:     cfg.Log.Otel.Enabled,
+	})
 	if err != nil {
-		logger.Error("failed to open store", "error", err)
+		fmt.Fprintf(os.Stderr, "init logger: %v\n", err)
 		os.Exit(1)
 	}
-	defer st.Close()
+
+	if cfg.IsProduction() && telemetry.IsDebugEnabled() {
+		slog.Warn("DEBUG logging is enabled in production; HTTP audit logs will not redact payloads")
+	}
+
+	if cfg.Database.URL == "" {
+		slog.Error("DATABASE_URL is required (set a Supabase or local PostgreSQL connection URL)")
+		os.Exit(1)
+	}
+	if err := cfg.ValidateProduction(); err != nil {
+		slog.Error("invalid production configuration", "error", err)
+		os.Exit(1)
+	}
+
+	tracerServer, err := telemetry.InitTracer(ctx, telemetry.TracerConfig{
+		ServiceName: cfg.App.ServiceName,
+		Enabled:     cfg.Otel.Enabled,
+	})
+	if err != nil {
+		slog.Error("failed to initialize tracer", "error", err)
+		os.Exit(1)
+	}
+
+	st, err := store.Open(ctx, cfg.Database.URL)
+	if err != nil {
+		slog.Error("failed to open store", "error", err)
+		os.Exit(1)
+	}
 
 	var (
 		mediaStore    media.ObjectStore
 		localMediaDir string
 	)
-	if supabaseURL != "" || supabaseSecretKey != "" {
+	if cfg.Media.SupabaseURL != "" || cfg.Media.SupabaseSecretKey != "" {
 		sbStore, err := media.NewSupabaseStore(media.SupabaseConfig{
-			ProjectURL:    supabaseURL,
-			SecretKey:     supabaseSecretKey,
-			BucketName:    envOrDefault("SUPABASE_STORAGE_BUCKET", "service-postcard-media"),
-			PublicBaseURL: strings.TrimSpace(os.Getenv("SUPABASE_PUBLIC_BASE_URL")),
+			ProjectURL:    cfg.Media.SupabaseURL,
+			SecretKey:     cfg.Media.SupabaseSecretKey,
+			BucketName:    cfg.Media.SupabaseStorageBucket,
+			PublicBaseURL: cfg.Media.SupabasePublicBaseURL,
 		})
 		if err != nil {
-			logger.Error("failed to initialize Supabase Storage store", "error", err)
+			slog.Error("failed to initialize Supabase Storage store", "error", err)
 			os.Exit(1)
 		}
 		mediaStore = sbStore
-		logger.Info("configured Supabase Storage media store")
+		slog.Info("configured Supabase Storage media store")
 	} else {
-		localMediaDir = envOrDefault("LOCAL_MEDIA_DIR", "./data/uploads")
-		localBaseURL := envOrDefault("LOCAL_MEDIA_BASE_URL", "http://localhost:"+port+"/media")
-		diskStore, err := media.NewLocalDiskStore(localMediaDir, localBaseURL)
+		localMediaDir = cfg.Media.LocalDir
+		diskStore, err := media.NewLocalDiskStore(localMediaDir, cfg.LocalMediaBaseURL())
 		if err != nil {
-			logger.Error("failed to initialize local media store", "error", err)
+			slog.Error("failed to initialize local media store", "error", err)
 			os.Exit(1)
 		}
 		mediaStore = diskStore
-		logger.Info("Supabase Storage credentials not set; using local disk media store", "dir", localMediaDir)
+		slog.Info("Supabase Storage credentials not set; using local disk media store", "dir", localMediaDir)
 	}
 
 	var tokenVerifier httpapi.TokenVerifier
-	if clerkJWKSURL != "" {
+	if cfg.Clerk.JWKSURL != "" {
 		v, err := httpapi.NewJWKSVerifier(httpapi.JWKSConfig{
-			JWKSURL:           clerkJWKSURL,
-			Issuer:            clerkIssuer,
-			AuthorizedParties: authorizedParties,
+			JWKSURL:           cfg.Clerk.JWKSURL,
+			Issuer:            cfg.Clerk.Issuer,
+			AuthorizedParties: cfg.AuthorizedPartiesList(),
 		})
 		if err != nil {
-			logger.Error("failed to initialize Clerk JWKS verifier", "error", err)
+			slog.Error("failed to initialize Clerk JWKS verifier", "error", err)
 			os.Exit(1)
 		}
 		tokenVerifier = v
-		logger.Info("configured Clerk JWKS verifier", "jwksUrl", clerkJWKSURL)
+		slog.Info("configured Clerk JWKS verifier", "jwksUrl", cfg.Clerk.JWKSURL)
 	} else {
-		logger.Warn("CLERK_JWKS_URL not set; protected endpoints will reject bearer tokens")
+		slog.Warn("CLERK_JWKS_URL not set; protected endpoints will reject bearer tokens")
 	}
 
+	var draining atomic.Bool
 	router := httpapi.NewRouter(httpapi.Config{
-		Store:           st,
-		MediaStore:      mediaStore,
-		TokenVerifier:   tokenVerifier,
-		LocalMediaDir:   localMediaDir,
-		AllowedOrigins:  allowedOrigins,
-		TrustedProxies:  trustedProxies,
-		UploadRateLimit: rateLimit,
-		UploadWindow:    time.Minute,
-		RSVPRateLimit:   rsvpRateLimit,
-		RSVPWindow:      time.Minute,
+		Store:             st,
+		MediaStore:        mediaStore,
+		TokenVerifier:     tokenVerifier,
+		LocalMediaDir:     localMediaDir,
+		AllowedOrigins:    cfg.AllowedOriginsList(),
+		TrustedProxies:    cfg.TrustedProxiesList(),
+		UploadRateLimit:   cfg.RateLimit.UploadPerMin,
+		UploadWindow:      time.Minute,
+		RSVPRateLimit:     cfg.RateLimit.RSVPPerMin,
+		RSVPWindow:        time.Minute,
+		AuditMaxBodyBytes: cfg.Log.Audit.MaxBodyBytes,
+		AuditRedactFields: cfg.Log.Audit.RedactFields,
+		Draining:          &draining,
 	})
 
-	srv := &http.Server{
-		Addr:              ":" + port,
-		Handler:           router,
-		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+	httpSrv := &httpGraceServer{
+		srv: &http.Server{
+			Addr:              cfg.Server.Address + ":" + cfg.Server.Port,
+			Handler:           router,
+			ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
+			ReadTimeout:       cfg.Server.ReadTimeout,
+			WriteTimeout:      cfg.Server.WriteTimeout,
+			IdleTimeout:       cfg.Server.IdleTimeout,
+		},
 	}
 
-	go func() {
-		logger.Info("starting api server", "addr", srv.Addr)
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("server listen failed", "error", err)
-			os.Exit(1)
-		}
-	}()
+	dbCloser := grace.NewCloser("postgres", func(context.Context) error {
+		slog.Info("closing postgres connection pool")
+		return st.Close()
+	})
 
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
+	// Ordered shutdown: drain /readyz -> HTTP -> Postgres -> OTel Tracer -> OTel Logger
+	app := grace.New(
+		cfg.Grace.ShutdownTimeout,
+		httpSrv,
+		dbCloser,
+		tracerServer,
+		logServer,
+	).WithOnShutdown(func() {
+		draining.Store(true)
+	})
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	logger.Info("shutting down api server")
-	if err := srv.Shutdown(shutdownCtx); err != nil {
-		logger.Error("graceful shutdown failed", "error", err)
+	if err := app.Run(); err != nil {
+		slog.Error("server exited with errors", "error", err)
+		os.Exit(1)
 	}
-}
 
-func envOrDefault(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func splitNonEmptyCSV(raw string) []string {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	parts := strings.Split(raw, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if trimmed := strings.TrimSpace(p); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
+	slog.Info("server exited gracefully")
 }

@@ -170,7 +170,19 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
-func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) error {
+// PingContext verifies the underlying PostgreSQL connection pool is reachable.
+func (s *Store) PingContext(ctx context.Context) (retErr error) {
+	ctx, span := startDBSpan(ctx, "Ping")
+	defer func() { endDBSpan(span, retErr) }()
+	if s == nil || s.db == nil {
+		return errors.New("database store is not initialized")
+	}
+	return s.db.PingContext(ctx)
+}
+
+func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) (retErr error) {
+	ctx, span := startDBSpan(ctx, "CreatePostcard")
+	defer func() { endDBSpan(span, retErr) }()
 	if p.CreatedAt.IsZero() {
 		p.CreatedAt = time.Now().UTC()
 	}
@@ -194,7 +206,9 @@ func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) error {
 	return nil
 }
 
-func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (*Postcard, error) {
+func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (_ *Postcard, retErr error) {
+	ctx, span := startDBSpan(ctx, "GetPostcardBySlug")
+	defer func() { endDBSpan(span, retErr) }()
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, mode, theme_json, content_json, photo_url, owner_user_id, host_token_hash, created_at
@@ -244,7 +258,9 @@ func (s *Store) ListAllPostcards(ctx context.Context) ([]PostcardWithSummary, er
 	return s.listPostcardsWithSummary(ctx, "")
 }
 
-func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string, args ...any) ([]PostcardWithSummary, error) {
+func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string, args ...any) (_ []PostcardWithSummary, retErr error) {
+	ctx, span := startDBSpan(ctx, "ListPostcards")
+	defer func() { endDBSpan(span, retErr) }()
 	query := `
 		SELECT
 			p.id, p.slug, p.mode, p.theme_json, p.content_json, p.photo_url, p.owner_user_id, p.host_token_hash, p.created_at,
@@ -304,7 +320,9 @@ func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string
 	return out, nil
 }
 
-func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) error {
+func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) (retErr error) {
+	ctx, span := startDBSpan(ctx, "CreateRSVP")
+	defer func() { endDBSpan(span, retErr) }()
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = time.Now().UTC()
 	}
@@ -325,7 +343,9 @@ func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) error {
 	return nil
 }
 
-func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (int, error) {
+func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (_ int, retErr error) {
+	ctx, span := startDBSpan(ctx, "CountRSVPs")
+	defer func() { endDBSpan(span, retErr) }()
 	var count int
 	if err := s.db.QueryRowContext(
 		ctx,
@@ -337,7 +357,9 @@ func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (
 	return count, nil
 }
 
-func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) ([]RSVP, error) {
+func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) (_ []RSVP, retErr error) {
+	ctx, span := startDBSpan(ctx, "ListRSVPs")
+	defer func() { endDBSpan(span, retErr) }()
 	rows, err := s.db.QueryContext(
 		ctx,
 		`SELECT id, postcard_id, guest_name, status, note, created_at

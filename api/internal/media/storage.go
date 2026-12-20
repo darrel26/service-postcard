@@ -13,6 +13,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 const (
@@ -82,7 +87,10 @@ func NewSupabaseStore(cfg SupabaseConfig) (*SupabaseStore, error) {
 
 	client := cfg.HTTPClient
 	if client == nil {
-		client = &http.Client{Timeout: defaultSupabaseHTTPTimeout}
+		client = &http.Client{
+			Timeout:   defaultSupabaseHTTPTimeout,
+			Transport: otelhttp.NewTransport(http.DefaultTransport),
+		}
 	}
 
 	return &SupabaseStore{
@@ -95,8 +103,19 @@ func NewSupabaseStore(cfg SupabaseConfig) (*SupabaseStore, error) {
 }
 
 func (s *SupabaseStore) Put(ctx context.Context, key string, data []byte, contentType string) (string, error) {
+	ctx, span := otel.Tracer("service-postcard/media").Start(ctx, "media.SupabaseStore.Put",
+		trace.WithSpanKind(trace.SpanKindClient),
+		trace.WithAttributes(
+			attribute.String("storage.bucket", s.bucket),
+			attribute.Int("storage.bytes", len(data)),
+		),
+	)
+	defer span.End()
+
 	escapedKey, err := cleanAndEscapeObjectKey(key)
 	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
 		return "", err
 	}
 

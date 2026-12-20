@@ -133,11 +133,20 @@ export interface CatalogResponse {
   fonts: CatalogFont[];
 }
 
+export interface ApiEnvelope<T = unknown> {
+  trace_id: string;
+  timestamp: string;
+  message: string;
+  data?: T;
+}
+
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  traceId?: string;
+  constructor(status: number, message: string, traceId?: string) {
     super(message);
     this.status = status;
+    this.traceId = traceId;
   }
 }
 
@@ -190,14 +199,29 @@ async function parseResponse<T>(res: Response): Promise<T> {
     }
   }
   if (!res.ok) {
+    const obj =
+      parsed && typeof parsed === "object"
+        ? (parsed as Record<string, unknown>)
+        : null;
     const msg =
-      parsed &&
-      typeof parsed === "object" &&
-      "error" in parsed &&
-      typeof (parsed as { error: unknown }).error === "string"
-        ? (parsed as { error: string }).error
-        : `Request failed with status ${res.status}`;
-    throw new ApiError(res.status, msg);
+      obj && typeof obj.message === "string" && obj.message.length > 0
+        ? obj.message
+        : obj && typeof obj.error === "string" && obj.error.length > 0
+          ? obj.error
+          : `Request failed with status ${res.status}`;
+    const traceId =
+      obj && typeof obj.trace_id === "string" && obj.trace_id.length > 0
+        ? obj.trace_id
+        : res.headers.get("X-Trace-Id") || undefined;
+    throw new ApiError(res.status, msg, traceId);
+  }
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    "trace_id" in parsed &&
+    "message" in parsed
+  ) {
+    return (parsed as ApiEnvelope<T>).data as T;
   }
   return parsed as T;
 }

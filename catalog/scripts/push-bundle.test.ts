@@ -312,6 +312,17 @@ describe("pushBundle", () => {
     };
     let seq = 1;
 
+    const envelope = (data: unknown, status = 200) =>
+      Response.json(
+        {
+          trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+          timestamp: "2026-12-20T12:00:00Z",
+          message: "success",
+          data,
+        },
+        { status }
+      );
+
     const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(String(input));
       const method = init?.method ?? "GET";
@@ -322,39 +333,39 @@ describe("pushBundle", () => {
 
       if (method === "POST" && path.startsWith("/api/v1/admin/uploads/")) {
         const id = seq++;
-        return Response.json(
+        return envelope(
           {
             url: `https://media.example.com/assets/${id}.bin`,
             contentType: "application/octet-stream",
             width: 512,
             height: 512,
           },
-          { status: 201 }
+          201
         );
       }
 
       if (method === "GET" && path === "/api/v1/admin/fonts") {
-        return Response.json({ fonts: db.fonts });
+        return envelope({ fonts: db.fonts });
       }
       if (method === "POST" && path === "/api/v1/admin/fonts") {
         const rec = { id: `font-${seq++}`, slug: parsedBody.slug };
         db.fonts.push(rec);
-        return Response.json(rec, { status: 201 });
+        return envelope(rec, 201);
       }
       if (method === "PUT" && path.startsWith("/api/v1/admin/fonts/")) {
-        return Response.json({ id: path.split("/").pop(), ...parsedBody });
+        return envelope({ id: path.split("/").pop(), ...parsedBody });
       }
 
       if (method === "GET" && path === "/api/v1/admin/sticker-packs") {
-        return Response.json({ stickerPacks: db.packs });
+        return envelope({ stickerPacks: db.packs });
       }
       if (method === "POST" && path === "/api/v1/admin/sticker-packs") {
         const rec = { id: `pack-${seq++}`, slug: parsedBody.slug, stickers: [] };
         db.packs.push(rec);
-        return Response.json(rec, { status: 201 });
+        return envelope(rec, 201);
       }
       if (method === "PUT" && path.startsWith("/api/v1/admin/sticker-packs/")) {
-        return Response.json({ id: path.split("/").pop(), ...parsedBody });
+        return envelope({ id: path.split("/").pop(), ...parsedBody });
       }
       if (
         method === "POST" &&
@@ -365,25 +376,25 @@ describe("pushBundle", () => {
         const pack = db.packs.find((p) => p.id === packId)!;
         const st = { id: `st-${seq++}`, label: parsedBody.label };
         pack.stickers.push(st);
-        return Response.json(st, { status: 201 });
+        return envelope(st, 201);
       }
       if (method === "PUT" && path.startsWith("/api/v1/admin/stickers/")) {
-        return Response.json({ id: path.split("/").pop(), ...parsedBody });
+        return envelope({ id: path.split("/").pop(), ...parsedBody });
       }
       if (method === "DELETE" && path.startsWith("/api/v1/admin/stickers/")) {
         return new Response(null, { status: 204 });
       }
 
       if (method === "GET" && path === "/api/v1/admin/themes") {
-        return Response.json({ themes: db.themes });
+        return envelope({ themes: db.themes });
       }
       if (method === "POST" && path === "/api/v1/admin/themes") {
         const rec = { id: `theme-${seq++}`, slug: parsedBody.slug };
         db.themes.push(rec);
-        return Response.json(rec, { status: 201 });
+        return envelope(rec, 201);
       }
       if (method === "PUT" && path.startsWith("/api/v1/admin/themes/")) {
-        return Response.json({ id: path.split("/").pop(), ...parsedBody });
+        return envelope({ id: path.split("/").pop(), ...parsedBody });
       }
 
       return new Response("Not found", { status: 404 });

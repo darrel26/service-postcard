@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -29,8 +30,11 @@ type Config struct {
 	UploadWindow     time.Duration
 	RSVPRateLimit    int
 	RSVPWindow       time.Duration
-	MaxRSVPsPersonal int
-	MaxRSVPsGroup    int
+	MaxRSVPsPersonal  int
+	MaxRSVPsGroup     int
+	AuditMaxBodyBytes int
+	AuditRedactFields []string
+	Draining          *atomic.Bool
 }
 
 type PostcardContent struct {
@@ -74,22 +78,21 @@ type uploadResponse struct {
 	Height      int    `json:"height"`
 }
 
-type errorResponse struct {
-	Error string `json:"error"`
-}
-
 type server struct {
-	store            *store.Store
-	mediaStore       media.ObjectStore
-	tokenVerifier    TokenVerifier
-	localMediaDir    string
-	allowedOrigins   map[string]bool
-	allowAllOrigin   bool
-	trustedProxies   []netip.Prefix
-	uploadLimiter    *IPRateLimiter
-	rsvpLimiter      *IPRateLimiter
-	maxRSVPsPersonal int
-	maxRSVPsGroup    int
+	store             *store.Store
+	mediaStore        media.ObjectStore
+	tokenVerifier     TokenVerifier
+	localMediaDir     string
+	allowedOrigins    map[string]bool
+	allowAllOrigin    bool
+	trustedProxies    []netip.Prefix
+	uploadLimiter     *IPRateLimiter
+	rsvpLimiter       *IPRateLimiter
+	maxRSVPsPersonal  int
+	maxRSVPsGroup     int
+	auditMaxBodyBytes int
+	auditRedactFields map[string]bool
+	draining          *atomic.Bool
 }
 
 // NewRouter constructs the HTTP handler for the service-postcard API.
@@ -125,22 +128,31 @@ func NewRouter(cfg Config) http.Handler {
 		maxGroup = 500
 	}
 
+	auditMaxBody := cfg.AuditMaxBodyBytes
+	if auditMaxBody <= 0 {
+		auditMaxBody = defaultAuditMaxBodyBytes
+	}
+
 	s := &server{
-		store:            cfg.Store,
-		mediaStore:       cfg.MediaStore,
-		tokenVerifier:    cfg.TokenVerifier,
-		localMediaDir:    cfg.LocalMediaDir,
-		allowedOrigins:   origins,
-		allowAllOrigin:   allowAll,
-		trustedProxies:   parseTrustedProxies(cfg.TrustedProxies),
-		uploadLimiter:    NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
-		rsvpLimiter:      NewIPRateLimiter(rsvpLimit, rsvpWindow),
-		maxRSVPsPersonal: maxPersonal,
-		maxRSVPsGroup:    maxGroup,
+		store:             cfg.Store,
+		mediaStore:        cfg.MediaStore,
+		tokenVerifier:     cfg.TokenVerifier,
+		localMediaDir:     cfg.LocalMediaDir,
+		allowedOrigins:    origins,
+		allowAllOrigin:    allowAll,
+		trustedProxies:    parseTrustedProxies(cfg.TrustedProxies),
+		uploadLimiter:     NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
+		rsvpLimiter:       NewIPRateLimiter(rsvpLimit, rsvpWindow),
+		maxRSVPsPersonal:  maxPersonal,
+		maxRSVPsGroup:     maxGroup,
+		auditMaxBodyBytes: auditMaxBody,
+		auditRedactFields: buildRedactFieldSet(cfg.AuditRedactFields),
+		draining:          cfg.Draining,
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
+	mux.HandleFunc("GET /readyz", s.handleReady)
 	mux.HandleFunc("GET /api/v1/catalog", s.handleGetCatalog)
 
 	// Authenticated partyholder routes
@@ -181,31 +193,6 @@ func NewRouter(cfg Config) http.Handler {
 	}
 
 	return s.withMiddleware(mux)
-}
-
-func (s *server) withMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-
-		origin := r.Header.Get("Origin")
-		if origin != "" && (s.allowAllOrigin || s.allowedOrigins[origin]) {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Set("Vary", "Origin")
-			w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
-			w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Host-Token")
-		}
-
-		if r.Method == http.MethodOptions {
-			w.WriteHeader(http.StatusNoContent)
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	})
-}
-
-func (s *server) handleHealth(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (s *server) handleCreatePostcard(w http.ResponseWriter, r *http.Request) {
@@ -512,7 +499,7 @@ func (s *server) handleUpload(w http.ResponseWriter, r *http.Request) {
 		reader = r.Body
 	}
 
-	sanitized, err := media.ReadAndSanitize(reader)
+	sanitized, err := media.ReadAndSanitizeContext(r.Context(), reader)
 	if err != nil {
 		var maxBytesErr *http.MaxBytesError
 		switch {
@@ -660,14 +647,4 @@ func (s *server) extractClientIP(r *http.Request) string {
 		}
 	}
 	return remoteIP
-}
-
-func writeJSON(w http.ResponseWriter, status int, payload any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeError(w http.ResponseWriter, status int, msg string) {
-	writeJSON(w, status, errorResponse{Error: msg})
 }

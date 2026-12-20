@@ -793,7 +793,7 @@ func (s *server) handleAdminUploadImage(w http.ResponseWriter, r *http.Request) 
 	}
 	defer cleanup()
 
-	sanitized, err := media.ReadAndSanitize(reader)
+	sanitized, err := media.ReadAndSanitizeContext(r.Context(), reader)
 	if err != nil {
 		writeImageSanitizeError(w, err)
 		return

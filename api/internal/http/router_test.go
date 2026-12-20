@@ -109,9 +109,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 	}
 
 	var created createPostcardResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
-		t.Fatalf("decode create response: %v", err)
-	}
+	decodeEnvelopeData(t, rec.Body.Bytes(), &created)
 	if created.Slug == "" || created.HostToken == "" {
 		t.Fatalf("expected slug and hostToken, got %+v", created)
 	}
@@ -171,9 +169,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 		t.Fatalf("expected 200 for valid host token, got %d: %s", authRec.Code, authRec.Body.String())
 	}
 	var managed managePostcardResponse
-	if err := json.Unmarshal(authRec.Body.Bytes(), &managed); err != nil {
-		t.Fatalf("decode manage response: %v", err)
-	}
+	decodeEnvelopeData(t, authRec.Body.Bytes(), &managed)
 	if managed.Summary.Going != 1 || len(managed.RSVPs) != 1 || managed.RSVPs[0].Note != "Count me in!" {
 		t.Fatalf("unexpected manage payload: %+v", managed)
 	}
@@ -210,7 +206,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 		t.Fatalf("expected 201 for group postcard, got %d", groupRec.Code)
 	}
 	var groupCreated createPostcardResponse
-	_ = json.Unmarshal(groupRec.Body.Bytes(), &groupCreated)
+	decodeEnvelopeData(t, groupRec.Body.Bytes(), &groupCreated)
 
 	for _, payload := range []string{
 		`{"guestName":"Maya","status":"going","note":"Bringing dessert"}`,
@@ -239,7 +235,7 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 		t.Fatalf("expected 200 for group manage via X-Host-Token header, got %d", groupManageRec.Code)
 	}
 	var groupManaged managePostcardResponse
-	_ = json.Unmarshal(groupManageRec.Body.Bytes(), &groupManaged)
+	decodeEnvelopeData(t, groupManageRec.Body.Bytes(), &groupManaged)
 	if groupManaged.Summary.Total != 3 || groupManaged.Summary.Going != 1 || groupManaged.Summary.Maybe != 1 || groupManaged.Summary.Declined != 1 {
 		t.Fatalf("unexpected group summary: %+v", groupManaged.Summary)
 	}
@@ -334,7 +330,7 @@ func TestUploadHandlerSecurityAndRateLimit(t *testing.T) {
 		t.Fatalf("expected 201 for valid JPEG, got %d: %s", jpgRec.Code, jpgRec.Body.String())
 	}
 	var upResp uploadResponse
-	_ = json.Unmarshal(jpgRec.Body.Bytes(), &upResp)
+	decodeEnvelopeData(t, jpgRec.Body.Bytes(), &upResp)
 	if !strings.HasPrefix(upResp.URL, "https://media.postcard.example/uploads/") || strings.Contains(upResp.URL, "passwd") {
 		t.Fatalf("unexpected upload URL: %s", upResp.URL)
 	}
@@ -385,9 +381,7 @@ func TestCatalogAdminRBACAndCRUD(t *testing.T) {
 		t.Fatalf("expected 200 on catalog, got %d", catRec.Code)
 	}
 	var cat catalogResponse
-	if err := json.Unmarshal(catRec.Body.Bytes(), &cat); err != nil {
-		t.Fatalf("decode catalog: %v", err)
-	}
+	decodeEnvelopeData(t, catRec.Body.Bytes(), &cat)
 	if len(cat.Themes) != 6 || len(cat.Fonts) != 4 {
 		t.Fatalf("expected 6 themes & 4 fonts, got %d themes & %d fonts", len(cat.Themes), len(cat.Fonts))
 	}
@@ -421,7 +415,7 @@ func TestCatalogAdminRBACAndCRUD(t *testing.T) {
 		t.Fatalf("expected 201 creating pack, got %d: %s", packRec.Code, packRec.Body.String())
 	}
 	var pack store.StickerPack
-	_ = json.Unmarshal(packRec.Body.Bytes(), &pack)
+	decodeEnvelopeData(t, packRec.Body.Bytes(), &pack)
 
 	stkRec := httptest.NewRecorder()
 	h.ServeHTTP(stkRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs/"+pack.ID+"/stickers", strings.NewReader(`{
@@ -502,7 +496,7 @@ func TestEndToEndAdminCatalogToAttenderSnapshotPreservation(t *testing.T) {
 		t.Fatalf("create pack failed: %d %s", packRec.Code, packRec.Body.String())
 	}
 	var pack store.StickerPack
-	_ = json.Unmarshal(packRec.Body.Bytes(), &pack)
+	decodeEnvelopeData(t, packRec.Body.Bytes(), &pack)
 
 	stkRec := httptest.NewRecorder()
 	h.ServeHTTP(stkRec, withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/sticker-packs/"+pack.ID+"/stickers", strings.NewReader(`{
@@ -525,7 +519,7 @@ func TestEndToEndAdminCatalogToAttenderSnapshotPreservation(t *testing.T) {
 		t.Fatalf("create theme failed: %d %s", themeRec.Code, themeRec.Body.String())
 	}
 	var theme store.ThemeWorld
-	_ = json.Unmarshal(themeRec.Body.Bytes(), &theme)
+	decodeEnvelopeData(t, themeRec.Body.Bytes(), &theme)
 
 	// 2. Partyholder publishes a postcard mixing stickers on both front and back faces
 	createRec := httptest.NewRecorder()
@@ -547,7 +541,7 @@ func TestEndToEndAdminCatalogToAttenderSnapshotPreservation(t *testing.T) {
 		t.Fatalf("publish postcard failed: %d %s", createRec.Code, createRec.Body.String())
 	}
 	var created createPostcardResponse
-	_ = json.Unmarshal(createRec.Body.Bytes(), &created)
+	decodeEnvelopeData(t, createRec.Body.Bytes(), &created)
 
 	// 3. Anonymous attender views postcard and submits RSVP
 	rsvpRec := httptest.NewRecorder()

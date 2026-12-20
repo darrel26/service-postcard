@@ -137,11 +137,11 @@ DuckDNS does not support `CNAME` records or sub-subdomain `TXT` records, so Cadd
 
 Workflows (triggered on **`master`**):
 - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Runs `go vet`, `go test -race` (with Postgres service), `bun test`, and `bun run build` on PRs and pushes to `master`. Cancels stale in-progress runs per ref.
-- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Triggered automatically only after **`CI` succeeds** on a push to `master` (or manually via `workflow_dispatch`). Builds & pushes `api` + `web` images in parallel to GHCR (`<sha>` and `latest`), fetches `/api` and `/web` secrets from **Infisical via GitHub OIDC** (no Infisical credentials stored in GitHub), connects via Tailscale, ensures the `edge` Docker network exists, syncs `compose.prod.yaml` + `.env.api` + `.env.web` (`chmod 600`), restarts containers, prunes old images, and smoke-checks `/healthz` + `/api/v1/catalog`.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Triggered automatically only after **`CI` succeeds** on a push to `master` (or manually via `workflow_dispatch`). Builds & pushes `api` + `web` images in parallel to GHCR (`<sha>` and `latest`), fetches `/api` and `/web` secrets from **Infisical via GitHub OIDC** (no Infisical credentials stored in GitHub), connects via Tailscale, ensures the `edge` Docker network exists, syncs `compose.prod.yaml` + `.env.api` + `.env.web` (`chmod 600`), restarts containers, verifies `postcard-api` reaches Docker `healthy` status via the internal `/readyz` probe, prunes old images, and smoke-checks public `/healthz` + `/api/v1/catalog`.
 
 ### A. Infisical Setup (One-Time)
 1. Create a project in [Infisical](https://app.infisical.com) with a **`prod`** environment and two folders:
-   - **`/api`** — `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), plus any future backend secrets.
+   - **`/api`** — `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), plus optional observability vars (`LOG_LEVEL`, `OTEL_ENABLED`, `OTEL_LOG_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`). All values are interpolated into `/app/etc/conf.yaml` via `${VAR}` / `${VAR:-default}` placeholders.
    - **`/web`** — `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PROXY_URL` *(when proxying Clerk via Caddy `/__clerk`)*, plus any future frontend secrets.
 2. Under **Access Control → Machine Identities**, create an identity (e.g., `service-postcard-deploy`):
    - Add **OIDC Auth** with:
@@ -174,8 +174,18 @@ Configure only CI/VPS plumbing in **Settings → Environments → `production`**
 
 ---
 
-## 5. Day-2 Operations
+## 5. Day-2 Operations & Observability
 
+- **Probes & Ordered Shutdown**:
+  - `GET /healthz` is the **public liveness** probe (no DB I/O; proxied by Caddy).
+  - `GET /readyz` is the **internal readiness** probe (verifies Postgres connectivity and non-draining state; used by Docker `HEALTHCHECK` via `/app/server -healthcheck` and verified by `deploy.yml`, never exposed through Caddy).
+  - On `SIGTERM`, `grace` flips `/readyz` to `503`, drains in-flight HTTP requests, closes Postgres, and flushes OTel providers last.
+- **Structured Audit Logs & Fluent Bit**:
+  - `postcard-api` writes single-line JSON logs to `stdout` (`event: "http.audit"`, `trace_id`, `span_id`, `method`, `pattern`, `status`, `duration_ms`, `client_ip`, `user_id`, bounded `req_body`/`res_body`), ready for Docker `json-file` + Fluent Bit ingestion.
+  - At `LOG_LEVEL=info` (production default), sensitive headers (`Authorization`, `Cookie`, `X-Host-Token`, `X-Api-Key`) and configured JSON fields (`hostToken`, `token`, `secret`, `password`, `apiKey`) are redacted to `"[REDACTED]"`. Binary/multipart uploads are always omitted.
+- **OpenTelemetry (Local-First, OTLP-Ready)**:
+  - W3C `trace_id`/`span_id` generation and `X-Trace-Id` response headers work out of the box with `OTEL_ENABLED=false` (zero network overhead).
+  - To ship traces/logs to an OTLP collector later, set `OTEL_ENABLED=true` (and optionally `OTEL_LOG_ENABLED=true`) plus standard `OTEL_EXPORTER_OTLP_ENDPOINT` in Infisical `/api`.
 - **Rollback to a previous commit SHA** *(if GHCR packages are private, run `docker login ghcr.io` first; `<github-owner>` must be lowercase)*:
   ```bash
   cd /opt/service-postcard
@@ -192,7 +202,8 @@ Configure only CI/VPS plumbing in **Settings → Environments → `production`**
 
 ## 6. Pre-Launch Checklist
 
-- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/healthz` returns `{"status":"ok"}`
+- [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/healthz` returns `{"trace_id":"...","timestamp":"...","message":"success","data":{"status":"ok"}}`
+- [ ] `docker inspect --format='{{.State.Health.Status}}' postcard-api` reports `healthy` (backed by internal `/readyz`)
 - [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog` returns starter Theme Worlds and Fonts
 - [ ] `docker logs postcard-api` shows `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
 - [ ] Tencent Lighthouse Firewall exposes only `80`/`443` (`22`, `3000`, `8080` closed)

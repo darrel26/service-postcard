@@ -59,24 +59,35 @@ You should see:
 - `Go API ready at http://localhost:8080`
 - `Starting Next.js frontend at http://localhost:3000 ...`
 
-## 4. End-to-End Smoke Test Checklist
+## 4. Configuration, Observability & Response Contract
+
+- **Config (`viper` + `api/etc/conf.yaml`)**: Defaults live in [`api/etc/conf.yaml`](../api/etc/conf.yaml) using `${VAR}` and `${VAR:-default}` placeholders resolved from process environment variables and `api/.env` (`godotenv`). Set `CONFIG_PATH` to override the YAML directory (containers use `/app/etc`).
+- **Response Envelope (`snake_case`)**: All JSON API responses use `{ "trace_id", "timestamp", "message", "data" }` and echo `X-Trace-Id` in response headers. Both [`web/src/lib/api.ts`](../web/src/lib/api.ts) and [`catalog/scripts/push-bundle.ts`](../catalog/scripts/push-bundle.ts) unwrap `data` automatically and surface `trace_id` on errors.
+- **Local-First Tracing & Audit Logs**: `otelhttp` generates real W3C `trace_id`/`span_id` values locally even with `OTEL_ENABLED=false`. Audit logs (`event: "http.audit"`) are emitted as single-line JSON to `stdout`:
+  - `LOG_LEVEL=info` (default): redacts sensitive headers and JSON token/secret fields.
+  - `LOG_LEVEL=debug`: logs bounded JSON request/response bodies unredacted for local debugging (binary/multipart payloads are still omitted).
+
+## 5. End-to-End Smoke Test Checklist
 
 ### Public API Checks (`curl`)
 
 ```bash
-# 1. Health check
+# 1. Liveness & internal readiness probes
 curl -fsS http://localhost:8080/healthz
-# Expect: {"status":"ok"}
+# Expect: {"trace_id":"...","timestamp":"...","message":"success","data":{"status":"ok"}}
+
+curl -fsS http://localhost:8080/readyz
+# Expect: {"trace_id":"...","timestamp":"...","message":"success","data":{"status":"ready"}}
 
 # 2. Public catalog (seeded starter Theme Worlds, Fonts, Sticker Packs)
 curl -fsS http://localhost:8080/api/v1/catalog
-# Expect: JSON containing "themes" (6 starter themes), "fonts", and "stickerPacks"
+# Expect: JSON envelope with data.themes (6 starter themes), data.fonts, and data.stickerPacks
 
 # 3. Protected endpoint rejects unauthenticated calls
 curl -i -X POST http://localhost:8080/api/v1/postcards \
   -H "Content-Type: application/json" \
   -d '{"mode":"personal","content":{"title":"Test","message":"Hello"}}'
-# Expect: HTTP 401 Unauthorized
+# Expect: HTTP 401 Unauthorized with X-Trace-Id header and error envelope
 ```
 
 ### Browser Check
@@ -88,6 +99,6 @@ curl -i -X POST http://localhost:8080/api/v1/postcards \
 - [ ] Open `/manage/<slug>` while signed in as the creator (or via the legacy `?token=<hostToken>` link) and confirm the RSVP appears.
 - [ ] *(Admin user)* Open `/admin` and verify you can manage Fonts, Sticker Packs, and Theme Worlds (see [Admin Backoffice Guide](./admin-guide.md)).
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 All local development and production troubleshooting guides have been consolidated in the [Infrastructure Troubleshooting & Migration Runbook](./troubleshooting.md#45-local-development-troubleshooting).

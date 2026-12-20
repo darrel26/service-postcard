@@ -2,6 +2,7 @@ package media
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -10,6 +11,9 @@ import (
 	"io"
 	"net/http"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"golang.org/x/image/draw"
 	"golang.org/x/image/webp"
 )
@@ -55,6 +59,27 @@ const (
 	formatPNG  detectedFormat = "png"
 	formatWebP detectedFormat = "webp"
 )
+
+// ReadAndSanitizeContext wraps ReadAndSanitize in an OpenTelemetry child span
+// for CPU-bound image decode/resize/re-encode visibility.
+func ReadAndSanitizeContext(ctx context.Context, r io.Reader) (*SanitizedImage, error) {
+	_, span := otel.Tracer("service-postcard/media").Start(ctx, "media.SanitizeImage")
+	defer span.End()
+
+	res, err := ReadAndSanitize(r)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		return nil, err
+	}
+	span.SetAttributes(
+		attribute.String("image.content_type", res.ContentType),
+		attribute.Int("image.width", res.Width),
+		attribute.Int("image.height", res.Height),
+		attribute.Int("image.bytes", len(res.Data)),
+	)
+	return res, nil
+}
 
 // ReadAndSanitize reads up to MaxUploadBytes+1 from r and validates, decodes,
 // resizes (if needed), and re-encodes the image to strip EXIF and polyglot payloads.

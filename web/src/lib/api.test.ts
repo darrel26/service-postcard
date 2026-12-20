@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { getApiBaseUrl } from "./api";
+import { ApiError, getApiBaseUrl, getCatalog } from "./api";
 
 const originalWindow = globalThis.window;
+const originalFetch = globalThis.fetch;
 const originalApiBase = process.env.API_BASE_URL;
 const originalPublicApiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
 
@@ -15,6 +16,7 @@ function setWindow(value: unknown) {
 
 afterEach(() => {
   setWindow(originalWindow);
+  globalThis.fetch = originalFetch;
   if (originalApiBase === undefined) {
     delete process.env.API_BASE_URL;
   } else {
@@ -58,5 +60,44 @@ describe("getApiBaseUrl", () => {
     setWindow({});
     delete process.env.NEXT_PUBLIC_API_BASE_URL;
     expect(getApiBaseUrl()).toBe("http://localhost:8080");
+  });
+});
+
+describe("standardized envelope parsing", () => {
+  test("unwraps data from snake_case success envelope", async () => {
+    globalThis.fetch = (async () =>
+      Response.json({
+        trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+        timestamp: "2026-12-20T12:00:00Z",
+        message: "success",
+        data: { themes: [], stickerPacks: [], fonts: [] },
+      })) as unknown as typeof fetch;
+
+    const catalog = await getCatalog();
+    expect(catalog).toEqual({ themes: [], stickerPacks: [], fonts: [] });
+  });
+
+  test("throws ApiError with message and traceId from error envelope", async () => {
+    globalThis.fetch = (async () =>
+      Response.json(
+        {
+          trace_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          timestamp: "2026-12-20T12:00:00Z",
+          message: "catalog unavailable",
+        },
+        { status: 503 }
+      )) as unknown as typeof fetch;
+
+    let caught: unknown;
+    try {
+      await getCatalog();
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(ApiError);
+    const apiErr = caught as ApiError;
+    expect(apiErr.status).toBe(503);
+    expect(apiErr.message).toBe("catalog unavailable");
+    expect(apiErr.traceId).toBe("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
   });
 });

@@ -1142,11 +1142,30 @@ async function apiRequest<T>(
     }
   }
   if (!res.ok) {
+    const obj =
+      body && typeof body === "object"
+        ? (body as Record<string, unknown>)
+        : null;
     const msg =
-      body && typeof body === "object" && "error" in body
-        ? String((body as { error: unknown }).error)
-        : `HTTP ${res.status}`;
-    throw new Error(`${init.method ?? "GET"} ${url} failed (${res.status}): ${msg}`);
+      obj && typeof obj.message === "string" && obj.message.length > 0
+        ? obj.message
+        : obj && typeof obj.error === "string" && obj.error.length > 0
+          ? obj.error
+          : `HTTP ${res.status}`;
+    const traceId =
+      obj && typeof obj.trace_id === "string" && obj.trace_id.length > 0
+        ? obj.trace_id
+        : res.headers.get("X-Trace-Id") || "";
+    const traceSuffix = traceId ? ` [trace_id=${traceId}]` : "";
+    throw new Error(`${init.method ?? "GET"} ${url} failed (${res.status}): ${msg}${traceSuffix}`);
+  }
+  if (
+    body &&
+    typeof body === "object" &&
+    "trace_id" in body &&
+    "message" in body
+  ) {
+    return (body as { data?: T }).data as T;
   }
   return body as T;
 }

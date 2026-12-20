@@ -228,6 +228,22 @@ jobs:
             docker compose -f compose.prod.yaml pull
           GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
             docker compose -f compose.prod.yaml up -d --remove-orphans
+
+          # Verify internal container readiness (/readyz via Docker HEALTHCHECK)
+          for i in $(seq 1 30); do
+            STATUS="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' postcard-api)"
+            if [ "$STATUS" = "healthy" ]; then
+              echo "postcard-api internal readiness probe is healthy"
+              break
+            fi
+            if [ "$STATUS" = "unhealthy" ] || [ "$i" -eq 30 ]; then
+              echo "postcard-api readiness check failed (status: ${STATUS})" >&2
+              docker logs --tail 50 postcard-api >&2 || true
+              exit 1
+            fi
+            sleep 2
+          done
+
           docker image prune -f
           EOF
 
