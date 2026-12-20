@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "themes": [
+    {
+      "slug": "stillness-and-warmth",
+      "name": "Stillness & Warmth",
+      "tagline": "A gentle pause in the day, sent with no rush to reply",
+      "status": "published",
+      "sortOrder": 40,
+      "config": {
+        "surface": {
+          "deskBg": "#E6DFD5",
+          "cardBg": "#FAF6EF",
+          "cardBorder": "#D8CFC2",
+          "textPrimary": "#352E2A",
+          "textMuted": "#786D65",
+          "accentColor": "#B3745B",
+          "isDark": false
+        },
+        "envelope": {
+          "bodyBg": "#EFE8DE",
+          "flapBg": "#E2D9CC",
+          "borderColor": "#CFC5B7",
+          "sealBg": "#9E5E47",
+          "sealText": "#FAF6EF",
+          "stripeBorder": false,
+          "waxSealIconPath": "./assets/textures/wax-seal-crescent.png"
+        },
+        "layoutConfig": {
+          "frameShape": "editorial",
+          "innerBorder": "none",
+          "photoPlacement": "center",
+          "textureOverlayPath": "./assets/textures/cotton-paper-grain.png",
+          "textureOpacity": 0.1
+        },
+        "fontSlug": "serif-editorial",
+        "featuredPackSlugs": [],
+        "labels": {
+          "airMail": "NO RUSH",
+          "correspondence": "QUIET COMPANION",
+          "stampLabel": "STILLNESS",
+          "frontBadge": "REST HERE"
+        },
+        "ambientEffect": {
+          "kind": "soft-glow",
+          "color": "#D9A78A",
+          "intensity": 0.28
+        },
+        "audio": {
+          "kind": "uploaded",
+          "audioPath": "./assets/audio/soft-dusk-lofi.mp3",
+          "title": "Soft Dusk (Warm Lo-Fi Loop)"
+        },
+        "motionMood": "gentle"
+      }
+    }
+  ]
+}

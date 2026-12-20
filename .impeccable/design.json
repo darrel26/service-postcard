@@ -1,0 +1,278 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T10:19:00+07:00",
+  "title": "Design System: Postcard Studio",
+  "extensions": {
+    "colorMeta": {
+      "espresso-ink": {
+        "role": "primary",
+        "displayName": "Espresso Ink",
+        "canonical": "#29221d",
+        "tonalRamp": ["#191411", "#29221d", "#3f342c", "#594a3f", "#7a6759", "#a38f80", "#d1c4ba", "#f2ece7"]
+      },
+      "espresso-ink-hover": {
+        "role": "primary",
+        "displayName": "Espresso Ink Hover",
+        "canonical": "#3f342c",
+        "tonalRamp": ["#1f1915", "#302721", "#3f342c", "#5b4c41", "#7c6a5c", "#a69384", "#d3c6bc", "#f3ede8"]
+      },
+      "sealing-wax": {
+        "role": "primary",
+        "displayName": "Sealing Wax",
+        "canonical": "#a8382b",
+        "tonalRamp": ["#3d120d", "#631e16", "#872b20", "#a8382b", "#c75648", "#de857a", "#f0beb8", "#fae8e6"]
+      },
+      "brass-ochre": {
+        "role": "secondary",
+        "displayName": "Brass Ochre",
+        "canonical": "#8b6b4a",
+        "tonalRamp": ["#2e2216", "#4a3826", "#6b5238", "#8b6b4a", "#a88766", "#c4a98d", "#dfd0be", "#f5efe8"]
+      },
+      "parchment-linen": {
+        "role": "neutral",
+        "displayName": "Parchment Linen",
+        "canonical": "#f7f3eb",
+        "tonalRamp": ["#2b2721", "#474138", "#696154", "#8f8575", "#b5ab9b", "#d6cec0", "#ebe5d9", "#f7f3eb"]
+      },
+      "cotton-card": {
+        "role": "neutral",
+        "displayName": "Cotton Card",
+        "canonical": "#fcf9f2",
+        "tonalRamp": ["#2c2924", "#4a453d", "#6e675c", "#948c7f", "#bab2a5", "#dad4c9", "#f0ece3", "#fcf9f2"]
+      },
+      "desk-tint": {
+        "role": "neutral",
+        "displayName": "Desk Tint",
+        "canonical": "#efe7da",
+        "tonalRamp": ["#2b251d", "#483f33", "#6b5e4d", "#91816c", "#b5a590", "#d4c8b6", "#e6dccb", "#efe7da"]
+      },
+      "pure-paper": {
+        "role": "neutral",
+        "displayName": "Pure Paper",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#242424", "#404040", "#636363", "#878787", "#ababab", "#cfcfcf", "#ebebeb", "#ffffff"]
+      },
+      "hairline-sand": {
+        "role": "neutral",
+        "displayName": "Hairline Sand",
+        "canonical": "#dfd4c1",
+        "tonalRamp": ["#2b251c", "#473e30", "#695c48", "#8f7f66", "#b3a38a", "#cfc2ac", "#dfd4c1", "#f4efe6"]
+      },
+      "border-oat": {
+        "role": "neutral",
+        "displayName": "Border Oat",
+        "canonical": "#d9ccb8",
+        "tonalRamp": ["#2b241b", "#473c2e", "#695a46", "#8d7b63", "#b09e86", "#cabca8", "#d9ccb8", "#f3ede4"]
+      },
+      "muted-umber": {
+        "role": "neutral",
+        "displayName": "Muted Umber",
+        "canonical": "#6c5b4b",
+        "tonalRamp": ["#261f19", "#3d332a", "#54473a", "#6c5b4b", "#8c7a69", "#b0a091", "#d4cabf", "#f2eee9"]
+      },
+      "body-walnut": {
+        "role": "neutral",
+        "displayName": "Body Walnut",
+        "canonical": "#5d4f43",
+        "tonalRamp": ["#241e19", "#3b322a", "#5d4f43", "#786759", "#988778", "#baa99c", "#dad0c7", "#f3efeb"]
+      },
+      "rsvp-going": {
+        "role": "semantic",
+        "displayName": "RSVP Going",
+        "canonical": "#047857",
+        "tonalRamp": ["#042b20", "#064734", "#046046", "#047857", "#1e9975", "#5ec2a4", "#a8e0ce", "#e8f7f2"]
+      },
+      "rsvp-maybe": {
+        "role": "semantic",
+        "displayName": "RSVP Maybe",
+        "canonical": "#b45309",
+        "tonalRamp": ["#3b1a04", "#632d06", "#8c4007", "#b45309", "#d47528", "#e8a164", "#f5cfa9", "#fcf0e3"]
+      },
+      "rsvp-declined": {
+        "role": "semantic",
+        "displayName": "RSVP Declined",
+        "canonical": "#be123c",
+        "tonalRamp": ["#400614", "#6b0a22", "#960e30", "#be123c", "#db4265", "#ed7e97", "#f7bcc9", "#fce8ed"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display Serif",
+        "purpose": "Landing hero headline on /."
+      },
+      "headline": {
+        "displayName": "Page Headline",
+        "purpose": "Page titles on /dashboard and /manage/[slug] and RSVP stat totals."
+      },
+      "title": {
+        "displayName": "Card & Stationery Title",
+        "purpose": "Invitation card titles, studio wordmark, empty-state headers, and envelope addressee."
+      },
+      "body": {
+        "displayName": "UI Body",
+        "purpose": "Forms, helper descriptions, guest messages, and operational copy."
+      },
+      "label": {
+        "displayName": "Postal Eyebrow",
+        "purpose": "Uppercase wide-tracked section eyebrows, step labels, and postal stamps."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-whisper",
+        "value": "0 1px 2px rgba(41, 34, 29, 0.04)",
+        "purpose": "Subtle grounding for dashboard cards, response rows, and the studio form."
+      },
+      {
+        "name": "sheet-elevated",
+        "value": "0 10px 25px -5px rgba(41, 34, 29, 0.10)",
+        "purpose": "Post-publish QR sharing sheet and elevated focus dialogs."
+      },
+      {
+        "name": "envelope-lift",
+        "value": "0 20px 35px -10px rgba(41, 34, 29, 0.18)",
+        "purpose": "Physical shadow lifting the sealed envelope above the desk canvas."
+      },
+      {
+        "name": "wax-seal-emboss",
+        "value": "inset 0 2px 6px rgba(255,255,255,0.28), inset 0 -4px 8px rgba(0,0,0,0.28), 0 8px 20px rgba(0,0,0,0.24)",
+        "purpose": "Pressed lip and rim embossing on the interactive 80px wax seal medallion."
+      }
+    ],
+    "motion": [
+      {
+        "name": "paper-settle",
+        "value": "spring(stiffness: 180, damping: 24, mass: 0.9)",
+        "purpose": "Envelope entrance and gentle recession after unsealing."
+      },
+      {
+        "name": "card-flip",
+        "value": "spring(stiffness: 220, damping: 26, mass: 0.85)",
+        "purpose": "3D rotateY 180deg flip between postcard front and correspondence back."
+      },
+      {
+        "name": "wax-pop",
+        "value": "spring(stiffness: 460, damping: 18)",
+        "purpose": "Crisp hover, press, and break pop on the wax seal button."
+      },
+      {
+        "name": "stamp-thud",
+        "value": "spring(stiffness: 420, damping: 19)",
+        "purpose": "Sticker and stamp placement settle."
+      },
+      {
+        "name": "envelope-flap",
+        "value": "spring(stiffness: 160, damping: 22)",
+        "purpose": "Top envelope flap hinge opening (-180deg rotateX)."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast espresso ink pill for the primary call to action.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>New Postcard</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: none; border-radius: 9999px; background: #29221d; color: #f7f3eb; padding: 10px 20px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; font-size: 12px; font-weight: 500; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease; } .ds-btn-primary:hover { background: #3f342c; transform: scale(1.02); } .ds-btn-primary:active { transform: scale(0.98); } .ds-btn-primary:focus-visible { outline: 2px solid #8b6b4a; outline-offset: 2px; } .ds-icon { width: 14px; height: 14px; }"
+    },
+    {
+      "name": "Secondary Pill Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Paper-bordered pill for supporting navigation, link copying, and secondary actions.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Share Link</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #d9ccb8; border-radius: 9999px; background: #fcf9f2; color: #29221d; padding: 8px 16px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; font-size: 12px; font-weight: 500; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-secondary:hover { background: #ffffff; border-color: #c8baa0; } .ds-btn-secondary:active { background: #efe7da; } .ds-btn-secondary:focus-visible { outline: 2px solid #8b6b4a; outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Mode Switch",
+      "kind": "nav",
+      "refersTo": "segmented-control",
+      "description": "Binary invitation mode toggle (Personal 1-to-1 vs. Group 1-to-Many) in Postcard Studio.",
+      "html": "<div class=\"ds-segmented\" role=\"tablist\" aria-label=\"Invitation Mode\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-segmented-btn ds-segmented-active\">Personal (1-to-1)</button><button type=\"button\" role=\"tab\" aria-selected=\"false\" class=\"ds-segmented-btn\">Group (1-to-Many)</button></div>",
+      "css": ".ds-segmented { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px; border-radius: 12px; background: #efe7da; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; } .ds-segmented-btn { border: none; border-radius: 8px; padding: 8px 12px; font-size: 12px; font-weight: 500; color: #5d4f43; background: transparent; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; } .ds-segmented-btn:hover { color: #29221d; } .ds-segmented-btn:focus-visible { outline: 2px solid #8b6b4a; outline-offset: 2px; } .ds-segmented-active { background: #29221d; color: #f7f3eb; } .ds-segmented-active:hover { color: #f7f3eb; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "text-input",
+      "description": "Clean paper form input for postcard copy and shareable URLs.",
+      "html": "<label class=\"ds-field\"><span class=\"ds-field-label\">Postcard Title</span><input type=\"text\" class=\"ds-input\" value=\"Autumn Supper at Ours\" /></label>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; } .ds-field-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.18em; color: #6c5b4b; } .ds-input { width: 100%; box-sizing: border-box; border: 1px solid #d9ccb8; border-radius: 8px; background: #ffffff; color: #29221d; padding: 8px 12px; font-size: 14px; line-height: 1.5; transition: border-color 150ms ease; } .ds-input:hover { border-color: #b8a68e; } .ds-input:focus-visible { outline: 2px solid #8b6b4a; outline-offset: 1px; border-color: #8b6b4a; }"
+    },
+    {
+      "name": "Invitation Summary Card",
+      "kind": "card",
+      "refersTo": "stationery-card",
+      "description": "Cotton-paper card summarizing a sent postcard and its live RSVP counts on /dashboard.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-meta\"><span class=\"ds-chip\">GROUP</span><span class=\"ds-card-date\">Dec 20, 2026</span></div><h3 class=\"ds-card-title\">Winter Solstice Dinner</h3><p class=\"ds-card-sub\">Dec 21 · 7:30 PM · Our Terrace</p><div class=\"ds-card-stats\"><span class=\"ds-stat-going\">8 going</span><span class=\"ds-stat-maybe\">2 maybe</span><span class=\"ds-stat-declined\">1 declined</span></div></article>",
+      "css": ".ds-card { border: 1px solid #dfd4c1; border-radius: 16px; background: #fcf9f2; color: #29221d; padding: 20px; box-shadow: 0 1px 2px rgba(41, 34, 29, 0.04); font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; } .ds-card-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; } .ds-chip { border-radius: 9999px; background: #efe7da; color: #6c5b4b; padding: 2px 10px; font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; } .ds-card-date { font-size: 12px; color: #8b6b4a; } .ds-card-title { margin: 0 0 4px; font-family: \"Georgia\", \"Times New Roman\", serif; font-size: 20px; font-weight: 400; line-height: 1.3; } .ds-card-sub { margin: 0 0 10px; font-size: 12px; color: #6c5b4b; } .ds-card-stats { display: flex; gap: 12px; font-size: 12px; } .ds-stat-going { color: #047857; } .ds-stat-maybe { color: #b45309; } .ds-stat-declined { color: #be123c; }"
+    },
+    {
+      "name": "Mode & Status Chip",
+      "kind": "chip",
+      "refersTo": "status-chip",
+      "description": "Compact uppercase pill tagging invitation mode or guest RSVP status.",
+      "html": "<span class=\"ds-status-chip\">PERSONAL</span>",
+      "css": ".ds-status-chip { display: inline-flex; align-items: center; border-radius: 9999px; background: #efe7da; color: #6c5b4b; padding: 2px 10px; font-family: system-ui, -apple-system, BlinkMacSystemFont, \"Segoe UI\", sans-serif; font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }"
+    },
+    {
+      "name": "Wax Seal Medallion",
+      "kind": "custom",
+      "refersTo": "wax-seal",
+      "description": "Signature embossed circular wax seal button guests tap to unseal an envelope.",
+      "html": "<button type=\"button\" class=\"ds-wax-seal\" aria-label=\"Break wax seal and open envelope\"><span class=\"ds-wax-ring\">OPEN</span></button>",
+      "css": ".ds-wax-seal { display: inline-flex; align-items: center; justify-content: center; width: 80px; height: 80px; border: none; border-radius: 9999px; background: #a8382b; color: #fcf9f2; cursor: pointer; box-shadow: inset 0 2px 6px rgba(255,255,255,0.28), inset 0 -4px 8px rgba(0,0,0,0.28), 0 8px 20px rgba(0,0,0,0.24); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-wax-seal:hover { transform: scale(1.06); } .ds-wax-seal:active { transform: scale(0.92); } .ds-wax-seal:focus-visible { outline: 2px solid #b45309; outline-offset: 4px; } .ds-wax-ring { display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; border-radius: 9999px; border: 1px solid rgba(252, 249, 242, 0.35); font-family: \"Georgia\", \"Times New Roman\", serif; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Letterpress Desk",
+    "overview": "Postcard Studio is designed as a quiet warm-paper workbench where interface chrome recedes so the physical postcard carries all the theatrical craft. Every authoring, dashboard, and management surface sits on calm parchment and cotton stock anchored by deep espresso ink, creating an unhurried, tactile workspace that feels closer to a wooden writing table than a software tool.\n\nThe system operates on a deliberate two-layer boundary: the **Letterpress Desk chrome** remains stable, restrained, and paper-flat across `/`, `/create`, `/dashboard`, `/manage/[slug]`, and `/admin`, while the **Theme World stage** inside the live preview and `/p/[slug]` recipient reveal transforms freely per postcard snapshot—carrying custom paper textures, dynamic Google or `.woff2` typography, embossed wax seals, 3D card flips, and optional stickers, audio, and ambient effects.\n\nWe explicitly reject corporate SaaS chrome, neon or glassmorphic hype, and cluttered event-ticketing dashboards. Nothing in the workspace should compete for attention with the envelope or the message inside it.",
+    "keyCharacteristics": [
+      "Warm archival paper hierarchy (`#f7f3eb` desk, `#fcf9f2` cotton card, `#efe7da` inset tray) paired with dark espresso ink (`#29221d`).",
+      "Classical serif headings paired with clean system-sans UI controls and wide-tracked uppercase eyebrow labels.",
+      "Two-tier physical depth: tonal flat layering for studio and dashboard chrome; lifted shadows, embossing, and 3D perspective reserved for the envelope, wax seal, and flippable postcard.",
+      "Spring-physics tactile choreography (`paperSettle`, `cardFlip`, `waxPop`, `stampThud`, `envelopeFlap`) with automatic crossfade fallbacks under `prefers-reduced-motion`."
+    ],
+    "rules": [
+      {
+        "name": "The Two-Layer Canvas Rule",
+        "body": "App chrome always stays in the Parchment Linen and Espresso Ink palette; expressive Theme World colors, dark velvet surfaces, and custom textures belong strictly inside the postcard preview stage and `/p/[slug]` reveal so studio controls never clash with a host's chosen world.",
+        "section": "colors"
+      },
+      {
+        "name": "The Wax Accent Restraint Rule",
+        "body": "Sealing Wax (`#a8382b`) appears on the wax seal and occasional focal links—never as a broad section background or competing primary CTA alongside Espresso Ink (`#29221d`).",
+        "section": "colors"
+      },
+      {
+        "name": "The Postal Eyebrow Rule",
+        "body": "Every major page header and studio control group opens with an uppercase, wide-tracked (`0.18em`–`0.28em`) micro-label in Brass Ochre (`#8b6b4a`) or Muted Umber (`#6c5b4b`) paired directly above a Georgia serif heading, echoing printed stationery stamps.",
+        "section": "typography"
+      },
+      {
+        "name": "The Physical Depth Hierarchy Rule",
+        "body": "App chrome never casts a shadow heavier than a whisper (`shadow-xs`); full ambient elevation (`shadow-xl`) and 3D transforms are reserved exclusively for the envelope, wax seal, and postcard so the keepsake always feels physically tangible above the desk.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep all app chrome (`/`, `/create`, `/dashboard`, `/manage/[slug]`, `/admin`) anchored in Parchment Linen (`#f7f3eb`), Cotton Card (`#fcf9f2`), and Espresso Ink (`#29221d`) so the postcard preview remains the visual hero.",
+      "Do pair uppercase, wide-tracked (`0.18em`–`0.28em`) Brass Ochre (`#8b6b4a`) eyebrows with Georgia serif headings on page headers and studio sections.",
+      "Do reserve heavy shadows (`shadow-xl`), embossing, and 3D transforms (`perspective: 1200px`) for physical stationery objects (`EnvelopeScene`, `WaxSeal`, `FlippablePostcard`).",
+      "Do route all tactile springs through `getMoodSprings` (`motion-presets.ts`) and honor `prefers-reduced-motion` with opacity crossfades and `<MotionConfig reducedMotion=\"user\">`.",
+      "Do maintain WCAG AA contrast on both app chrome and every Theme World surface palette."
+    ],
+    "donts": [
+      "Don't introduce cold corporate blues, neon gradients, heavy glassmorphism, or dense event-ticketing chrome into the studio or dashboard shell.",
+      "Don't leak Theme World colors or decorative textures outside the postcard preview container into surrounding authoring controls.",
+      "Don't use Sealing Wax (`#a8382b`) for routine secondary buttons or large surface fills; keep Espresso Ink (`#29221d`) as the primary action ink.",
+      "Don't add unrequested feature chrome beyond the core postcard and its three complimentary additions (Customizable Stickers, Audio Attachment, Ambient Effects).",
+      "Don't bypass `useDynamicFont` or inject raw unvalidated CSS strings for custom postcard fonts."
+    ]
+  }
+}
