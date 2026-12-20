@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, Download, Pencil, RotateCw, Send } from "lucide-react";
+import { Download, Pencil, RotateCw, Send } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import {
   ApiError,
@@ -19,6 +19,7 @@ import {
   PostcardBackFace,
   PostcardFrontFace,
 } from "@/components/stationery/PostcardCardFaces";
+import { PostmarkStamp } from "@/components/stationery/PostmarkStamp";
 import { StickerCanvas } from "@/components/stationery/StickerCanvas";
 import {
   ThemeAudioPlayer,
@@ -219,7 +220,11 @@ export function PostcardRevealClient({
 
   return (
     <main
-      className="relative min-h-screen px-4 py-12 sm:px-6 transition-colors duration-300"
+      className={`relative min-h-dvh px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 transition-colors duration-300 ${
+        isUnsealed
+          ? "pt-12 sm:pt-16"
+          : "flex flex-col justify-center pt-16 sm:pt-20"
+      }`}
       style={{
         backgroundColor: surface.deskBg,
         backgroundImage: surface.deskTextureUrl
@@ -257,7 +262,7 @@ export function PostcardRevealClient({
           />
         )}
 
-      <div className="relative z-10 mx-auto max-w-2xl space-y-8">
+      <div className="relative z-10 mx-auto w-full max-w-2xl space-y-8">
         <EnvelopeScene
           envelope={envelope}
           motionMood={snapshot.motionMood}
@@ -329,7 +334,7 @@ export function PostcardRevealClient({
               <button
                 type="button"
                 onClick={() => handleFlip(!isFlipped)}
-                className="inline-flex min-h-11 sm:min-h-0 items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="inline-flex min-h-11 lg:min-h-0 items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ outlineColor: surface.accentColor }}
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -340,7 +345,7 @@ export function PostcardRevealClient({
                   href={saveVideoUrl}
                   download={saveVideoFilename}
                   onClick={handleSaveVideo}
-                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
                     outlineColor: surface.accentColor,
@@ -378,16 +383,17 @@ export function PostcardRevealClient({
                 aria-live="polite"
                 className="flex flex-col items-center py-4 text-center space-y-3"
               >
-                <CheckCircle2
-                  className="h-9 w-9"
-                  style={{ color: surface.accentColor }}
+                <PostmarkStamp
+                  label="POSTMARKED"
+                  sublabel={statusLabel}
+                  color={surface.accentColor}
                 />
-                <h2 className="font-serif text-xl">
+                <h2 className="font-serif text-xl text-balance">
                   {postcard.mode === "personal"
                     ? "Your reply has been sent!"
                     : "Your RSVP is recorded!"}
                 </h2>
-                <p className="text-sm" style={{ color: surface.textMuted }}>
+                <p className="text-sm text-pretty" style={{ color: surface.textMuted }}>
                   Thank you, {guestName}. You replied{" "}
                   <strong style={{ color: surface.textPrimary }}>
                     {statusLabel}
@@ -414,7 +420,7 @@ export function PostcardRevealClient({
                     setSubmitted(false);
                     setError(null);
                   }}
-                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-80 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-80 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
                     color: surface.textPrimary,
@@ -436,7 +442,7 @@ export function PostcardRevealClient({
                       ? "Personal Reply"
                       : "Group RSVP"}
                   </p>
-                  <h2 className="mt-0.5 font-serif text-xl">
+                  <h2 className="mt-0.5 font-serif text-xl text-balance">
                     {postcard.mode === "personal"
                       ? "Will you join?"
                       : "Let the host know you're coming"}
@@ -467,7 +473,7 @@ export function PostcardRevealClient({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setStatus(opt.id)}
-                        className="rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
+                        className="min-h-11 rounded-xl border px-3 py-2.5 text-sm font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                         style={{
                           backgroundColor: active
                             ? surface.accentColor
@@ -536,14 +542,14 @@ export function PostcardRevealClient({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-xs transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-xs transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     backgroundColor: surface.accentColor,
                     color: accentInk,
                     outlineColor: surface.accentColor,
                   }}
                 >
-                  <Send className="h-4 w-4" />
+                  <Send className="h-4 w-4" aria-hidden="true" />
                   {submitting ? "Sending..." : "Send Response"}
                 </button>
               </form>

@@ -73,6 +73,7 @@ import {
   PostcardBackFace,
   PostcardFrontFace,
 } from "@/components/stationery/PostcardCardFaces";
+import { PostmarkStamp } from "@/components/stationery/PostmarkStamp";
 import {
   StickerCanvas,
   StickerMobileToolbar,
@@ -610,24 +611,27 @@ export function PostcardStudio() {
     return (
       <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
         <StudioHeader active="create" />
-        <main className="mx-auto max-w-2xl px-6 py-14">
-          <div className="rounded-2xl border border-[#d9ccb8] bg-[#fcf9f2] p-8 shadow-lg space-y-6">
-            <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#29221d] text-[#f7f3eb]">
-                <Check className="h-5 w-5" />
+        <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
+          <div className="rounded-2xl border border-[#d9ccb8] bg-[#fcf9f2] p-5 sm:p-8 shadow-lg space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#a8382b] text-[#fcf9f2] shadow-xs">
+                  <Check className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div>
+                  <p className="text-xs uppercase tracking-[0.2em] text-[#73563a]">
+                    Postcard Sealed &amp; Ready
+                  </p>
+                  <h1
+                    ref={publishedHeadingRef}
+                    tabIndex={-1}
+                    className="font-serif text-2xl text-[#29221d] text-balance focus:outline-none"
+                  >
+                    Your invitation is ready to share
+                  </h1>
+                </div>
               </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-[#73563a]">
-                  Postcard Sealed &amp; Ready
-                </p>
-                <h1
-                  ref={publishedHeadingRef}
-                  tabIndex={-1}
-                  className="font-serif text-2xl text-[#29221d] focus:outline-none"
-                >
-                  Your invitation is ready to share
-                </h1>
-              </div>
+              <PostmarkStamp label="POSTMARK" sublabel="SEALED" color="#a8382b" compact />
             </div>
 
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-12 items-center">
@@ -758,7 +762,7 @@ export function PostcardStudio() {
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="create" />
 
-      <main className="mx-auto max-w-7xl px-6 py-8">
+      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
         <header className="mb-6">
           <h1 className="font-serif text-2xl sm:text-3xl font-normal tracking-tight text-[#29221d]">
             Compose a Postcard
@@ -826,7 +830,7 @@ export function PostcardStudio() {
           noValidate
           className={`${
             mobilePane === "edit" ? "block" : "hidden lg:block"
-          } lg:col-span-5 space-y-6 rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 shadow-xs`}
+          } lg:col-span-5 space-y-6 rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-4 sm:p-6 shadow-xs`}
         >
           {/* 1. Invitation mode */}
           <div>
@@ -899,7 +903,7 @@ export function PostcardStudio() {
                 Loading live catalog...
               </p>
             ) : themes.length > 0 ? (
-              <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <div className="mt-2.5 grid max-h-[280px] grid-cols-2 gap-2 overflow-y-auto pr-1">
                 {themes.map((world) => {
                   const active = snapshot.themeWorldSlug === world.slug;
                   const cfg = (world.config ?? {}) as Partial<ThemeWorldConfig>;
@@ -1006,7 +1010,7 @@ export function PostcardStudio() {
                     setFieldErrors((prev) => ({ ...prev, title: undefined }));
                   }
                 }}
-                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm placeholder:text-[#736455] ${
+                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm placeholder:text-[#736455] ${
                   fieldErrors.title ? "border-[#be123c]" : "border-[#d9ccb8]"
                 }`}
                 placeholder={DEFAULT_CONTENT.title}
@@ -1040,7 +1044,7 @@ export function PostcardStudio() {
                     setFieldErrors((prev) => ({ ...prev, message: undefined }));
                   }
                 }}
-                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-sm placeholder:text-[#736455] ${
+                className={`mt-1 w-full rounded-lg border bg-white px-3 py-2 text-base sm:text-sm placeholder:text-[#736455] ${
                   fieldErrors.message ? "border-[#be123c]" : "border-[#d9ccb8]"
                 }`}
                 placeholder={DEFAULT_CONTENT.message}
@@ -1070,7 +1074,7 @@ export function PostcardStudio() {
                       senderName: e.target.value,
                     }))
                   }
-                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm placeholder:text-[#736455]"
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-base sm:text-sm placeholder:text-[#736455]"
                   placeholder={DEFAULT_CONTENT.senderName}
                 />
               </label>
@@ -1089,7 +1093,7 @@ export function PostcardStudio() {
                       recipientName: e.target.value,
                     }))
                   }
-                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm placeholder:text-[#736455]"
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-base sm:text-sm placeholder:text-[#736455]"
                   placeholder={
                     mode === "personal"
                       ? DEFAULT_CONTENT.recipientName
@@ -1244,7 +1248,7 @@ export function PostcardStudio() {
                         setSelectedStickerId(null);
                         setIsFlipped(false);
                       }}
-                      className={`min-h-8 sm:min-h-0 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      className={`min-h-11 lg:min-h-0 rounded-md px-3 py-1 font-medium transition-colors ${
                         !isFlipped
                           ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
                           : "text-[#5d4f43] hover:text-[#29221d]"
@@ -1259,7 +1263,7 @@ export function PostcardStudio() {
                         setSelectedStickerId(null);
                         setIsFlipped(true);
                       }}
-                      className={`min-h-8 sm:min-h-0 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                      className={`min-h-11 lg:min-h-0 rounded-md px-3 py-1 font-medium transition-colors ${
                         isFlipped
                           ? "bg-[#29221d] text-[#f7f3eb] shadow-2xs"
                           : "text-[#5d4f43] hover:text-[#29221d]"
@@ -1298,7 +1302,7 @@ export function PostcardStudio() {
                     </div>
 
                     {currentPack && (
-                      <div className="grid grid-cols-4 gap-2 pt-1">
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 pt-1">
                         {currentPack.stickers.map((stk) => (
                           <button
                             key={stk.id}
@@ -1385,7 +1389,7 @@ export function PostcardStudio() {
                 id="studio-style-drawer"
                 className="space-y-3 border-t border-[#e6dccb] px-4 pb-4 pt-3"
               >
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label className="block text-xs">
                     <span className="text-[#6c5b4b]">Font</span>
                     <select
@@ -1398,7 +1402,7 @@ export function PostcardStudio() {
                           setSnapshot((prev) => ({ ...prev, font: next }));
                         }
                       }}
-                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-xs"
+                      className="mt-1 min-h-11 lg:min-h-0 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-base sm:text-xs"
                     >
                       {availableFonts.map((f) => (
                         <option key={f.slug} value={f.slug}>
@@ -1421,7 +1425,7 @@ export function PostcardStudio() {
                           },
                         }))
                       }
-                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-xs"
+                      className="mt-1 min-h-11 lg:min-h-0 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-base sm:text-xs"
                     >
                       {FRAME_SHAPE_OPTIONS.map((o) => (
                         <option key={o.id} value={o.id}>
@@ -1444,7 +1448,7 @@ export function PostcardStudio() {
                           },
                         }))
                       }
-                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-xs"
+                      className="mt-1 min-h-11 lg:min-h-0 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-base sm:text-xs"
                     >
                       {INNER_BORDER_OPTIONS.map((o) => (
                         <option key={o.id} value={o.id}>
@@ -1467,7 +1471,7 @@ export function PostcardStudio() {
                           },
                         }))
                       }
-                      className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-xs"
+                      className="mt-1 min-h-11 lg:min-h-0 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5 text-base sm:text-xs"
                     >
                       {PHOTO_PLACEMENT_OPTIONS.map((o) => (
                         <option key={o.id} value={o.id}>
@@ -1480,7 +1484,7 @@ export function PostcardStudio() {
 
                 <div>
                   <span className="text-xs text-[#6c5b4b]">Motion Mood</span>
-                  <div className="mt-1 flex gap-2">
+                  <div className="mt-1 flex flex-wrap gap-2">
                     {MOTION_MOOD_OPTIONS.map((m) => {
                       const active = snapshot.motionMood === m.id;
                       return (
@@ -1494,7 +1498,7 @@ export function PostcardStudio() {
                               motionMood: m.id,
                             }))
                           }
-                          className={`min-h-11 sm:min-h-0 rounded-full px-3 py-1 text-xs font-medium border ${
+                          className={`min-h-11 lg:min-h-0 rounded-full px-3 py-1 text-xs font-medium border ${
                             active
                               ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
                               : "border-[#d9ccb8] bg-white text-[#5d4f43]"
@@ -1626,7 +1630,7 @@ export function PostcardStudio() {
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="font-medium text-[#29221d] underline underline-offset-4 hover:opacity-80"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center font-medium text-[#29221d] underline underline-offset-4 hover:opacity-80"
                 >
                   Reset draft
                 </button>
@@ -1642,7 +1646,7 @@ export function PostcardStudio() {
               </span>
               <Link
                 href="/sign-in?redirect_url=/create"
-                className="inline-flex shrink-0 items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                className="inline-flex min-h-11 lg:min-h-0 shrink-0 items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
               >
                 Sign in to publish
               </Link>
@@ -1658,7 +1662,7 @@ export function PostcardStudio() {
               {publishNeedsAuth && (
                 <Link
                   href="/sign-in?redirect_url=/create"
-                  className="inline-flex items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
                 >
                   Sign in to publish
                 </Link>
@@ -1684,7 +1688,7 @@ export function PostcardStudio() {
         >
           <div className="sticky top-20 space-y-3">
             <div
-              className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-6 sm:p-10 transition-colors duration-300"
+              className="relative overflow-visible rounded-2xl border border-[#dfd4c1] p-5 sm:p-10 transition-colors duration-300"
               style={{
                 backgroundColor: surface.deskBg,
                 backgroundImage: surface.deskTextureUrl
@@ -1693,7 +1697,12 @@ export function PostcardStudio() {
                 backgroundSize: "cover",
               }}
             >
-              <AmbientLayer effect={snapshot.ambientEffect} contained />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+              >
+                <AmbientLayer effect={snapshot.ambientEffect} contained />
+              </div>
 
               <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">

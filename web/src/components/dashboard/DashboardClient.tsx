@@ -73,7 +73,7 @@ export function DashboardClient() {
   return (
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="dashboard" />
-      <main className="px-6 py-12">
+      <main className="px-4 py-10 sm:px-6 sm:py-12">
         <div className="mx-auto max-w-4xl space-y-8">
           <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dfd4c1] pb-6">
             <div>
@@ -86,7 +86,7 @@ export function DashboardClient() {
               {isAdmin && (
                 <Link
                   href="/admin"
-                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
                 >
                   <Shield className="h-3.5 w-3.5" />
                   Backoffice
@@ -94,7 +94,7 @@ export function DashboardClient() {
               )}
               <Link
                 href="/create"
-                className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
               >
                 <Plus className="h-3.5 w-3.5" />
                 New Postcard
@@ -102,35 +102,48 @@ export function DashboardClient() {
             </div>
           </header>
 
-        {!isLoaded ? (
-          <p className="text-sm text-[#6c5b4b]">Loading invitations...</p>
+        {!isLoaded || (isSignedIn && loading) ? (
+          <div role="status" aria-live="polite" className="grid gap-4">
+            <span className="sr-only">Loading invitations...</span>
+            {[0, 1].map((idx) => (
+              <div
+                key={idx}
+                className="rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-5 shadow-2xs space-y-3"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="h-4 w-16 rounded-full bg-[#e8dfd0] animate-pulse motion-reduce:animate-none" />
+                  <div className="h-3 w-20 rounded-full bg-[#efe7d8] animate-pulse motion-reduce:animate-none" />
+                </div>
+                <div className="h-6 w-56 rounded-full bg-[#e8dfd0] animate-pulse motion-reduce:animate-none" />
+                <div className="h-3.5 w-40 rounded-full bg-[#efe7d8] animate-pulse motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
         ) : !isSignedIn ? (
-          <div className="rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-10 text-center space-y-4">
+          <div className="rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-8 sm:p-10 text-center space-y-4">
             <Mail className="mx-auto h-8 w-8 text-[#8b6b4a]" aria-hidden="true" />
-            <h2 className="font-serif text-2xl">
+            <h2 className="font-serif text-2xl text-balance">
               Sign in to view your invitations
             </h2>
-            <p className="text-sm text-[#6c5b4b] max-w-md mx-auto">
+            <p className="text-sm text-[#6c5b4b] max-w-md mx-auto text-pretty">
               Sign in to manage your sent postcards, copy share links, and track
               guest RSVPs.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <Link
                 href="/sign-in?redirect_url=/dashboard"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] transition-colors hover:bg-[#3f342c] active:scale-[0.98]"
               >
                 Sign In
               </Link>
               <Link
                 href="/create"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-5 py-2.5 text-xs font-medium text-[#29221d] hover:bg-[#f7f3eb]"
+                className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-5 py-2.5 text-xs font-medium text-[#29221d] transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
               >
                 Open Postcard Studio
               </Link>
             </div>
           </div>
-        ) : loading ? (
-          <p className="text-sm text-[#6c5b4b]">Loading invitations...</p>
         ) : error ? (
           <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-sm text-[#be123c]">
             {error}
@@ -145,7 +158,7 @@ export function DashboardClient() {
             </p>
             <Link
               href="/create"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb]"
+              className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb]"
             >
               <Plus className="h-3.5 w-3.5" />
               Open Postcard Studio
@@ -171,23 +184,26 @@ export function DashboardClient() {
                     {postcard.content.title}
                   </h2>
                   {(postcard.content.eventDate || postcard.content.location) && (
-                    <p className="text-xs text-[#6c5b4b]">
+                    <p className="min-w-0 break-words text-xs text-[#6c5b4b]">
                       {[postcard.content.eventDate, postcard.content.location]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
                   )}
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs tabular-nums">
                     <span className="inline-flex items-center gap-1 text-[#5d4f43]">
-                      <Users className="h-3.5 w-3.5" />
-                      {summary.total} RSVPs
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      {summary.total} {summary.total === 1 ? "RSVP" : "RSVPs"}
                     </span>
                     <span className="text-emerald-700">
-                      {summary.going} going
+                      {summary.going}{" "}
+                      {postcard.mode === "personal" ? "accepted" : "going"}
                     </span>
-                    <span className="text-amber-700">
-                      {summary.maybe} maybe
-                    </span>
+                    {postcard.mode !== "personal" && (
+                      <span className="text-amber-700">
+                        {summary.maybe} maybe
+                      </span>
+                    )}
                     <span className="text-rose-700">
                       {summary.declined} declined
                     </span>
@@ -198,29 +214,29 @@ export function DashboardClient() {
                   <button
                     type="button"
                     onClick={() => copyShareLink(postcard.slug)}
-                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
+                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
                   >
                     {copiedSlug === postcard.slug ? (
                       <>
-                        <Check className="h-3.5 w-3.5 text-emerald-700" />
+                        <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
                         Copied
                       </>
                     ) : (
                       <>
-                        <Copy className="h-3.5 w-3.5" />
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         Share Link
                       </>
                     )}
                   </button>
                   <Link
                     href={`/p/${postcard.slug}`}
-                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
+                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium transition-colors hover:bg-[#f7f3eb] active:scale-[0.98]"
                   >
-                    View <ExternalLink className="h-3 w-3" />
+                    View <ExternalLink className="h-3 w-3" aria-hidden="true" />
                   </Link>
                   <Link
                     href={`/manage/${postcard.slug}`}
-                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                    className="inline-flex min-h-11 lg:min-h-0 items-center gap-1 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] transition-colors hover:bg-[#3f342c] active:scale-[0.98]"
                   >
                     Manage RSVPs
                   </Link>

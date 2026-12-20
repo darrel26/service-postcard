@@ -386,11 +386,11 @@ export function LivingPhotoManager() {
               Live Frame Preview
             </div>
             {postcard.photoUrl || (mode === "video" && videoUrl) ? (
-              <div className="overflow-hidden rounded-xl border border-[#d9ccb8] bg-white shadow-sm">
+              <div className="flex justify-center overflow-hidden rounded-xl border border-[#d9ccb8] bg-[#f3ede2]/60 p-3 shadow-sm">
                 <LivingPhotoFrame
                   photoUrl={postcard.photoUrl}
                   alt={postcard.content.title || "Postcard photo"}
-                  className="h-64"
+                  className="aspect-[4/3] max-h-72 rounded-lg"
                   livingPhotoMode={mode}
                   videoUrl={videoUrl || undefined}
                   isActive={true}

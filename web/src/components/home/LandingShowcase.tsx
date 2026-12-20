@@ -170,7 +170,7 @@ export function LandingShowcase() {
         <div
           role="tablist"
           aria-label="Preview Theme World"
-          className="inline-flex flex-wrap items-center gap-1 rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-1 shadow-2xs"
+          className="inline-flex flex-wrap items-center gap-1 rounded-2xl sm:rounded-full border border-[#dfd4c1] bg-[#fcf9f2] p-1 shadow-2xs"
         >
           {SAMPLE_WORLDS.map((world, index) => {
             const active = index === worldIndex;
@@ -181,7 +181,7 @@ export function LandingShowcase() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => handleSelectWorld(index)}
-                className={`relative min-h-11 sm:min-h-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
+                className={`relative min-h-11 lg:min-h-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                   active
                     ? "text-[#f7f3eb]"
                     : "text-[#5d4f43] hover:text-[#29221d]"
@@ -214,7 +214,7 @@ export function LandingShowcase() {
               exit={prefersReduced ? { opacity: 0 } : { opacity: 0, x: 8 }}
               transition={{ duration: 0.22, ease: LANDING_EASE }}
               onClick={handleReseal}
-              className="inline-flex min-h-11 sm:min-h-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3.5 py-1.5 text-xs font-medium text-[#29221d] transition-colors hover:bg-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+              className="inline-flex min-h-11 lg:min-h-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3.5 py-1.5 text-xs font-medium text-[#29221d] transition-colors hover:bg-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Re-seal
@@ -223,15 +223,20 @@ export function LandingShowcase() {
         </AnimatePresence>
       </div>
 
-      {/* Contained Theme World desk mat */}
+      {/* Contained Theme World desk mat — ambient layer clipped separately so 3D envelope V-flap never clips */}
       <div
-        className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-5 sm:p-9 transition-colors duration-400"
+        className="relative overflow-visible rounded-2xl border border-[#dfd4c1] p-5 sm:p-9 transition-colors duration-400"
         style={{
           backgroundColor: surface.deskBg,
           color: deskInk,
         }}
       >
-        <AmbientLayer effect={snapshot.ambientEffect} contained />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+        >
+          <AmbientLayer effect={snapshot.ambientEffect} contained />
+        </div>
 
         <div className="relative z-10">
           <EnvelopeScene
@@ -274,7 +279,7 @@ export function LandingShowcase() {
                 <button
                   type="button"
                   onClick={() => setIsFlipped((f) => !f)}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-medium text-[#29221d] shadow-xs transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+                  className="inline-flex min-h-11 lg:min-h-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/95 px-4 py-2 text-xs font-medium text-[#29221d] shadow-xs transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
                 >
                   <RotateCw className="h-3.5 w-3.5" />
                   {isFlipped ? "Show Front" : "Flip to Read Back"}

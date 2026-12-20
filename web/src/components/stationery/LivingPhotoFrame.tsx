@@ -33,6 +33,9 @@ export function LivingPhotoFrame({
   const [hasError, setHasError] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
   const [hasPlayed, setHasPlayed] = useState(false);
+  const [videoOrientation, setVideoOrientation] = useState<
+    "landscape" | "portrait" | "square" | null
+  >(null);
 
   // Sync initial pause when reduced-motion preference turns on
   useEffect(() => {
@@ -46,6 +49,7 @@ export function LivingPhotoFrame({
     setHasError(false);
     setVideoReady(false);
     setHasPlayed(false);
+    setVideoOrientation(null);
   }, [videoUrl, livingPhotoMode]);
 
   const isVideoMode =
@@ -97,12 +101,19 @@ export function LivingPhotoFrame({
   }
 
   const showVideoLayer = !photoUrl || (videoReady && (shouldPlay || hasPlayed));
+  const adaptiveContainerClass =
+    isVideoMode && videoOrientation === "portrait"
+      ? "aspect-[3/4] max-h-[420px] max-w-[315px] mx-auto w-full"
+      : isVideoMode && videoOrientation === "square"
+        ? "aspect-square max-h-[360px] max-w-[360px] mx-auto w-full"
+        : `${className} w-full`;
 
   return (
     <div
-      className={`relative overflow-hidden ${className} w-full`}
+      className={`relative overflow-hidden ${adaptiveContainerClass}`}
       data-living-photo-mode={isVideoMode ? "video" : "fallback"}
       data-living-photo-playing={shouldPlay ? "true" : "false"}
+      data-living-photo-orientation={videoOrientation ?? undefined}
     >
       {isFallbackMode ? (
         <motion.img
@@ -149,6 +160,19 @@ export function LivingPhotoFrame({
             preload="auto"
             aria-label={!photoUrl ? alt : undefined}
             aria-hidden={photoUrl ? "true" : undefined}
+            onLoadedMetadata={(e) => {
+              const el = e.currentTarget;
+              if (el.videoWidth > 0 && el.videoHeight > 0) {
+                const ratio = el.videoWidth / el.videoHeight;
+                if (ratio < 0.88) {
+                  setVideoOrientation("portrait");
+                } else if (ratio <= 1.15) {
+                  setVideoOrientation("square");
+                } else {
+                  setVideoOrientation("landscape");
+                }
+              }
+            }}
             onLoadedData={() => setVideoReady(true)}
             onCanPlay={() => setVideoReady(true)}
             onPlaying={() => {
@@ -162,10 +186,10 @@ export function LivingPhotoFrame({
         </>
       )}
 
-      {/* Subtle AI disclosure only for AI-animated video */}
+      {/* Subtle AI disclosure only for AI-animated video — anchored top-left to never collide with bottom-right playback button */}
       {isVideoMode && (
         <span
-          className="pointer-events-none absolute bottom-2 left-2 z-10 select-none rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/90 backdrop-blur-xs"
+          className="pointer-events-none absolute top-2 left-2 z-10 select-none rounded-full bg-black/55 px-2 py-0.5 text-[10px] font-medium tracking-wide text-white/90 backdrop-blur-xs"
           data-testid="living-photo-ai-badge"
         >
           Animated with AI

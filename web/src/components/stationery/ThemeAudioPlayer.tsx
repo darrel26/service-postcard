@@ -264,7 +264,7 @@ export const ThemeAudioPlayer = forwardRef<
         className={
           visible
             ? "mx-auto w-full max-w-md rounded-xl overflow-hidden shadow-md"
-            : "h-0 overflow-hidden opacity-0 pointer-events-none"
+            : "!mt-0 h-0 overflow-hidden opacity-0 pointer-events-none"
         }
         aria-hidden={!visible || undefined}
       >
@@ -352,7 +352,7 @@ export const ThemeAudioPlayer = forwardRef<
               type="button"
               onClick={toggleAudio}
               aria-pressed={isPlaying}
-              className="inline-flex min-h-11 sm:min-h-0 items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-xs backdrop-blur-xs transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="inline-flex min-h-11 lg:min-h-0 max-w-full items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-xs backdrop-blur-xs transition cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{
                 borderColor: pillAccent,
                 backgroundColor: "rgba(255,255,255,0.92)",
@@ -373,7 +373,7 @@ export const ThemeAudioPlayer = forwardRef<
                   style={{ color: pillAccent }}
                 />
               )}
-              <span>{buttonLabel}</span>
+              <span className="truncate">{buttonLabel}</span>
             </button>
             {playError && (
               <p

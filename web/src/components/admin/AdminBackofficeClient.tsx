@@ -65,9 +65,9 @@ export function AdminBackofficeClient() {
     <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
       <StudioHeader active="admin" />
 
-      <div className="border-b border-[#e4dac8] bg-[#fcf9f2]/95 sticky top-[57px] z-20 backdrop-blur-xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-4 px-6 pt-3">
-          <div className="pb-2.5">
+      <div className="border-b border-[#e4dac8] bg-[#fcf9f2]/95 md:sticky md:top-[57px] z-20 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-end justify-between gap-x-4 gap-y-2 px-4 sm:px-6 pt-3">
+          <div className="pb-2 sm:pb-2.5">
             <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-[#73563a]">
               Platform Backoffice
             </p>
@@ -79,7 +79,7 @@ export function AdminBackofficeClient() {
           <div
             role="tablist"
             aria-label="Catalog sections"
-            className="flex gap-1"
+            className="-mx-4 flex w-[calc(100%+2rem)] sm:mx-0 sm:w-auto gap-1 overflow-x-auto px-4 sm:px-0"
           >
             {(
               [
@@ -100,13 +100,13 @@ export function AdminBackofficeClient() {
                   aria-selected={active}
                   aria-controls={`admin-panel-${item.id}`}
                   onClick={() => setTab(item.id)}
-                  className={`inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
+                  className={`inline-flex min-h-11 lg:min-h-0 shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-3.5 sm:px-4 py-2.5 text-xs font-medium transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                     active
                       ? "border-[#29221d] text-[#29221d]"
                       : "border-transparent text-[#6c5b4b] hover:text-[#29221d]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" />
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
                   {item.label}
                 </button>
               );
@@ -119,7 +119,7 @@ export function AdminBackofficeClient() {
         role="tabpanel"
         id={`admin-panel-${tab}`}
         aria-labelledby={`admin-tab-${tab}`}
-        className="mx-auto max-w-7xl px-6 py-8"
+        className="mx-auto max-w-7xl px-4 sm:px-6 py-6 sm:py-8"
       >
         {tab === "themes" && <ThemeWorldsManager />}
         {tab === "stickers" && <StickerPacksManager />}

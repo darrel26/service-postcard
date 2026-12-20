@@ -127,9 +127,9 @@ export function PostcardFrontFace({
             <div
               className={`min-w-0 overflow-hidden border shadow-md ${
                 isFullBleed
-                  ? "w-full rounded-lg"
+                  ? "-mx-6 sm:-mx-8 w-[calc(100%+3rem)] sm:w-[calc(100%+4rem)] border-x-0 rounded-none"
                   : isPolaroid
-                    ? "w-full max-w-sm bg-white p-3 pb-8 text-[#29221d]"
+                    ? "w-full max-w-sm bg-white p-3 pb-7 text-[#29221d]"
                     : isArch
                       ? "w-full max-w-sm rounded-t-full rounded-b-lg"
                       : isSplit
@@ -141,7 +141,13 @@ export function PostcardFrontFace({
               <LivingPhotoFrame
                 photoUrl={photoUrl}
                 alt={title || "Postcard photo"}
-                className={isFullBleed ? "h-60 sm:h-64" : "h-48 sm:h-56"}
+                className={
+                  isFullBleed
+                    ? "aspect-[16/10] max-h-[340px]"
+                    : isArch
+                      ? "aspect-[4/5] max-h-[340px]"
+                      : "aspect-[4/3] max-h-[320px]"
+                }
                 livingPhotoMode={livingPhotoMode}
                 videoUrl={videoUrl}
                 isActive={isLivingPhotoActive}
@@ -179,12 +185,12 @@ export function PostcardFrontFace({
           </>
         ) : (
           <div
-            className={`flex min-w-0 w-full flex-col items-center justify-center border border-dashed px-6 py-10 text-center ${
+            className={`flex min-w-0 w-full flex-col items-center justify-center border border-dashed text-center ${
               isArch
-                ? "max-w-sm rounded-t-full rounded-b-lg"
+                ? "max-w-sm rounded-t-full rounded-b-lg px-8 pt-14 pb-10"
                 : isEditorial
-                  ? "border-solid rounded-none"
-                  : "rounded-lg"
+                  ? "border-solid rounded-none px-6 py-10 sm:py-12"
+                  : "rounded-lg px-6 py-10 sm:py-12"
             }`}
             style={{ borderColor: surface.cardBorder }}
           >
@@ -341,82 +347,110 @@ export function PostcardBackFace({
         </div>
 
         {/* Right: postal address lines & event details */}
-        <div className="sm:col-span-5 min-w-0 break-words flex flex-col justify-between space-y-4">
-          <div className="flex justify-end">
-            <div
-              className="flex h-14 w-12 items-center justify-center border-2 border-dashed font-mono text-[9px] uppercase tracking-wider text-center px-1"
-              style={{
-                borderColor: surface.accentColor,
-                color: surface.accentColor,
-              }}
-            >
-              {labels.stampLabel || "STAMP"}
+        <div className="sm:col-span-5 min-w-0 break-words flex flex-col justify-between gap-4 border-t pt-4 sm:border-t-0 sm:pt-0" style={{ borderColor: surface.cardBorder }}>
+          <div className="flex items-start justify-between gap-4 sm:flex-col sm:items-stretch sm:justify-between sm:flex-1">
+            <div className="min-w-0 flex-1 space-y-3 text-sm sm:order-2">
+              {title || isPreview ? (
+                <div
+                  className="min-w-0 border-b pb-1.5"
+                  style={{ borderColor: surface.cardBorder }}
+                >
+                  <p
+                    className="text-[10px] uppercase tracking-[0.18em]"
+                    style={{ color: surface.textMuted }}
+                  >
+                    Event
+                  </p>
+                  <p className="min-w-0 break-words font-medium">
+                    {title || "Untitled Event"}
+                  </p>
+                </div>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="h-6 border-b opacity-50"
+                  style={{ borderColor: surface.cardBorder }}
+                />
+              )}
+              {eventDate ? (
+                <div
+                  className="min-w-0 border-b pb-1.5"
+                  style={{ borderColor: surface.cardBorder }}
+                >
+                  <p
+                    className="text-[10px] uppercase tracking-[0.18em]"
+                    style={{ color: surface.textMuted }}
+                  >
+                    When
+                  </p>
+                  <p className="min-w-0 break-words">{eventDate}</p>
+                </div>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="h-6 border-b opacity-50"
+                  style={{ borderColor: surface.cardBorder }}
+                />
+              )}
+              {location ? (
+                <div
+                  className="min-w-0 border-b pb-1.5"
+                  style={{ borderColor: surface.cardBorder }}
+                >
+                  <p
+                    className="text-[10px] uppercase tracking-[0.18em]"
+                    style={{ color: surface.textMuted }}
+                  >
+                    Where
+                  </p>
+                  <p className="min-w-0 break-words">{location}</p>
+                </div>
+              ) : (
+                <div
+                  aria-hidden="true"
+                  className="h-6 border-b opacity-50"
+                  style={{ borderColor: surface.cardBorder }}
+                />
+              )}
             </div>
-          </div>
 
-          <div className="min-w-0 space-y-3 text-sm">
-            {title || isPreview ? (
-              <div
-                className="min-w-0 border-b pb-1.5"
-                style={{ borderColor: surface.cardBorder }}
-              >
-                <p
-                  className="text-[10px] uppercase tracking-[0.18em]"
-                  style={{ color: surface.textMuted }}
-                >
-                  Event
-                </p>
-                <p className="min-w-0 break-words font-medium">
-                  {title || "Untitled Event"}
-                </p>
-              </div>
-            ) : (
-              <div
+            <div className="shrink-0 sm:order-1 sm:flex sm:items-center sm:justify-end sm:gap-2">
+              <svg
+                viewBox="0 0 36 22"
+                fill="none"
                 aria-hidden="true"
-                className="h-6 border-b opacity-50"
-                style={{ borderColor: surface.cardBorder }}
-              />
-            )}
-            {eventDate ? (
-              <div
-                className="min-w-0 border-b pb-1.5"
-                style={{ borderColor: surface.cardBorder }}
+                className="hidden sm:block h-5 w-9 opacity-35"
+                style={{ color: surface.accentColor }}
               >
-                <p
-                  className="text-[10px] uppercase tracking-[0.18em]"
-                  style={{ color: surface.textMuted }}
-                >
-                  When
-                </p>
-                <p className="min-w-0 break-words">{eventDate}</p>
-              </div>
-            ) : (
+                <path
+                  d="M1 4 Q6 1 11 4 T21 4 T31 4 T35 4"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1 11 Q6 8 11 11 T21 11 T31 11 T35 11"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M1 18 Q6 15 11 18 T21 18 T31 18 T35 18"
+                  stroke="currentColor"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+              </svg>
               <div
-                aria-hidden="true"
-                className="h-6 border-b opacity-50"
-                style={{ borderColor: surface.cardBorder }}
-              />
-            )}
-            {location ? (
-              <div
-                className="min-w-0 border-b pb-1.5"
-                style={{ borderColor: surface.cardBorder }}
+                className="flex h-14 w-12 items-center justify-center border-2 border-dashed font-mono text-[9px] uppercase tracking-wider text-center px-1"
+                style={{
+                  borderColor: surface.accentColor,
+                  color: surface.accentColor,
+                }}
               >
-                <p
-                  className="text-[10px] uppercase tracking-[0.18em]"
-                  style={{ color: surface.textMuted }}
-                >
-                  Where
-                </p>
-                <p className="min-w-0 break-words">{location}</p>
+                {labels.stampLabel || "STAMP"}
               </div>
-            ) : (
-              <div
-                aria-hidden="true"
-                className="h-6 border-b opacity-50"
-                style={{ borderColor: surface.cardBorder }}
-              />
-            )}
+            </div>
           </div>
         </div>
       </div>

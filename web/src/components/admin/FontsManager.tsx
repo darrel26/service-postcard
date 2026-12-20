@@ -178,7 +178,7 @@ export function FontsManager() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block text-xs">
             <span className="text-[#6c5b4b]">Display Name *</span>
             <input
@@ -213,7 +213,7 @@ export function FontsManager() {
           </label>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label className="block text-xs">
             <span className="text-[#6c5b4b]">Source</span>
             <select

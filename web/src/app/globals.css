@@ -7,12 +7,26 @@
   --font-sans-clean: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
+html {
+  scrollbar-color: #c9baa4 #f7f3eb;
+  scrollbar-width: thin;
+}
+
 body {
   background-color: #f7f3eb;
   color: #29221d;
   font-family: var(--font-sans-clean);
   -webkit-font-smoothing: antialiased;
   caret-color: #8b6b4a;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+a {
+  text-underline-offset: 4px;
 }
 
 ::selection {

@@ -9,7 +9,7 @@ export type StudioHeaderActive = "create" | "dashboard" | "manage" | "admin";
 const HAS_CLERK = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
 const BASE_PILL =
-  "inline-flex min-h-11 sm:min-h-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors";
+  "inline-flex min-h-11 lg:min-h-0 items-center justify-center rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors";
 const ACTIVE_PILL = "bg-[#29221d] text-[#f7f3eb] hover:bg-[#3f342c]";
 const SECONDARY_PILL =
   "border border-[#d9ccb8] bg-white text-[#29221d] hover:bg-[#f7f3eb]";
@@ -26,7 +26,7 @@ export function StudioHeader({ active }: { active?: StudioHeaderActive }) {
       data-studio-header
       className="sticky top-0 z-30 border-b border-[#e4dac8] bg-[#fcf9f2]/95 backdrop-blur-xs"
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 sm:py-3">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] py-2.5 sm:px-6 sm:py-3">
         <Link
           href="/"
           className="font-serif text-xl tracking-tight text-[#29221d]"

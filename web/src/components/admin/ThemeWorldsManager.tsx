@@ -446,7 +446,7 @@ export function ThemeWorldsManager() {
           isOpen={openSections.identity}
           onToggle={toggleSection}
         >
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="block text-xs">
               <span className="text-[#6c5b4b]">Theme Name *</span>
               <input
@@ -481,8 +481,8 @@ export function ThemeWorldsManager() {
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <label className="col-span-2 block text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <label className="sm:col-span-2 block text-xs">
               <span className="text-[#6c5b4b]">Tagline</span>
               <input
                 type="text"
@@ -521,7 +521,7 @@ export function ThemeWorldsManager() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
               Surface Palette
             </p>
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
               {(
                 [
                   ["deskBg", "Desk BG"],
@@ -569,7 +569,7 @@ export function ThemeWorldsManager() {
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
               Envelope &amp; Wax Seal
             </p>
-            <div className="grid grid-cols-3 gap-2.5 text-xs">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
               {(
                 [
                   ["bodyBg", "Env Body"],
@@ -787,7 +787,7 @@ export function ThemeWorldsManager() {
             </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 text-xs border-t border-[#efe7da] pt-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs border-t border-[#efe7da] pt-3">
             <label className="block">
               <span className="text-[#6c5b4b]">Air Mail Label</span>
               <input
@@ -1016,20 +1016,24 @@ export function ThemeWorldsManager() {
       {/* Right: Full Live Preview + Existing Theme Worlds List */}
       <div className="lg:col-span-6 space-y-6">
         <div
-          className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-6 transition-colors duration-300"
+          className="relative overflow-visible rounded-2xl border border-[#dfd4c1] p-5 sm:p-6 transition-colors duration-300 lg:sticky lg:top-32"
           style={{ backgroundColor: previewSnapshot.surface.deskBg }}
         >
-          {previewSnapshot.surface.deskTextureUrl && (
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-20"
-              style={{
-                backgroundImage: `url("${previewSnapshot.surface.deskTextureUrl}")`,
-              }}
-            />
-          )}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
+          >
+            {previewSnapshot.surface.deskTextureUrl && (
+              <div
+                className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-20"
+                style={{
+                  backgroundImage: `url("${previewSnapshot.surface.deskTextureUrl}")`,
+                }}
+              />
+            )}
 
-          <AmbientLayer effect={config.ambientEffect} contained />
+            <AmbientLayer effect={config.ambientEffect} contained />
+          </div>
 
           <div className="relative z-10 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

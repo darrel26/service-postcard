@@ -34,7 +34,7 @@ export function LandingHero() {
 
       <motion.p
         {...itemMotion(0.12)}
-        className="text-base text-[#5d4f43] leading-relaxed max-w-md mx-auto lg:mx-0"
+        className="text-base text-[#5d4f43] leading-relaxed text-pretty max-w-md mx-auto lg:mx-0"
       >
         Compose keepsake postcards in curated Theme Worlds with wax-sealed
         envelopes, customizable stickers, music, ambient touches, and
