@@ -126,4 +126,24 @@ describe("LivingPhotoFrame", () => {
     expect(queryByTestId("living-photo-ai-badge")).toBeNull();
     expect(getByRole("button", { name: "Pause living photo" })).not.toBeNull();
   });
+
+  it("renders visible inline video without a broken img tag when photoUrl is absent", () => {
+    const { container } = render(
+      <MotionConfig reducedMotion="user">
+        <LivingPhotoFrame
+          videoUrl="https://media.example.com/videos/clip.mp4"
+          livingPhotoMode="video"
+          alt="Animated greeting"
+          className="h-48"
+          isActive={true}
+        />
+      </MotionConfig>
+    );
+
+    expect(container.querySelector("img")).toBeNull();
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video?.style.opacity).toBe("1");
+    expect(video?.getAttribute("poster")).toBeNull();
+  });
 });

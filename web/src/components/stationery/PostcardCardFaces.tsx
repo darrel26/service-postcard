@@ -43,6 +43,9 @@ export function PostcardFrontFace({
   const eventDate = content.eventDate?.trim();
   const location = content.location?.trim();
   const senderName = content.senderName?.trim();
+  const hasVisualMedia = Boolean(
+    photoUrl || (livingPhotoMode === "video" && videoUrl)
+  );
 
   return (
     <div
@@ -112,12 +115,12 @@ export function PostcardFrontFace({
       {/* Center visual / photo frame */}
       <div
         className={`relative z-10 my-5 flex min-w-0 flex-1 ${
-          isSplit && photoUrl
+          isSplit && hasVisualMedia
             ? "flex-col sm:flex-row items-center gap-5"
             : "flex-col items-center justify-center"
         }`}
       >
-        {photoUrl ? (
+        {hasVisualMedia ? (
           <>
             <div
               className={`min-w-0 overflow-hidden border shadow-md ${
@@ -205,7 +208,7 @@ export function PostcardFrontFace({
         style={{ borderColor: surface.cardBorder }}
       >
         <div className="min-w-0 flex-1">
-          {photoUrl && !isSplit && (
+          {hasVisualMedia && !isSplit && (
             <h2
               className="min-w-0 break-words text-2xl leading-snug"
               style={{ fontFamily }}

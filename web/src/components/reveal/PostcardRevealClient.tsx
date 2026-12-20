@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { CheckCircle2, Download, Pencil, RotateCw, Send } from "lucide-react";
 import { useReducedMotion } from "motion/react";
@@ -42,10 +42,35 @@ export function PostcardRevealClient({
   const revealedRegionRef = useRef<HTMLDivElement | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
   const [isFlipped, setIsFlipped] = useState(false);
+  const [downloadingVideo, setDownloadingVideo] = useState(false);
   const saveVideoUrl =
     postcard.livingPhotoMode === "video"
       ? postcard.videoDownloadUrl || postcard.videoUrl || ""
       : "";
+  const saveVideoFilename = `living-photo-${postcard.slug}.mp4`;
+
+  async function handleSaveVideo(e: MouseEvent<HTMLAnchorElement>) {
+    if (!saveVideoUrl || downloadingVideo) return;
+    e.preventDefault();
+    setDownloadingVideo(true);
+    try {
+      const response = await fetch(saveVideoUrl);
+      if (!response.ok) throw new Error("download failed");
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = saveVideoFilename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+      window.open(saveVideoUrl, "_blank", "noopener,noreferrer");
+    } finally {
+      setDownloadingVideo(false);
+    }
+  }
 
   useEffect(() => {
     if (!isUnsealed) return;
@@ -258,9 +283,8 @@ export function PostcardRevealClient({
               {saveVideoUrl && (
                 <a
                   href={saveVideoUrl}
-                  download={`living-photo-${postcard.slug}.mp4`}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  download={saveVideoFilename}
+                  onClick={handleSaveVideo}
                   className="inline-flex items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
@@ -268,7 +292,7 @@ export function PostcardRevealClient({
                   }}
                 >
                   <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                  Save video
+                  {downloadingVideo ? "Saving..." : "Save video"}
                 </a>
               )}
             </div>

@@ -76,4 +76,34 @@ describe("PostcardRevealClient Living Photo integration", () => {
       expect(frame?.getAttribute("data-living-photo-playing")).toBe("true");
     });
   });
+
+  it("plays Living Photo video directly on unseal even when the postcard has no still photoUrl", async () => {
+    const videoOnlyPostcard: PostcardRecord = {
+      ...basePostcard,
+      photoUrl: undefined,
+    };
+
+    const { container, getByRole } = render(
+      <MotionConfig reducedMotion="user">
+        <PostcardRevealClient postcard={videoOnlyPostcard} />
+      </MotionConfig>
+    );
+
+    const sealButton = getByRole("button", { name: /break wax seal|open/i });
+    fireEvent.click(sealButton);
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-living-photo-mode="video"]')
+      ).not.toBeNull();
+    });
+
+    const frame = container.querySelector('[data-living-photo-mode="video"]');
+    expect(frame?.getAttribute("data-living-photo-playing")).toBe("true");
+    const video = frame?.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video?.getAttribute("src")).toBe(basePostcard.videoUrl);
+    expect(video?.style.opacity).toBe("1");
+    expect(frame?.querySelector("img")).toBeNull();
+  });
 });

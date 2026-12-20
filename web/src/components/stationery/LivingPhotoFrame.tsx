@@ -6,7 +6,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { LivingPhotoMode } from "@/lib/api";
 
 interface LivingPhotoFrameProps {
-  photoUrl: string;
+  photoUrl?: string;
   alt: string;
   className: string;
   livingPhotoMode?: LivingPhotoMode;
@@ -17,7 +17,7 @@ interface LivingPhotoFrameProps {
 }
 
 export function LivingPhotoFrame({
-  photoUrl,
+  photoUrl = "",
   alt,
   className,
   livingPhotoMode = "",
@@ -32,6 +32,7 @@ export function LivingPhotoFrame({
   );
   const [hasError, setHasError] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
 
   // Sync initial pause when reduced-motion preference turns on
   useEffect(() => {
@@ -44,11 +45,12 @@ export function LivingPhotoFrame({
   useEffect(() => {
     setHasError(false);
     setVideoReady(false);
+    setHasPlayed(false);
   }, [videoUrl, livingPhotoMode]);
 
   const isVideoMode =
     livingPhotoMode === "video" && Boolean(videoUrl) && !hasError;
-  const isFallbackMode = livingPhotoMode === "fallback";
+  const isFallbackMode = livingPhotoMode === "fallback" && Boolean(photoUrl);
   const isAnimated = isVideoMode || isFallbackMode;
   const shouldPlay = isAnimated && isActive && !userPaused;
 
@@ -56,13 +58,26 @@ export function LivingPhotoFrame({
     const el = videoRef.current;
     if (!isVideoMode || !el) return;
 
+    // React does not always reflect the muted attribute before first autoplay in Safari/Chrome
+    el.muted = true;
+    if (el.readyState >= 2) {
+      setVideoReady(true);
+    }
+
     if (shouldPlay) {
       const playResult = el.play?.();
-      if (playResult && typeof playResult.catch === "function") {
-        playResult.catch(() => {
-          // Autoplay blocked (e.g. Low Power Mode): keep crisp poster and let user tap Play
-          setUserPaused(true);
-        });
+      if (playResult && typeof playResult.then === "function") {
+        playResult
+          .then(() => {
+            setVideoReady(true);
+            setHasPlayed(true);
+          })
+          .catch(() => {
+            // Autoplay blocked (e.g. Low Power Mode): keep crisp poster and let user tap Play
+            setUserPaused(true);
+          });
+      } else {
+        setHasPlayed(true);
       }
     } else {
       el.pause?.();
@@ -70,6 +85,7 @@ export function LivingPhotoFrame({
   }, [isVideoMode, shouldPlay]);
 
   if (!isAnimated) {
+    if (!photoUrl) return null;
     return (
       /* eslint-disable-next-line @next/next/no-img-element */
       <img
@@ -79,6 +95,8 @@ export function LivingPhotoFrame({
       />
     );
   }
+
+  const showVideoLayer = !photoUrl || (videoReady && (shouldPlay || hasPlayed));
 
   return (
     <div
@@ -112,26 +130,34 @@ export function LivingPhotoFrame({
       ) : (
         <>
           {/* Underlying original photo poster prevents any black flash and acts as seamless fallback */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={photoUrl}
-            alt={alt}
-            className="h-full w-full object-cover object-center"
-          />
+          {photoUrl && (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={photoUrl}
+              alt={alt}
+              className="h-full w-full object-cover object-center"
+            />
+          )}
           <video
             ref={videoRef}
             src={videoUrl}
-            poster={photoUrl}
+            poster={photoUrl || undefined}
+            autoPlay={shouldPlay}
             muted
             loop
             playsInline
             preload="auto"
-            aria-hidden="true"
+            aria-label={!photoUrl ? alt : undefined}
+            aria-hidden={photoUrl ? "true" : undefined}
+            onLoadedData={() => setVideoReady(true)}
             onCanPlay={() => setVideoReady(true)}
-            onPlaying={() => setVideoReady(true)}
+            onPlaying={() => {
+              setVideoReady(true);
+              setHasPlayed(true);
+            }}
             onError={() => setHasError(true)}
             className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center transition-opacity duration-300"
-            style={{ opacity: videoReady && shouldPlay ? 1 : 0 }}
+            style={{ opacity: showVideoLayer ? 1 : 0 }}
           />
         </>
       )}

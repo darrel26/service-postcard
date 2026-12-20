@@ -385,7 +385,7 @@ export function LivingPhotoManager() {
               <Film className="h-4 w-4" />
               Live Frame Preview
             </div>
-            {postcard.photoUrl ? (
+            {postcard.photoUrl || (mode === "video" && videoUrl) ? (
               <div className="overflow-hidden rounded-xl border border-[#d9ccb8] bg-white shadow-sm">
                 <LivingPhotoFrame
                   photoUrl={postcard.photoUrl}
@@ -398,7 +398,7 @@ export function LivingPhotoManager() {
               </div>
             ) : (
               <div className="flex h-64 items-center justify-center rounded-xl border border-dashed border-[#d9ccb8] text-xs text-[#6c5b4b]">
-                This postcard has no photo uploaded.
+                This postcard has no photo or video uploaded.
               </div>
             )}
           </div>
