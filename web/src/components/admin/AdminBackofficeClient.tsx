@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Film,
@@ -11,10 +12,26 @@ import {
 } from "lucide-react";
 import { useAppAuth } from "@/components/AppAuthContext";
 import { StudioHeader } from "@/components/StudioHeader";
-import { FontsManager } from "./FontsManager";
-import { LivingPhotoManager } from "./LivingPhotoManager";
-import { StickerPacksManager } from "./StickerPacksManager";
 import { ThemeWorldsManager } from "./ThemeWorldsManager";
+
+const TabLoadingFallback = () => (
+  <div role="status" aria-live="polite" className="py-10 text-center text-xs text-[#6c5b4b]">
+    Loading catalog section...
+  </div>
+);
+
+const StickerPacksManager = dynamic(
+  () => import("./StickerPacksManager").then((m) => m.StickerPacksManager),
+  { loading: TabLoadingFallback }
+);
+const FontsManager = dynamic(
+  () => import("./FontsManager").then((m) => m.FontsManager),
+  { loading: TabLoadingFallback }
+);
+const LivingPhotoManager = dynamic(
+  () => import("./LivingPhotoManager").then((m) => m.LivingPhotoManager),
+  { loading: TabLoadingFallback }
+);
 
 type AdminTab = "themes" | "stickers" | "fonts" | "living-photo";
 

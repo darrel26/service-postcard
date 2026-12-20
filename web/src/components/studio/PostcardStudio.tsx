@@ -11,7 +11,6 @@ import {
 } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
-import QRCode from "qrcode";
 import {
   Check,
   ChevronDown,
@@ -553,6 +552,7 @@ export function PostcardStudio() {
 
       const shareUrl = `${origin}/p/${res.slug}`;
       const manageUrl = `${origin}/manage/${res.slug}`;
+      const { default: QRCode } = await import("qrcode");
       const qrDataUrl = await QRCode.toDataURL(shareUrl, {
         width: 240,
         margin: 2,
@@ -1315,6 +1315,8 @@ export function PostcardStudio() {
                             <img
                               src={stk.imageUrl}
                               alt={stk.label}
+                              loading="lazy"
+                              decoding="async"
                               className="h-10 w-10 object-contain"
                             />
                             <span className="text-[10px] truncate w-full text-center text-[#5d4f43]">

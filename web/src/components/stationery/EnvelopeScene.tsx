@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type PointerEvent, type ReactNode } from "react";
+import { useId, useRef, type PointerEvent, type ReactNode } from "react";
 import {
   AnimatePresence,
   motion,
@@ -97,9 +97,18 @@ export function EnvelopeScene({
     isDarkEnvelope ? "rgba(255, 246, 230, 0.14)" : "rgba(255, 255, 255, 0.42)"
   } 0%, transparent 62%)`;
 
+  const stageRectRef = useRef<DOMRect | null>(null);
+
+  function handlePointerEnter(e: PointerEvent<HTMLDivElement>) {
+    if (prefersReduced || isUnsealed || e.pointerType !== "mouse") return;
+    stageRectRef.current = e.currentTarget.getBoundingClientRect();
+  }
+
   function handlePointerMove(e: PointerEvent<HTMLDivElement>) {
     if (prefersReduced || isUnsealed || e.pointerType !== "mouse") return;
-    const rect = e.currentTarget.getBoundingClientRect();
+    const rect =
+      stageRectRef.current ?? e.currentTarget.getBoundingClientRect();
+    stageRectRef.current = rect;
     if (!rect.width || !rect.height) return;
     pointerX.set((e.clientX - rect.left) / rect.width);
     pointerY.set((e.clientY - rect.top) / rect.height);
@@ -107,6 +116,7 @@ export function EnvelopeScene({
   }
 
   function handlePointerLeave() {
+    stageRectRef.current = null;
     pointerX.set(0.5);
     pointerY.set(0.5);
     glareOpacity.set(0);
@@ -354,6 +364,7 @@ export function EnvelopeScene({
           isUnsealed ? "pointer-events-none overflow-hidden" : "overflow-visible"
         }`}
         style={{ perspective: 1200 }}
+        onPointerEnter={handlePointerEnter}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
       >

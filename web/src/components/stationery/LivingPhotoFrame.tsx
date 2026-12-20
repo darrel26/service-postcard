@@ -36,6 +36,16 @@ export function LivingPhotoFrame({
   const [videoOrientation, setVideoOrientation] = useState<
     "landscape" | "portrait" | "square" | null
   >(null);
+  const [isDocumentVisible, setIsDocumentVisible] = useState(true);
+
+  // Pause background video decoding & pan-zoom loops when the browser tab is hidden
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncVisibility = () => setIsDocumentVisible(!document.hidden);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
 
   // Sync initial pause when reduced-motion preference turns on
   useEffect(() => {
@@ -56,7 +66,7 @@ export function LivingPhotoFrame({
     livingPhotoMode === "video" && Boolean(videoUrl) && !hasError;
   const isFallbackMode = livingPhotoMode === "fallback" && Boolean(photoUrl);
   const isAnimated = isVideoMode || isFallbackMode;
-  const shouldPlay = isAnimated && isActive && !userPaused;
+  const shouldPlay = isAnimated && isActive && isDocumentVisible && !userPaused;
 
   useEffect(() => {
     const el = videoRef.current;
@@ -95,6 +105,7 @@ export function LivingPhotoFrame({
       <img
         src={photoUrl}
         alt={alt}
+        decoding="async"
         className={`${className} w-full object-cover object-center`}
       />
     );
@@ -146,6 +157,7 @@ export function LivingPhotoFrame({
             <img
               src={photoUrl}
               alt={alt}
+              decoding="async"
               className="h-full w-full object-cover object-center"
             />
           )}

@@ -60,6 +60,21 @@ export function useDynamicFont(font: FontConfig | null | undefined) {
     const safeId = `postcard-font-${(font.slug || safeFamily).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
     if (font.source === "google") {
+      if (!document.getElementById("postcard-google-fonts-preconnect")) {
+        const preconnectApi = document.createElement("link");
+        preconnectApi.id = "postcard-google-fonts-preconnect";
+        preconnectApi.rel = "preconnect";
+        preconnectApi.href = "https://fonts.googleapis.com";
+        document.head.appendChild(preconnectApi);
+
+        const preconnectStatic = document.createElement("link");
+        preconnectStatic.id = "postcard-google-fonts-gstatic";
+        preconnectStatic.rel = "preconnect";
+        preconnectStatic.href = "https://fonts.gstatic.com";
+        preconnectStatic.crossOrigin = "anonymous";
+        document.head.appendChild(preconnectStatic);
+      }
+
       const href = buildGoogleFontUrl({ ...font, cssFamily: safeFamily });
       let link = document.getElementById(safeId) as HTMLLinkElement | null;
       if (!link) {

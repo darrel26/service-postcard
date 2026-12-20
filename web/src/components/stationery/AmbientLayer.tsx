@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import type { AmbientEffectConfig } from "@/lib/themes";
 
@@ -16,14 +17,54 @@ function seededValue(index: number, salt: number): number {
 
 export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
   const prefersReduced = useReducedMotion();
+  const [isVisible, setIsVisible] = useState(true);
 
-  if (prefersReduced || !effect || effect.kind === "none") {
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncVisibility = () => setIsVisible(!document.hidden);
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => document.removeEventListener("visibilitychange", syncVisibility);
+  }, []);
+
+  const count = Math.min(32, Math.max(8, effect?.count ?? 18));
+  const spriteUrl = effect?.spriteUrl;
+
+  const stars = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        id: i,
+        leftPct: seededValue(i, 1) * 96 + 2,
+        topPct: seededValue(i, 2) * 92 + 4,
+        size: 2 + seededValue(i, 3) * 4,
+        duration: 2.2 + seededValue(i, 4) * 3,
+        delay: seededValue(i, 5) * 3,
+      })),
+    [count]
+  );
+
+  const particles = useMemo(
+    () =>
+      Array.from({ length: count }, (_, i) => ({
+        id: i,
+        leftPct: seededValue(i, 10) * 96 + 2,
+        driftX: (seededValue(i, 11) - 0.5) * 48,
+        size: spriteUrl
+          ? 14 + seededValue(i, 12) * 12
+          : 5 + seededValue(i, 12) * 7,
+        duration: 6 + seededValue(i, 13) * 6,
+        delay: seededValue(i, 14) * 5,
+        rotate: (seededValue(i, 15) - 0.5) * 180,
+      })),
+    [count, spriteUrl]
+  );
+
+  if (prefersReduced || !isVisible || !effect || effect.kind === "none") {
     return null;
   }
 
   const positionClass = contained ? "absolute inset-0" : "fixed inset-0";
   const color = effect.color || "#ffffff";
-  const count = Math.min(32, Math.max(8, effect.count ?? 18));
 
   if (effect.kind === "soft-glow") {
     const intensity = Math.min(0.65, Math.max(0.12, effect.intensity ?? 0.3));
@@ -32,7 +73,7 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
         aria-hidden="true"
         data-ambient-effect="soft-glow"
         data-ambient-contained={contained ? "true" : "false"}
-        className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
+        className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
       >
         <motion.div
           animate={{ opacity: [intensity * 0.7, intensity, intensity * 0.7], scale: [1, 1.06, 1] }}
@@ -51,21 +92,12 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
   }
 
   if (effect.kind === "twinkling-field") {
-    const stars = Array.from({ length: count }, (_, i) => ({
-      id: i,
-      leftPct: seededValue(i, 1) * 96 + 2,
-      topPct: seededValue(i, 2) * 92 + 4,
-      size: 2 + seededValue(i, 3) * 4,
-      duration: 2.2 + seededValue(i, 4) * 3,
-      delay: seededValue(i, 5) * 3,
-    }));
-
     return (
       <div
         aria-hidden="true"
         data-ambient-effect="twinkling-field"
         data-ambient-contained={contained ? "true" : "false"}
-        className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
+        className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
       >
         {stars.map((s) => (
           <motion.span
@@ -93,24 +125,12 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
   }
 
   // falling-particles (snow, sakura petals, hearts, optional spriteUrl)
-  const particles = Array.from({ length: count }, (_, i) => ({
-    id: i,
-    leftPct: seededValue(i, 10) * 96 + 2,
-    driftX: (seededValue(i, 11) - 0.5) * 48,
-    size: effect.spriteUrl
-      ? 14 + seededValue(i, 12) * 12
-      : 5 + seededValue(i, 12) * 7,
-    duration: 6 + seededValue(i, 13) * 6,
-    delay: seededValue(i, 14) * 5,
-    rotate: (seededValue(i, 15) - 0.5) * 180,
-  }));
-
   return (
     <div
       aria-hidden="true"
       data-ambient-effect="falling-particles"
       data-ambient-contained={contained ? "true" : "false"}
-      className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
+      className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
     >
       {particles.map((p) => (
         <motion.div

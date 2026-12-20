@@ -452,6 +452,8 @@ export function StickerPacksManager() {
                       <img
                         src={stk.imageUrl}
                         alt={stk.label}
+                        loading="lazy"
+                        decoding="async"
                         className="h-full w-full object-contain"
                       />
                     </div>
