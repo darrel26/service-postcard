@@ -5,6 +5,7 @@ import type { AmbientEffectConfig } from "@/lib/themes";
 
 interface AmbientLayerProps {
   effect?: AmbientEffectConfig | null;
+  contained?: boolean;
 }
 
 // Deterministic pseudo-random sequence so SSR and CSR render identically.
@@ -13,13 +14,14 @@ function seededValue(index: number, salt: number): number {
   return x - Math.floor(x);
 }
 
-export function AmbientLayer({ effect }: AmbientLayerProps) {
+export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
   const prefersReduced = useReducedMotion();
 
   if (prefersReduced || !effect || effect.kind === "none") {
     return null;
   }
 
+  const positionClass = contained ? "absolute inset-0" : "fixed inset-0";
   const color = effect.color || "#ffffff";
   const count = Math.min(32, Math.max(8, effect.count ?? 18));
 
@@ -29,7 +31,8 @@ export function AmbientLayer({ effect }: AmbientLayerProps) {
       <div
         aria-hidden="true"
         data-ambient-effect="soft-glow"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        data-ambient-contained={contained ? "true" : "false"}
+        className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
       >
         <motion.div
           animate={{ opacity: [intensity * 0.7, intensity, intensity * 0.7], scale: [1, 1.06, 1] }}
@@ -61,7 +64,8 @@ export function AmbientLayer({ effect }: AmbientLayerProps) {
       <div
         aria-hidden="true"
         data-ambient-effect="twinkling-field"
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        data-ambient-contained={contained ? "true" : "false"}
+        className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
       >
         {stars.map((s) => (
           <motion.span
@@ -105,14 +109,15 @@ export function AmbientLayer({ effect }: AmbientLayerProps) {
     <div
       aria-hidden="true"
       data-ambient-effect="falling-particles"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      data-ambient-contained={contained ? "true" : "false"}
+      className={`pointer-events-none ${positionClass} z-0 overflow-hidden`}
     >
       {particles.map((p) => (
         <motion.div
           key={p.id}
           initial={{ y: -32, x: 0, opacity: 0, rotate: 0 }}
           animate={{
-            y: ["0vh", "105vh"],
+            y: contained ? ["0px", "640px"] : ["0vh", "105vh"],
             x: [0, p.driftX, 0],
             opacity: [0, 0.85, 0.85, 0],
             rotate: [0, p.rotate],

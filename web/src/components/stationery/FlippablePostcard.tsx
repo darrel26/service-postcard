@@ -67,11 +67,11 @@ export function FlippablePostcard({
       <motion.div
         animate={{ rotateY: isFlipped ? 180 : 0 }}
         transition={springs.cardFlip}
-        className="preserve-3d relative w-full"
+        className="preserve-3d grid w-full"
         style={{ transformStyle: "preserve-3d" }}
       >
         <div
-          className="backface-hidden relative w-full"
+          className="backface-hidden col-start-1 row-start-1 w-full min-w-0"
           style={{
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",
@@ -84,7 +84,7 @@ export function FlippablePostcard({
           {front}
         </div>
         <div
-          className="backface-hidden absolute inset-0 w-full"
+          className="backface-hidden col-start-1 row-start-1 w-full min-w-0"
           style={{
             backfaceVisibility: "hidden",
             WebkitBackfaceVisibility: "hidden",

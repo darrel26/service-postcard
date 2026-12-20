@@ -10,6 +10,7 @@ interface PostcardFaceProps {
   content: PostcardContent;
   photoUrl?: string;
   overlay?: ReactNode;
+  cornerHint?: string;
 }
 
 export function PostcardFrontFace({
@@ -17,6 +18,7 @@ export function PostcardFrontFace({
   content,
   photoUrl,
   overlay,
+  cornerHint,
 }: PostcardFaceProps) {
   useDynamicFont(theme.font);
 
@@ -33,7 +35,7 @@ export function PostcardFrontFace({
 
   return (
     <div
-      className="relative flex min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
+      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -202,7 +204,7 @@ export function PostcardFrontFace({
           className="text-[11px] uppercase tracking-[0.16em]"
           style={{ color: surface.accentColor }}
         >
-          Front
+          {cornerHint || "Front"}
         </span>
       </div>
 
@@ -227,7 +229,7 @@ export function PostcardBackFace({
 
   return (
     <div
-      className="relative flex min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
+      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-6 sm:p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -269,7 +271,7 @@ export function PostcardBackFace({
       <div className="relative z-10 my-5 grid flex-1 grid-cols-1 gap-6 sm:grid-cols-12">
         {/* Left: handwritten/styled message */}
         <div
-          className="sm:col-span-7 flex flex-col justify-between sm:border-r sm:pr-6"
+          className="sm:col-span-7 min-w-0 flex flex-col justify-between sm:border-r sm:pr-6"
           style={{ borderColor: surface.cardBorder }}
         >
           <div>
@@ -282,7 +284,7 @@ export function PostcardBackFace({
               </p>
             )}
             <p
-              className="whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
+              className="break-words whitespace-pre-wrap text-base sm:text-lg leading-relaxed"
               style={{ fontFamily }}
             >
               {content.message || "Write your invitation note here..."}

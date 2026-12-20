@@ -558,3 +558,58 @@ export function parseSpotifyEmbedUrl(rawUrl?: string | null): string | null {
   const [, kind, id] = match;
   return `https://open.spotify.com/embed/${kind}/${id}?utm_source=generator&theme=0`;
 }
+
+function parseHexRgb(color: string): [number, number, number] | null {
+  const cleaned = color.trim().replace(/^#/, "");
+  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned[0] + cleaned[0], 16),
+      parseInt(cleaned[1] + cleaned[1], 16),
+      parseInt(cleaned[2] + cleaned[2], 16),
+    ];
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(cleaned)) {
+    return [
+      parseInt(cleaned.slice(0, 2), 16),
+      parseInt(cleaned.slice(2, 4), 16),
+      parseInt(cleaned.slice(4, 6), 16),
+    ];
+  }
+  return null;
+}
+
+function relativeLuminance([r, g, b]: [number, number, number]): number {
+  const linearize = (channel: number) => {
+    const s = channel / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return (
+    0.2126 * linearize(r) + 0.7152 * linearize(g) + 0.0722 * linearize(b)
+  );
+}
+
+function contrastRatio(lumA: number, lumB: number): number {
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * Picks whichever candidate ink (lightInk or darkInk) achieves higher WCAG 2.1
+ * contrast against a hex background color.
+ */
+export function getAccessibleInk(
+  backgroundHex: string,
+  lightInk = "#ffffff",
+  darkInk = "#29221d"
+): string {
+  const bgRgb = parseHexRgb(backgroundHex);
+  const lightRgb = parseHexRgb(lightInk);
+  const darkRgb = parseHexRgb(darkInk);
+  if (!bgRgb || !lightRgb || !darkRgb) return lightInk;
+
+  const bgLum = relativeLuminance(bgRgb);
+  const lightRatio = contrastRatio(bgLum, relativeLuminance(lightRgb));
+  const darkRatio = contrastRatio(bgLum, relativeLuminance(darkRgb));
+  return darkRatio >= lightRatio ? darkInk : lightInk;
+}

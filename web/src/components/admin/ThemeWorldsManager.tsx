@@ -1,7 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react";
-import { Plus, Trash2, Upload } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { ChevronDown, Plus, RotateCcw, Trash2, Upload, X } from "lucide-react";
 import {
   ApiError,
   adminCreateTheme,
@@ -23,6 +30,7 @@ import {
   INNER_BORDER_OPTIONS,
   MOTION_MOOD_OPTIONS,
   PHOTO_PLACEMENT_OPTIONS,
+  getAccessibleInk,
   resolveSnapshotFromThemeWorld,
   type AmbientEffectKind,
   type FrameShape,
@@ -33,7 +41,16 @@ import {
   type ThemeWorldConfig,
 } from "@/lib/themes";
 import { useAppAuth } from "@/components/AppAuthContext";
-import { PostcardFrontFace } from "@/components/stationery/PostcardCardFaces";
+import { AmbientLayer } from "@/components/stationery/AmbientLayer";
+import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
+import {
+  PostcardBackFace,
+  PostcardFrontFace,
+} from "@/components/stationery/PostcardCardFaces";
+import { ThemeAudioPlayer } from "@/components/stationery/ThemeAudioPlayer";
+
+type FormSectionId = "identity" | "colors" | "typography" | "ambient";
+type PreviewFace = "front" | "back" | "envelope";
 
 const EMPTY_CONFIG: ThemeWorldConfig = {
   surface: { ...FALLBACK_SNAPSHOT.surface },
@@ -47,6 +64,58 @@ const EMPTY_CONFIG: ThemeWorldConfig = {
   motionMood: "crisp",
 };
 
+interface AccordionSectionProps {
+  id: FormSectionId;
+  title: string;
+  summary: string;
+  isOpen: boolean;
+  onToggle: (id: FormSectionId) => void;
+  children: ReactNode;
+}
+
+function AccordionSection({
+  id,
+  title,
+  summary,
+  isOpen,
+  onToggle,
+  children,
+}: AccordionSectionProps) {
+  const panelId = `theme-section-panel-${id}`;
+  return (
+    <div className="rounded-xl border border-[#e5dac9] bg-white overflow-hidden">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={() => onToggle(id)}
+        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-[#fcf9f2] transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#8b6b4a]"
+      >
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#29221d]">
+            {title}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#6c5b4b] truncate">{summary}</p>
+        </div>
+        <ChevronDown
+          aria-hidden="true"
+          className={`h-4 w-4 shrink-0 text-[#6c5b4b] transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+      {isOpen && (
+        <div
+          id={panelId}
+          className="border-t border-[#efe7da] px-4 py-4 space-y-4"
+        >
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ThemeWorldsManager() {
   const { getToken } = useAppAuth();
   const [themes, setThemes] = useState<CatalogThemeWorld[]>([]);
@@ -54,6 +123,8 @@ export function ThemeWorldsManager() {
   const [packs, setPacks] = useState<CatalogStickerPack[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,6 +134,16 @@ export function ThemeWorldsManager() {
   const [tagline, setTagline] = useState("");
   const [status, setStatus] = useState<CatalogStatus>("published");
   const [config, setConfig] = useState<ThemeWorldConfig>(EMPTY_CONFIG);
+
+  const [openSections, setOpenSections] = useState<Record<FormSectionId, boolean>>({
+    identity: true,
+    colors: false,
+    typography: false,
+    ambient: false,
+  });
+
+  const [previewFace, setPreviewFace] = useState<PreviewFace>("front");
+  const [previewUnsealed, setPreviewUnsealed] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -89,6 +170,10 @@ export function ThemeWorldsManager() {
   useEffect(() => {
     loadAll();
   }, [loadAll]);
+
+  function toggleSection(id: FormSectionId) {
+    setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
 
   function resetForm() {
     setEditingId(null);
@@ -124,7 +209,12 @@ export function ThemeWorldsManager() {
 
   async function handleImageAssetUpload(
     e: ChangeEvent<HTMLInputElement>,
-    field: "deskTextureUrl" | "cardTextureUrl" | "linerImageUrl" | "waxSealIconUrl" | "spriteUrl"
+    field:
+      | "deskTextureUrl"
+      | "cardTextureUrl"
+      | "linerImageUrl"
+      | "waxSealIconUrl"
+      | "spriteUrl"
   ) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -151,6 +241,17 @@ export function ThemeWorldsManager() {
       setUploadingField(null);
       e.target.value = "";
     }
+  }
+
+  function handleRemoveImageAsset(
+    field: "deskTextureUrl" | "cardTextureUrl" | "linerImageUrl" | "waxSealIconUrl"
+  ) {
+    setConfig((prev) => {
+      if (field === "deskTextureUrl" || field === "cardTextureUrl") {
+        return { ...prev, surface: { ...prev.surface, [field]: "" } };
+      }
+      return { ...prev, envelope: { ...prev.envelope, [field]: "" } };
+    });
   }
 
   async function handleAudioUpload(e: ChangeEvent<HTMLInputElement>) {
@@ -182,6 +283,16 @@ export function ThemeWorldsManager() {
     }
   }
 
+  function handleRemoveAudio() {
+    setConfig((prev) => ({
+      ...prev,
+      audio: {
+        ...prev.audio,
+        audioUrl: "",
+      },
+    }));
+  }
+
   function toggleFeaturedPack(packSlug: string) {
     setConfig((prev) => {
       const list = prev.featuredPackSlugs ?? [];
@@ -197,6 +308,11 @@ export function ThemeWorldsManager() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
+    if (!name.trim() || !slug.trim()) {
+      setOpenSections((prev) => ({ ...prev, identity: true }));
+      setError("Theme name and slug are required.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -226,15 +342,20 @@ export function ThemeWorldsManager() {
   }
 
   async function handleDelete(id: string) {
+    setDeletingId(id);
+    setError(null);
     try {
       const tok = await getToken();
       await adminDeleteTheme(id, tok);
       if (editingId === id) resetForm();
+      setConfirmDeleteId(null);
       await loadAll();
     } catch (err) {
       setError(
         err instanceof ApiError ? err.message : "Failed to delete theme world."
       );
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -251,12 +372,52 @@ export function ThemeWorldsManager() {
     fonts
   );
 
+  const previewContent = {
+    title: name || "Midnight Dim Sum",
+    message: "Join us for an unforgettable evening under lantern light.",
+    senderName: "Postcard Studio",
+    recipientName: "Dear Friend",
+    eventDate: "Friday · 8:00 PM",
+    location: "Central Harbour",
+  };
+
+  const previewDeskInk = getAccessibleInk(
+    config.surface.deskBg,
+    "#fcf9f2",
+    "#29221d"
+  );
+
+  const imageAssets = [
+    {
+      field: "cardTextureUrl" as const,
+      label: "Paper Texture",
+      value: config.surface.cardTextureUrl,
+    },
+    {
+      field: "deskTextureUrl" as const,
+      label: "Desk Texture",
+      value: config.surface.deskTextureUrl,
+    },
+    {
+      field: "linerImageUrl" as const,
+      label: "Envelope Liner",
+      value: config.envelope.linerImageUrl,
+    },
+    {
+      field: "waxSealIconUrl" as const,
+      label: "Wax Emblem",
+      value: config.envelope.waxSealIconUrl,
+    },
+  ];
+
+  const uploadedAssetCount = imageAssets.filter((a) => Boolean(a.value)).length;
+
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
       {/* Left: Editor Form */}
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-6 rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 space-y-5"
+        className="lg:col-span-6 rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 space-y-4 h-fit"
       >
         <div className="flex items-center justify-between">
           <h2 className="font-serif text-xl">
@@ -273,438 +434,564 @@ export function ThemeWorldsManager() {
           )}
         </div>
 
-        {/* Basic Info */}
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block text-xs">
-            <span className="text-[#6c5b4b]">Theme Name *</span>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                if (!editingId) {
-                  setSlug(
-                    e.target.value
-                      .toLowerCase()
-                      .replace(/[^a-z0-9]+/g, "-")
-                      .replace(/^-|-$/g, "")
-                  );
-                }
-              }}
-              placeholder="Hong Kong Neon"
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="block text-xs">
-            <span className="text-[#6c5b4b]">Slug *</span>
-            <input
-              type="text"
-              required
-              value={slug}
-              onChange={(e) => setSlug(e.target.value)}
-              placeholder="hong-kong-neon"
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm font-mono"
-            />
-          </label>
-        </div>
-
-        <div className="grid grid-cols-3 gap-3">
-          <label className="col-span-2 block text-xs">
-            <span className="text-[#6c5b4b]">Tagline</span>
-            <input
-              type="text"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder="Midnight neon rain and nostalgic dim sum"
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-            />
-          </label>
-          <label className="block text-xs">
-            <span className="text-[#6c5b4b]">Status</span>
-            <select
-              value={status}
-              onChange={(e) => setStatus(e.target.value as CatalogStatus)}
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
-            >
-              <option value="published">Published</option>
-              <option value="draft">Draft</option>
-              <option value="archived">Archived</option>
-            </select>
-          </label>
-        </div>
-
-        {/* Surface & Envelope Colors */}
-        <div className="space-y-3 rounded-xl border border-[#e5dac9] bg-white p-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#6c5b4b]">
-            Surface &amp; Envelope Palette
-          </p>
-          <div className="grid grid-cols-3 gap-2.5 text-xs">
-            {(
-              [
-                ["deskBg", "Desk BG"],
-                ["cardBg", "Card BG"],
-                ["cardBorder", "Card Border"],
-                ["textPrimary", "Primary Text"],
-                ["textMuted", "Muted Text"],
-                ["accentColor", "Accent"],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={config.surface[key]}
-                  onChange={(e) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      surface: { ...prev.surface, [key]: e.target.value },
-                    }))
+        {/* Section 1: Identity */}
+        <AccordionSection
+          id="identity"
+          title="1. Identity"
+          summary={
+            name
+              ? `${name} · /${slug || "slug"} · ${status}`
+              : "Name, slug, tagline, and publish status"
+          }
+          isOpen={openSections.identity}
+          onToggle={toggleSection}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block text-xs">
+              <span className="text-[#6c5b4b]">Theme Name *</span>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (!editingId) {
+                    setSlug(
+                      e.target.value
+                        .toLowerCase()
+                        .replace(/[^a-z0-9]+/g, "-")
+                        .replace(/^-|-$/g, "")
+                    );
                   }
-                  className="h-7 w-7 rounded border border-[#d9ccb8]"
-                />
-                <span>{label}</span>
-              </label>
-            ))}
+                }}
+                placeholder="Hong Kong Neon"
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-xs">
+              <span className="text-[#6c5b4b]">Slug *</span>
+              <input
+                type="text"
+                required
+                value={slug}
+                onChange={(e) => setSlug(e.target.value)}
+                placeholder="hong-kong-neon"
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm font-mono"
+              />
+            </label>
           </div>
 
-          <div className="grid grid-cols-3 gap-2.5 pt-2 border-t border-[#efe7da] text-xs">
-            {(
-              [
-                ["bodyBg", "Env Body"],
-                ["flapBg", "Env Flap"],
-                ["sealBg", "Wax Seal"],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={config.envelope[key]}
-                  onChange={(e) =>
-                    setConfig((prev) => ({
-                      ...prev,
-                      envelope: { ...prev.envelope, [key]: e.target.value },
-                    }))
-                  }
-                  className="h-7 w-7 rounded border border-[#d9ccb8]"
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-
-          {/* Asset uploads for textures, liner, wax seal emblem */}
-          <div className="flex flex-wrap gap-2 pt-2 border-t border-[#efe7da]">
-            {(
-              [
-                ["cardTextureUrl", "Paper Texture"],
-                ["deskTextureUrl", "Desk Texture"],
-                ["linerImageUrl", "Envelope Liner"],
-                ["waxSealIconUrl", "Wax Emblem"],
-              ] as const
-            ).map(([field, label]) => (
-              <label
-                key={field}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] px-3 py-1 text-[11px] hover:bg-[#f7f3eb]"
-              >
-                <Upload className="h-3 w-3" />
-                {uploadingField === field ? "Uploading..." : label}
-                <input
-                  type="file"
-                  accept="image/png,image/webp,image/jpeg"
-                  onChange={(e) => handleImageAssetUpload(e, field)}
-                  className="hidden"
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* Layout, Font, Mood & Labels */}
-        <div className="grid grid-cols-2 gap-3 text-xs">
-          <label className="block">
-            <span className="text-[#6c5b4b]">Default Font</span>
-            <select
-              value={config.fontSlug || ""}
-              onChange={(e) =>
-                setConfig((prev) => ({ ...prev, fontSlug: e.target.value }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            >
-              {fonts.map((f) => (
-                <option key={f.id} value={f.slug}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Motion Mood</span>
-            <select
-              value={config.motionMood}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  motionMood: e.target.value as MotionMood,
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            >
-              {MOTION_MOOD_OPTIONS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Frame Shape</span>
-            <select
-              value={config.layoutConfig.frameShape}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  layoutConfig: {
-                    ...prev.layoutConfig,
-                    frameShape: e.target.value as FrameShape,
-                  },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            >
-              {FRAME_SHAPE_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Inner Border</span>
-            <select
-              value={config.layoutConfig.innerBorder}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  layoutConfig: {
-                    ...prev.layoutConfig,
-                    innerBorder: e.target.value as InnerBorderStyle,
-                  },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            >
-              {INNER_BORDER_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Photo Placement</span>
-            <select
-              value={config.layoutConfig.photoPlacement}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  layoutConfig: {
-                    ...prev.layoutConfig,
-                    photoPlacement: e.target.value as PhotoPlacement,
-                  },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            >
-              {PHOTO_PLACEMENT_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Front Badge Label</span>
-            <input
-              type="text"
-              value={config.labels.frontBadge || ""}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  labels: { ...prev.labels, frontBadge: e.target.value },
-                }))
-              }
-              placeholder="HONG KONG"
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            />
-          </label>
-        </div>
-
-        {/* Custom Copy Labels */}
-        <div className="grid grid-cols-3 gap-2.5 text-xs">
-          <label className="block">
-            <span className="text-[#6c5b4b]">Air Mail Label</span>
-            <input
-              type="text"
-              value={config.labels.airMail}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  labels: { ...prev.labels, airMail: e.target.value },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Header Label</span>
-            <input
-              type="text"
-              value={config.labels.correspondence}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  labels: { ...prev.labels, correspondence: e.target.value },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[#6c5b4b]">Stamp Box</span>
-            <input
-              type="text"
-              value={config.labels.stampLabel}
-              onChange={(e) =>
-                setConfig((prev) => ({
-                  ...prev,
-                  labels: { ...prev.labels, stampLabel: e.target.value },
-                }))
-              }
-              className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-            />
-          </label>
-        </div>
-
-        {/* Featured Sticker Packs */}
-        {packs.length > 0 && (
-          <div className="space-y-1.5">
-            <span className="text-xs text-[#6c5b4b]">Featured Sticker Packs</span>
-            <div className="flex flex-wrap gap-1.5">
-              {packs.map((p) => {
-                const selected = (config.featuredPackSlugs ?? []).includes(p.slug);
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => toggleFeaturedPack(p.slug)}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] ${
-                      selected
-                        ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
-                        : "border-[#d9ccb8] bg-white"
-                    }`}
-                  >
-                    {p.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Ambient Effect & Audio */}
-        <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#e5dac9] bg-white p-4 text-xs">
-          <div className="space-y-2">
-            <label className="block">
-              <span className="font-semibold text-[#6c5b4b]">Ambient Effect</span>
+          <div className="grid grid-cols-3 gap-3">
+            <label className="col-span-2 block text-xs">
+              <span className="text-[#6c5b4b]">Tagline</span>
+              <input
+                type="text"
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="Midnight neon rain and nostalgic dim sum"
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block text-xs">
+              <span className="text-[#6c5b4b]">Status</span>
               <select
-                value={config.ambientEffect.kind}
+                value={status}
+                onChange={(e) => setStatus(e.target.value as CatalogStatus)}
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-sm"
+              >
+                <option value="published">Published</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+          </div>
+        </AccordionSection>
+
+        {/* Section 2: Colors & Textures */}
+        <AccordionSection
+          id="colors"
+          title="2. Colors & Textures"
+          summary={`Surface & envelope palette · ${uploadedAssetCount} texture/emblem asset${
+            uploadedAssetCount === 1 ? "" : "s"
+          }`}
+          isOpen={openSections.colors}
+          onToggle={toggleSection}
+        >
+          <div className="space-y-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
+              Surface Palette
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
+              {(
+                [
+                  ["deskBg", "Desk BG"],
+                  ["cardBg", "Card BG"],
+                  ["cardBorder", "Card Border"],
+                  ["textPrimary", "Primary Text"],
+                  ["textMuted", "Muted Text"],
+                  ["accentColor", "Accent"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={config.surface[key]}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        surface: { ...prev.surface, [key]: e.target.value },
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d9ccb8]"
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#29221d] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(config.surface.isDark)}
                 onChange={(e) =>
                   setConfig((prev) => ({
                     ...prev,
-                    ambientEffect: {
-                      ...prev.ambientEffect,
-                      kind: e.target.value as AmbientEffectKind,
+                    surface: { ...prev.surface, isDark: e.target.checked },
+                  }))
+                }
+                className="h-4 w-4 rounded border-[#d9ccb8] accent-[#29221d]"
+              />
+              <span>Dark theme surface</span>
+            </label>
+          </div>
+
+          <div className="space-y-3 border-t border-[#efe7da] pt-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
+              Envelope &amp; Wax Seal
+            </p>
+            <div className="grid grid-cols-3 gap-2.5 text-xs">
+              {(
+                [
+                  ["bodyBg", "Env Body"],
+                  ["flapBg", "Env Flap"],
+                  ["borderColor", "Env Border"],
+                  ["sealBg", "Wax Seal"],
+                  ["sealText", "Seal Text"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={config.envelope[key]}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        envelope: { ...prev.envelope, [key]: e.target.value },
+                      }))
+                    }
+                    className="h-7 w-7 rounded border border-[#d9ccb8]"
+                  />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#29221d] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(config.envelope.stripeBorder)}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    envelope: {
+                      ...prev.envelope,
+                      stripeBorder: e.target.checked,
+                    },
+                  }))
+                }
+                className="h-4 w-4 rounded border-[#d9ccb8] accent-[#29221d]"
+              />
+              <span>Air-mail stripe border</span>
+            </label>
+          </div>
+
+          {/* Asset uploads for textures, liner, wax seal emblem */}
+          <div className="space-y-2.5 border-t border-[#efe7da] pt-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
+              Textures, Liner &amp; Emblem
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {imageAssets.map(({ field, label, value }) => (
+                <div
+                  key={field}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#efe7da] bg-[#fcf9f2] px-2.5 py-2"
+                >
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-2.5 py-1 text-[11px] font-medium hover:bg-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
+                    <Upload className="h-3 w-3" />
+                    {uploadingField === field ? "Uploading..." : label}
+                    <input
+                      type="file"
+                      accept="image/png,image/webp,image/jpeg"
+                      onChange={(e) => handleImageAssetUpload(e, field)}
+                      disabled={uploadingField === field}
+                      className="sr-only"
+                    />
+                  </label>
+
+                  {value && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                      Uploaded
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImageAsset(field)}
+                        aria-label={`Remove ${label}`}
+                        className="ml-0.5 inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                        Remove
+                      </button>
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </AccordionSection>
+
+        {/* Section 3: Typography, Layout & Labels */}
+        <AccordionSection
+          id="typography"
+          title="3. Typography, Layout & Labels"
+          summary={`${config.layoutConfig.frameShape} · ${config.motionMood} motion · ${
+            config.featuredPackSlugs?.length ?? 0
+          } sticker packs`}
+          isOpen={openSections.typography}
+          onToggle={toggleSection}
+        >
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <label className="block">
+              <span className="text-[#6c5b4b]">Default Font</span>
+              <select
+                value={config.fontSlug || ""}
+                onChange={(e) =>
+                  setConfig((prev) => ({ ...prev, fontSlug: e.target.value }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              >
+                {fonts.map((f) => (
+                  <option key={f.id} value={f.slug}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Motion Mood</span>
+              <select
+                value={config.motionMood}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    motionMood: e.target.value as MotionMood,
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              >
+                {MOTION_MOOD_OPTIONS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Frame Shape</span>
+              <select
+                value={config.layoutConfig.frameShape}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    layoutConfig: {
+                      ...prev.layoutConfig,
+                      frameShape: e.target.value as FrameShape,
                     },
                   }))
                 }
                 className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
               >
-                <option value="none">None</option>
-                <option value="falling-particles">Falling Particles (Snow/Petals)</option>
-                <option value="twinkling-field">Twinkling Stars</option>
-                <option value="soft-glow">Soft Glow Aura</option>
+                {FRAME_SHAPE_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </label>
-            {config.ambientEffect.kind !== "none" && (
-              <label className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={config.ambientEffect.color || "#ffffff"}
+            <label className="block">
+              <span className="text-[#6c5b4b]">Inner Border</span>
+              <select
+                value={config.layoutConfig.innerBorder}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    layoutConfig: {
+                      ...prev.layoutConfig,
+                      innerBorder: e.target.value as InnerBorderStyle,
+                    },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              >
+                {INNER_BORDER_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Photo Placement</span>
+              <select
+                value={config.layoutConfig.photoPlacement}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    layoutConfig: {
+                      ...prev.layoutConfig,
+                      photoPlacement: e.target.value as PhotoPlacement,
+                    },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              >
+                {PHOTO_PLACEMENT_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Front Badge Label</span>
+              <input
+                type="text"
+                value={config.labels.frontBadge || ""}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    labels: { ...prev.labels, frontBadge: e.target.value },
+                  }))
+                }
+                placeholder="HONG KONG"
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              />
+            </label>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2.5 text-xs border-t border-[#efe7da] pt-3">
+            <label className="block">
+              <span className="text-[#6c5b4b]">Air Mail Label</span>
+              <input
+                type="text"
+                value={config.labels.airMail}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    labels: { ...prev.labels, airMail: e.target.value },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Header Label</span>
+              <input
+                type="text"
+                value={config.labels.correspondence}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    labels: { ...prev.labels, correspondence: e.target.value },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              />
+            </label>
+            <label className="block">
+              <span className="text-[#6c5b4b]">Stamp Box</span>
+              <input
+                type="text"
+                value={config.labels.stampLabel}
+                onChange={(e) =>
+                  setConfig((prev) => ({
+                    ...prev,
+                    labels: { ...prev.labels, stampLabel: e.target.value },
+                  }))
+                }
+                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+              />
+            </label>
+          </div>
+
+          {packs.length > 0 && (
+            <div className="space-y-1.5 border-t border-[#efe7da] pt-3">
+              <span className="text-xs text-[#6c5b4b]">
+                Featured Sticker Packs
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {packs.map((p) => {
+                  const selected = (config.featuredPackSlugs ?? []).includes(
+                    p.slug
+                  );
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleFeaturedPack(p.slug)}
+                      className={`rounded-full border px-2.5 py-1 text-[11px] cursor-pointer ${
+                        selected
+                          ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
+                          : "border-[#d9ccb8] bg-white hover:bg-[#f7f3eb]"
+                      }`}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </AccordionSection>
+
+        {/* Section 4: Ambient & Audio */}
+        <AccordionSection
+          id="ambient"
+          title="4. Ambient & Audio"
+          summary={`Ambient: ${config.ambientEffect.kind} · Audio: ${config.audio.kind}`}
+          isOpen={openSections.ambient}
+          onToggle={toggleSection}
+        >
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs">
+            <div className="space-y-2.5">
+              <label className="block">
+                <span className="font-semibold text-[#6c5b4b]">
+                  Ambient Effect
+                </span>
+                <select
+                  value={config.ambientEffect.kind}
                   onChange={(e) =>
                     setConfig((prev) => ({
                       ...prev,
                       ambientEffect: {
                         ...prev.ambientEffect,
-                        color: e.target.value,
+                        kind: e.target.value as AmbientEffectKind,
                       },
                     }))
                   }
-                  className="h-6 w-6 rounded border"
-                />
-                <span>Effect Color</span>
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+                >
+                  <option value="none">None</option>
+                  <option value="falling-particles">
+                    Falling Particles (Snow/Petals)
+                  </option>
+                  <option value="twinkling-field">Twinkling Stars</option>
+                  <option value="soft-glow">Soft Glow Aura</option>
+                </select>
               </label>
-            )}
-          </div>
+              {config.ambientEffect.kind !== "none" && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={config.ambientEffect.color || "#ffffff"}
+                    onChange={(e) =>
+                      setConfig((prev) => ({
+                        ...prev,
+                        ambientEffect: {
+                          ...prev.ambientEffect,
+                          color: e.target.value,
+                        },
+                      }))
+                    }
+                    className="h-6 w-6 rounded border border-[#d9ccb8]"
+                  />
+                  <span>Effect Color</span>
+                </label>
+              )}
+            </div>
 
-          <div className="space-y-2">
-            <label className="block">
-              <span className="font-semibold text-[#6c5b4b]">Theme Audio</span>
-              <select
-                value={config.audio.kind}
-                onChange={(e) =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    audio: {
-                      ...prev.audio,
-                      kind: e.target.value as ThemeAudioKind,
-                    },
-                  }))
-                }
-                className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
-              >
-                <option value="none">None</option>
-                <option value="spotify">Spotify Track (Embedded Player)</option>
-                <option value="uploaded">Uploaded R2 Track (Auto-play on Seal)</option>
-              </select>
-            </label>
-            {config.audio.kind === "spotify" && (
-              <input
-                type="url"
-                value={config.audio.spotifyUrl || ""}
-                onChange={(e) =>
-                  setConfig((prev) => ({
-                    ...prev,
-                    audio: { ...prev.audio, spotifyUrl: e.target.value },
-                  }))
-                }
-                placeholder="https://open.spotify.com/track/..."
-                className="w-full rounded-lg border border-[#d9ccb8] px-2.5 py-1.5 font-mono text-[11px]"
-              />
-            )}
-            {config.audio.kind === "uploaded" && (
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] px-3 py-1 text-[11px] hover:bg-[#f7f3eb]">
-                <Upload className="h-3 w-3" />
-                {uploadingField === "audioUrl" ? "Uploading..." : "Upload MP3/OGG/M4A"}
-                <input
-                  type="file"
-                  accept="audio/mpeg,audio/ogg,audio/mp4,.mp3,.ogg,.m4a"
-                  onChange={handleAudioUpload}
-                  className="hidden"
-                />
+            <div className="space-y-2.5">
+              <label className="block">
+                <span className="font-semibold text-[#6c5b4b]">
+                  Theme Audio
+                </span>
+                <select
+                  value={config.audio.kind}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      audio: {
+                        ...prev.audio,
+                        kind: e.target.value as ThemeAudioKind,
+                      },
+                    }))
+                  }
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2.5 py-1.5"
+                >
+                  <option value="none">None</option>
+                  <option value="spotify">Spotify Track (Embedded Player)</option>
+                  <option value="uploaded">
+                    Uploaded R2 Track (Auto-play on Seal)
+                  </option>
+                </select>
               </label>
-            )}
+              {config.audio.kind === "spotify" && (
+                <input
+                  type="url"
+                  value={config.audio.spotifyUrl || ""}
+                  onChange={(e) =>
+                    setConfig((prev) => ({
+                      ...prev,
+                      audio: { ...prev.audio, spotifyUrl: e.target.value },
+                    }))
+                  }
+                  placeholder="https://open.spotify.com/track/..."
+                  className="w-full rounded-lg border border-[#d9ccb8] px-2.5 py-1.5 font-mono text-[11px]"
+                />
+              )}
+              {config.audio.kind === "uploaded" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-[11px] font-medium hover:bg-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
+                    <Upload className="h-3 w-3" />
+                    {uploadingField === "audioUrl"
+                      ? "Uploading..."
+                      : "Upload MP3/OGG/M4A"}
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/ogg,audio/mp4,.mp3,.ogg,.m4a"
+                      onChange={handleAudioUpload}
+                      disabled={uploadingField === "audioUrl"}
+                      className="sr-only"
+                    />
+                  </label>
+                  {config.audio.audioUrl && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                      Uploaded
+                      <button
+                        type="button"
+                        onClick={handleRemoveAudio}
+                        aria-label="Remove uploaded audio"
+                        className="ml-0.5 inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                        Remove
+                      </button>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-        </div>
+        </AccordionSection>
 
         {error && (
           <p role="alert" className="text-xs text-red-700">
@@ -715,7 +1002,7 @@ export function ThemeWorldsManager() {
         <button
           type="submit"
           disabled={saving || Boolean(uploadingField)}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#29221d] px-5 py-3 text-xs font-medium text-[#f7f3eb] disabled:opacity-50"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#29221d] px-5 py-3 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c] disabled:opacity-50 cursor-pointer"
         >
           <Plus className="h-3.5 w-3.5" />
           {saving
@@ -726,28 +1013,118 @@ export function ThemeWorldsManager() {
         </button>
       </form>
 
-      {/* Right: Live Preview + Existing Theme Worlds List */}
+      {/* Right: Full Live Preview + Existing Theme Worlds List */}
       <div className="lg:col-span-6 space-y-6">
         <div
-          className="rounded-2xl border border-[#dfd4c1] p-6"
+          className="relative overflow-hidden rounded-2xl border border-[#dfd4c1] p-6 transition-colors duration-300"
           style={{ backgroundColor: previewSnapshot.surface.deskBg }}
         >
-          <p
-            className="mb-3 text-[10px] uppercase tracking-[0.2em]"
-            style={{ color: previewSnapshot.surface.textMuted }}
-          >
-            Live Theme World Preview
-          </p>
-          <PostcardFrontFace
-            theme={previewSnapshot}
-            content={{
-              title: name || "Midnight Dim Sum",
-              message: "Join us for an unforgettable evening.",
-              senderName: "Postcard Studio",
-              eventDate: "Friday · 8:00 PM",
-              location: "Central Harbour",
-            }}
-          />
+          {previewSnapshot.surface.deskTextureUrl && (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-20"
+              style={{
+                backgroundImage: `url("${previewSnapshot.surface.deskTextureUrl}")`,
+              }}
+            />
+          )}
+
+          <AmbientLayer effect={config.ambientEffect} contained />
+
+          <div className="relative z-10 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p
+                className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                style={{ color: previewDeskInk }}
+              >
+                Live Theme World Preview
+              </p>
+
+              <div className="flex items-center gap-2">
+                {previewFace === "envelope" && previewUnsealed && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewUnsealed(false)}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-[#fcf9f2]/95 px-2.5 py-1 text-[11px] font-medium text-[#29221d] hover:bg-white cursor-pointer"
+                  >
+                    <RotateCcw className="h-3 w-3" />
+                    Re-seal
+                  </button>
+                )}
+
+                <div
+                  role="group"
+                  aria-label="Preview view"
+                  className="inline-flex rounded-full border border-[#d9ccb8] bg-[#fcf9f2]/95 p-0.5"
+                >
+                  {(
+                    [
+                      { id: "front", label: "Front" },
+                      { id: "back", label: "Back" },
+                      { id: "envelope", label: "Envelope" },
+                    ] as const
+                  ).map((item) => {
+                    const active = previewFace === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setPreviewFace(item.id);
+                          if (item.id === "envelope") {
+                            setPreviewUnsealed(false);
+                          }
+                        }}
+                        className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[#29221d] text-[#f7f3eb]"
+                            : "text-[#5d4f43] hover:text-[#29221d]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {previewFace === "front" && (
+              <PostcardFrontFace
+                theme={previewSnapshot}
+                content={previewContent}
+              />
+            )}
+
+            {previewFace === "back" && (
+              <PostcardBackFace
+                theme={previewSnapshot}
+                content={previewContent}
+              />
+            )}
+
+            {previewFace === "envelope" && (
+              <EnvelopeScene
+                envelope={previewSnapshot.envelope}
+                motionMood={previewSnapshot.motionMood}
+                recipientLabel={previewContent.recipientName}
+                senderLabel={previewContent.senderName}
+                isUnsealed={previewUnsealed}
+                onUnseal={() => setPreviewUnsealed(true)}
+              >
+                <PostcardFrontFace
+                  theme={previewSnapshot}
+                  content={previewContent}
+                />
+              </EnvelopeScene>
+            )}
+
+            <ThemeAudioPlayer
+              audio={config.audio}
+              accentColor={config.surface.accentColor}
+            />
+          </div>
         </div>
 
         <div className="space-y-2.5">
@@ -781,22 +1158,53 @@ export function ThemeWorldsManager() {
                     /{tw.slug} · {tw.tagline}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(tw)}
-                    className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(tw.id)}
-                    aria-label={`Delete ${tw.name}`}
-                    className="rounded-full border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {confirmDeleteId === tw.id ? (
+                    <div
+                      role="group"
+                      aria-label={`Confirm deleting ${tw.name}`}
+                      className="flex items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        disabled={deletingId === tw.id}
+                        onClick={() => handleDelete(tw.id)}
+                        className="rounded-full bg-[#be123c] px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        {deletingId === tw.id
+                          ? "Deleting..."
+                          : tw.status === "published"
+                            ? "Delete live world"
+                            : "Confirm delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === tw.id}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(tw)}
+                        className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(tw.id)}
+                        aria-label={`Delete ${tw.name}`}
+                        className="rounded-full border border-rose-200 bg-white p-1.5 text-[#be123c] hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))

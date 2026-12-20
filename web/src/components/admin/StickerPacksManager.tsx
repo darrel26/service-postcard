@@ -25,6 +25,9 @@ export function StickerPacksManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDeletePackId, setConfirmDeletePackId] = useState<string | null>(null);
+  const [confirmDeleteStickerId, setConfirmDeleteStickerId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadingStickers, setUploadingStickers] = useState(false);
 
   // Pack form
@@ -302,59 +305,102 @@ export function StickerPacksManager() {
           {loading ? (
             <p className="text-xs text-[#6c5b4b]">Loading...</p>
           ) : (
-            packs.map((pack) => (
-              <div
-                key={pack.id}
-                onClick={() => setSelectedPackId(pack.id)}
-                className={`cursor-pointer rounded-xl border p-3.5 flex items-center justify-between gap-2 transition-colors ${
-                  selectedPackId === pack.id
-                    ? "border-[#29221d] bg-white"
-                    : "border-[#dfd4c1] bg-[#fcf9f2] hover:bg-white"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium text-sm">{pack.name}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] uppercase ${
-                        pack.status === "published"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : pack.status === "draft"
-                            ? "bg-amber-100 text-amber-800"
-                            : "bg-stone-200 text-stone-700"
-                      }`}
-                    >
-                      {pack.status}
-                    </span>
+            packs.map((pack) => {
+              const selected = selectedPackId === pack.id;
+              return (
+                <div
+                  key={pack.id}
+                  className={`rounded-xl border p-3.5 flex items-center justify-between gap-2 transition-colors ${
+                    selected
+                      ? "border-[#29221d] bg-white"
+                      : "border-[#dfd4c1] bg-[#fcf9f2] hover:bg-white"
+                  }`}
+                >
+                  <button
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setSelectedPackId(pack.id)}
+                    className="flex-1 min-w-0 text-left cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a]"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-sm truncate">
+                        {pack.name}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase ${
+                          pack.status === "published"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : pack.status === "draft"
+                              ? "bg-amber-100 text-amber-800"
+                              : "bg-stone-200 text-stone-700"
+                        }`}
+                      >
+                        {pack.status}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#6c5b4b] truncate">
+                      {pack.stickers.length} stickers · /{pack.slug}
+                    </p>
+                  </button>
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    {confirmDeletePackId === pack.id ? (
+                      <div
+                        role="group"
+                        aria-label={`Confirm deleting ${pack.name}`}
+                        className="flex items-center gap-1"
+                      >
+                        <button
+                          type="button"
+                          disabled={deletingId === pack.id}
+                          onClick={async () => {
+                            setDeletingId(pack.id);
+                            try {
+                              await handleDeletePack(pack.id);
+                              setConfirmDeletePackId(null);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className="rounded-full bg-[#be123c] px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          {deletingId === pack.id
+                            ? "Deleting..."
+                            : pack.status === "published"
+                              ? "Delete live pack"
+                              : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === pack.id}
+                          onClick={() => setConfirmDeletePackId(null)}
+                          className="rounded-full border border-[#d9ccb8] bg-white px-2.5 py-1 text-[11px]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => startEditPack(pack)}
+                          className="rounded-full border border-[#d9ccb8] px-2.5 py-1 text-[11px]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Delete ${pack.name} sticker pack`}
+                          onClick={() => setConfirmDeletePackId(pack.id)}
+                          className="rounded-full border border-rose-200 p-1.5 text-[#be123c] hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </div>
-                  <p className="text-xs text-[#6c5b4b]">
-                    {pack.stickers.length} stickers · /{pack.slug}
-                  </p>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      startEditPack(pack);
-                    }}
-                    className="rounded-full border border-[#d9ccb8] px-2.5 py-1 text-[11px]"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleDeletePack(pack.id);
-                    }}
-                    className="rounded-full border border-red-200 p-1 text-red-700"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
@@ -375,7 +421,7 @@ export function StickerPacksManager() {
                   {activePack.description || "Upload transparent PNG/WebP stickers (alpha preserved)."}
                 </p>
               </div>
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb]">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
                 <Upload className="h-3.5 w-3.5" />
                 {uploadingStickers ? "Uploading..." : "Upload Stickers"}
                 <input
@@ -384,7 +430,7 @@ export function StickerPacksManager() {
                   accept="image/png,image/webp,image/jpeg"
                   onChange={handleMultiStickerUpload}
                   disabled={uploadingStickers}
-                  className="hidden"
+                  className="sr-only"
                 />
               </label>
             </div>
@@ -456,14 +502,47 @@ export function StickerPacksManager() {
                         </label>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSticker(stk.id)}
-                      aria-label={`Delete ${stk.label}`}
-                      className="rounded-full p-1.5 text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {confirmDeleteStickerId === stk.id ? (
+                      <div
+                        role="group"
+                        aria-label={`Confirm deleting ${stk.label}`}
+                        className="flex flex-col items-end gap-1 shrink-0"
+                      >
+                        <button
+                          type="button"
+                          disabled={deletingId === stk.id}
+                          onClick={async () => {
+                            setDeletingId(stk.id);
+                            try {
+                              await handleDeleteSticker(stk.id);
+                              setConfirmDeleteStickerId(null);
+                            } finally {
+                              setDeletingId(null);
+                            }
+                          }}
+                          className="rounded-full bg-[#be123c] px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          {deletingId === stk.id ? "..." : "Delete"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === stk.id}
+                          onClick={() => setConfirmDeleteStickerId(null)}
+                          className="rounded-full border border-[#d9ccb8] bg-white px-2 py-0.5 text-[10px]"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteStickerId(stk.id)}
+                        aria-label={`Delete ${stk.label}`}
+                        className="rounded-full p-1.5 text-[#be123c] hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>

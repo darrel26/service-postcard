@@ -22,6 +22,8 @@ export function FontsManager() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -263,7 +265,7 @@ export function FontsManager() {
           </label>
         ) : (
           <div className="space-y-2">
-            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-xs font-medium hover:bg-[#f7f3eb]">
+            <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#d9ccb8] bg-white px-3 py-2 text-xs font-medium hover:bg-[#f7f3eb] focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[#8b6b4a]">
               <Upload className="h-3.5 w-3.5" />
               {uploading ? "Uploading .woff2..." : "Upload .woff2 Font (max 2 MB)"}
               <input
@@ -271,7 +273,7 @@ export function FontsManager() {
                 accept=".woff2,font/woff2"
                 onChange={handleFontUpload}
                 disabled={uploading}
-                className="hidden"
+                className="sr-only"
               />
             </label>
             {fileUrl && (
@@ -284,7 +286,7 @@ export function FontsManager() {
 
         {cssFamily && (
           <div className="rounded-xl border border-[#e5dac9] bg-white p-4">
-            <p className="text-[10px] uppercase tracking-wider text-[#8b6b4a]">
+            <p className="text-[10px] uppercase tracking-wider text-[#73563a]">
               Live Font Preview
             </p>
             <p
@@ -347,22 +349,61 @@ export function FontsManager() {
                     {f.cssFamily} · /{f.slug}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(f)}
-                    className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(f.id)}
-                    aria-label={`Delete ${f.name}`}
-                    className="rounded-full border border-red-200 bg-white p-1.5 text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  {confirmDeleteId === f.id ? (
+                    <div
+                      role="group"
+                      aria-label={`Confirm deleting ${f.name}`}
+                      className="flex items-center gap-1.5"
+                    >
+                      <button
+                        type="button"
+                        disabled={deletingId === f.id}
+                        onClick={async () => {
+                          setDeletingId(f.id);
+                          try {
+                            await handleDelete(f.id);
+                            setConfirmDeleteId(null);
+                          } finally {
+                            setDeletingId(null);
+                          }
+                        }}
+                        className="rounded-full bg-[#be123c] px-3 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        {deletingId === f.id
+                          ? "Deleting..."
+                          : f.status === "published"
+                            ? "Delete live font"
+                            : "Confirm delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingId === f.id}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => startEdit(f)}
+                        className="rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-xs hover:bg-[#f7f3eb]"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(f.id)}
+                        aria-label={`Delete ${f.name}`}
+                        className="rounded-full border border-rose-200 bg-white p-1.5 text-[#be123c] hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             ))}

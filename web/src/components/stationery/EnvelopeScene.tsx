@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { getMoodSprings } from "@/lib/motion-presets";
-import type { EnvelopeConfig, MotionMood } from "@/lib/themes";
+import { getAccessibleInk, type EnvelopeConfig, type MotionMood } from "@/lib/themes";
 import { WaxSeal } from "./WaxSeal";
 
 interface EnvelopeSceneProps {
@@ -27,6 +27,8 @@ export function EnvelopeScene({
 }: EnvelopeSceneProps) {
   const prefersReduced = useReducedMotion();
   const springs = getMoodSprings(motionMood);
+  const bodyInk = getAccessibleInk(envelope.bodyBg, "#fcf9f2", "#29221d");
+  const flapInk = getAccessibleInk(envelope.flapBg, "#fcf9f2", "#29221d");
 
   if (prefersReduced) {
     return (
@@ -43,10 +45,11 @@ export function EnvelopeScene({
               style={{
                 backgroundColor: envelope.bodyBg,
                 borderColor: envelope.borderColor,
+                color: bodyInk,
               }}
             >
               <div className="text-center space-y-1">
-                <p className="text-xs uppercase tracking-[0.22em] opacity-65">
+                <p className="text-xs uppercase tracking-[0.22em] opacity-85">
                   {senderLabel ? `From ${senderLabel}` : "A Postcard For You"}
                 </p>
                 {recipientLabel && (
@@ -58,7 +61,7 @@ export function EnvelopeScene({
                 motionMood={motionMood}
                 onBreak={onUnseal}
               />
-              <p className="text-xs opacity-65">Tap the seal to open</p>
+              <p className="text-xs opacity-85">Tap the seal to open</p>
             </motion.div>
           ) : (
             <motion.div
@@ -96,6 +99,7 @@ export function EnvelopeScene({
         style={{
           backgroundColor: envelope.bodyBg,
           borderColor: envelope.borderColor,
+          color: bodyInk,
           perspective: 1200,
           minHeight: isUnsealed ? 160 : 340,
         }}
@@ -129,11 +133,12 @@ export function EnvelopeScene({
           style={{
             transformOrigin: "top",
             backgroundColor: envelope.flapBg,
+            color: flapInk,
             borderBottom: `1px solid ${envelope.borderColor}`,
           }}
           className="relative z-10 flex h-36 w-full flex-col items-center justify-center px-6 text-center shadow-xs"
         >
-          <p className="text-[11px] uppercase tracking-[0.24em] opacity-65">
+          <p className="text-[11px] uppercase tracking-[0.24em] opacity-85">
             {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
           </p>
           {recipientLabel && (
@@ -153,7 +158,7 @@ export function EnvelopeScene({
                 />
               )}
             </AnimatePresence>
-            <p className="mt-4 text-xs tracking-wide opacity-65">
+            <p className="mt-4 text-xs tracking-wide opacity-85">
               Tap the wax seal to unseal
             </p>
           </div>

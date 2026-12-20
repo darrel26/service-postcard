@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   ArrowUp,
@@ -39,9 +39,17 @@ export function StickerCanvas({
   onDelete,
 }: StickerCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const cleanupDragRef = useRef<(() => void) | null>(null);
   const prefersReduced = useReducedMotion();
   const springs = getMoodSprings(motionMood);
   const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      cleanupDragRef.current?.();
+    };
+  }, []);
 
   const faceStickers = stickers
     .filter((s) => s.face === face)
@@ -56,6 +64,13 @@ export function StickerCanvas({
     sticker: PlacedSticker
   ) {
     if (!editable || !onChange || !containerRef.current) return;
+    // Ignore secondary pointers while a drag is already active.
+    if (
+      activePointerIdRef.current !== null &&
+      activePointerIdRef.current !== e.pointerId
+    ) {
+      return;
+    }
     e.stopPropagation();
     onSelect?.(sticker.id);
 
@@ -63,16 +78,25 @@ export function StickerCanvas({
     const rect = container.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
 
+    cleanupDragRef.current?.();
+
+    const pointerId = e.pointerId;
     const startClientX = e.clientX;
     const startClientY = e.clientY;
     const startXPct = sticker.xPct;
     const startYPct = sticker.yPct;
 
+    activePointerIdRef.current = pointerId;
     setDraggingId(sticker.id);
     const target = e.currentTarget;
-    target.setPointerCapture?.(e.pointerId);
+    try {
+      target.setPointerCapture?.(pointerId);
+    } catch {
+      // Synthetic pointer events in tests may not have an active pointerId
+    }
 
     const handleMove = (moveEvent: PointerEvent) => {
+      if (moveEvent.pointerId !== pointerId) return;
       const dxPct = ((moveEvent.clientX - startClientX) / rect.width) * 100;
       const dyPct = ((moveEvent.clientY - startClientY) / rect.height) * 100;
       onChange({
@@ -82,14 +106,121 @@ export function StickerCanvas({
       });
     };
 
-    const handleUp = () => {
+    const endDrag = (endEvent?: Event) => {
+      if (
+        endEvent &&
+        "pointerId" in endEvent &&
+        (endEvent as PointerEvent).pointerId !== pointerId
+      ) {
+        return;
+      }
+      activePointerIdRef.current = null;
       setDraggingId(null);
+      try {
+        if (target.hasPointerCapture?.(pointerId)) {
+          target.releasePointerCapture?.(pointerId);
+        }
+      } catch {
+        // Capture may already be released
+      }
       window.removeEventListener("pointermove", handleMove);
-      window.removeEventListener("pointerup", handleUp);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+      window.removeEventListener("blur", endDrag);
+      target.removeEventListener("lostpointercapture", endDrag);
+      cleanupDragRef.current = null;
     };
 
+    cleanupDragRef.current = () => endDrag();
     window.addEventListener("pointermove", handleMove);
-    window.addEventListener("pointerup", handleUp);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    window.addEventListener("blur", endDrag);
+    target.addEventListener("lostpointercapture", endDrag);
+  }
+
+  function handleStickerKeyDown(
+    e: KeyboardEvent<HTMLDivElement>,
+    sticker: PlacedSticker
+  ) {
+    if (!editable) return;
+    const step = e.shiftKey ? 5 : 2;
+
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelect?.(sticker.id);
+      return;
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onSelect?.(null);
+      return;
+    }
+    if (!onChange) return;
+
+    switch (e.key) {
+      case "ArrowLeft":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({ ...sticker, xPct: Math.round(clamp(sticker.xPct - step, 4, 96) * 10) / 10 });
+        break;
+      case "ArrowRight":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({ ...sticker, xPct: Math.round(clamp(sticker.xPct + step, 4, 96) * 10) / 10 });
+        break;
+      case "ArrowUp":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({ ...sticker, yPct: Math.round(clamp(sticker.yPct - step, 4, 96) * 10) / 10 });
+        break;
+      case "ArrowDown":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({ ...sticker, yPct: Math.round(clamp(sticker.yPct + step, 4, 96) * 10) / 10 });
+        break;
+      case "+":
+      case "=":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({
+          ...sticker,
+          scale: Math.round(clamp(sticker.scale + 0.15, 0.4, 2.2) * 100) / 100,
+        });
+        break;
+      case "-":
+      case "_":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({
+          ...sticker,
+          scale: Math.round(clamp(sticker.scale - 0.15, 0.4, 2.2) * 100) / 100,
+        });
+        break;
+      case "[":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({
+          ...sticker,
+          rotationDeg: clamp(sticker.rotationDeg - 15, -180, 180),
+        });
+        break;
+      case "]":
+        e.preventDefault();
+        onSelect?.(sticker.id);
+        onChange({
+          ...sticker,
+          rotationDeg: clamp(sticker.rotationDeg + 15, -180, 180),
+        });
+        break;
+      case "Delete":
+      case "Backspace":
+        e.preventDefault();
+        onDelete?.(sticker.id);
+        break;
+    }
   }
 
   const maxZ = faceStickers.reduce((m, s) => Math.max(m, s.zIndex), 1);
@@ -105,6 +236,9 @@ export function StickerCanvas({
     >
       {faceStickers.map((stk, index) => {
         const isSelected = editable && selectedId === stk.id;
+        const toolbarPlacement = stk.yPct > 65 ? "top" : "bottom";
+        const toolbarAlign =
+          stk.xPct < 28 ? "left" : stk.xPct > 72 ? "right" : "center";
         return (
           <div
             key={stk.id}
@@ -138,21 +272,30 @@ export function StickerCanvas({
                       delay: editable ? 0 : index * springs.staggerSeconds,
                     }
               }
+              tabIndex={editable ? 0 : undefined}
+              role={editable ? "button" : undefined}
+              aria-label={
+                editable
+                  ? `${stk.label} sticker on ${face}. Use arrow keys to move, plus or minus to resize, brackets to rotate, Delete to remove.`
+                  : undefined
+              }
+              aria-pressed={editable ? isSelected : undefined}
+              onKeyDown={(e) => handleStickerKeyDown(e, stk)}
               onPointerDown={(e) => startPointerDrag(e, stk)}
               onClick={(e) => {
                 if (!editable) return;
                 e.stopPropagation();
                 onSelect?.(stk.id);
               }}
-              className={`relative flex h-20 w-20 items-center justify-center ${
+              className={`relative flex h-20 w-20 items-center justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8b6b4a] ${
                 editable
-                  ? draggingId === stk.id
-                    ? "cursor-grabbing"
-                    : "cursor-grab"
+                  ? `touch-none ${
+                      draggingId === stk.id ? "cursor-grabbing" : "cursor-grab"
+                    }`
                   : ""
               } ${
                 isSelected
-                  ? "ring-2 ring-amber-500 ring-offset-2 rounded-lg"
+                  ? "ring-2 ring-amber-500 ring-offset-2"
                   : ""
               }`}
             >
@@ -168,12 +311,27 @@ export function StickerCanvas({
             {/* Floating edit toolbar for selected sticker in Studio */}
             {isSelected && onChange && onDelete && (
               <div
+                role="toolbar"
+                aria-label={`${stk.label} sticker controls`}
+                data-toolbar-placement={toolbarPlacement}
+                data-toolbar-align={toolbarAlign}
                 onClick={(e) => e.stopPropagation()}
-                className="absolute left-1/2 top-full mt-2 -translate-x-1/2 z-50 flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-[#29221d] px-2 py-1 text-[#f7f3eb] shadow-lg whitespace-nowrap"
+                className={`absolute ${
+                  toolbarPlacement === "top"
+                    ? "bottom-full mb-2"
+                    : "top-full mt-2"
+                } ${
+                  toolbarAlign === "left"
+                    ? "left-0"
+                    : toolbarAlign === "right"
+                      ? "right-0"
+                      : "left-1/2 -translate-x-1/2"
+                } z-50 flex items-center gap-1.5 sm:gap-1 rounded-full border border-[#d9ccb8] bg-[#29221d] px-1.5 py-1 text-[#f7f3eb] shadow-lg whitespace-nowrap`}
               >
                 <button
                   type="button"
                   title="Shrink"
+                  aria-label={`Shrink ${stk.label} sticker`}
                   onClick={() =>
                     onChange({
                       ...stk,
@@ -182,13 +340,14 @@ export function StickerCanvas({
                         100,
                     })
                   }
-                  className="rounded-full p-1 hover:bg-white/15"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
                 >
-                  <Minus className="h-3 w-3" />
+                  <Minus className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   title="Grow"
+                  aria-label={`Grow ${stk.label} sticker`}
                   onClick={() =>
                     onChange({
                       ...stk,
@@ -197,56 +356,60 @@ export function StickerCanvas({
                         100,
                     })
                   }
-                  className="rounded-full p-1 hover:bg-white/15"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
                 >
-                  <Plus className="h-3 w-3" />
+                  <Plus className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   title="Rotate left"
+                  aria-label={`Rotate ${stk.label} sticker left`}
                   onClick={() =>
                     onChange({
                       ...stk,
                       rotationDeg: clamp(stk.rotationDeg - 15, -180, 180),
                     })
                   }
-                  className="rounded-full p-1 hover:bg-white/15"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
                 >
-                  <RotateCcw className="h-3 w-3" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   title="Rotate right"
+                  aria-label={`Rotate ${stk.label} sticker right`}
                   onClick={() =>
                     onChange({
                       ...stk,
                       rotationDeg: clamp(stk.rotationDeg + 15, -180, 180),
                     })
                   }
-                  className="rounded-full p-1 hover:bg-white/15"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
                 >
-                  <RotateCw className="h-3 w-3" />
+                  <RotateCw className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   title="Bring forward"
+                  aria-label={`Bring ${stk.label} sticker forward`}
                   onClick={() =>
                     onChange({
                       ...stk,
                       zIndex: maxZ + 1,
                     })
                   }
-                  className="rounded-full p-1 hover:bg-white/15"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#f7f3eb]"
                 >
-                  <ArrowUp className="h-3 w-3" />
+                  <ArrowUp className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   title="Remove sticker"
+                  aria-label={`Remove ${stk.label} sticker`}
                   onClick={() => onDelete(stk.id)}
-                  className="rounded-full p-1 text-rose-300 hover:bg-rose-500/25"
+                  className="inline-flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-full text-rose-300 hover:bg-rose-500/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-rose-300"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </div>
             )}

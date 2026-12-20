@@ -14,12 +14,16 @@ export interface ThemeAudioHandle {
 interface ThemeAudioPlayerProps {
   audio?: ThemeAudioConfig | null;
   accentColor?: string;
+  visible?: boolean;
 }
 
 export const ThemeAudioPlayer = forwardRef<
   ThemeAudioHandle,
   ThemeAudioPlayerProps
->(function ThemeAudioPlayer({ audio, accentColor = "#a8382b" }, ref) {
+>(function ThemeAudioPlayer(
+  { audio, accentColor = "#a8382b", visible = true },
+  ref
+) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
@@ -44,6 +48,7 @@ export const ThemeAudioPlayer = forwardRef<
   }
 
   if (audio.kind === "spotify") {
+    if (!visible) return null;
     const embedUrl = parseSpotifyEmbedUrl(audio.spotifyUrl);
     if (!embedUrl) return null;
 
@@ -80,43 +85,47 @@ export const ThemeAudioPlayer = forwardRef<
     };
 
     return (
-      <div className="flex items-center justify-center">
+      <>
         <audio ref={audioRef} src={audio.audioUrl} loop preload="none" />
-        <button
-          type="button"
-          onClick={toggleAudio}
-          aria-label={
-            !isPlaying
-              ? "Play theme music"
-              : isMuted
-                ? "Unmute theme music"
-                : "Mute theme music"
-          }
-          className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-xs backdrop-blur-xs transition cursor-pointer"
-          style={{
-            borderColor: accentColor,
-            backgroundColor: "rgba(255,255,255,0.82)",
-            color: "#29221d",
-          }}
-        >
-          {!isPlaying ? (
-            <>
-              <Music className="h-3.5 w-3.5" style={{ color: accentColor }} />
-              <span>{audio.title ? `Play: ${audio.title}` : "Play Music"}</span>
-            </>
-          ) : isMuted ? (
-            <>
-              <VolumeX className="h-3.5 w-3.5" style={{ color: accentColor }} />
-              <span>Unmute</span>
-            </>
-          ) : (
-            <>
-              <Volume2 className="h-3.5 w-3.5" style={{ color: accentColor }} />
-              <span>{audio.title || "Playing · Mute"}</span>
-            </>
-          )}
-        </button>
-      </div>
+        {visible && (
+          <div className="flex items-center justify-center">
+            <button
+              type="button"
+              onClick={toggleAudio}
+              aria-label={
+                !isPlaying
+                  ? "Play theme music"
+                  : isMuted
+                    ? "Unmute theme music"
+                    : "Mute theme music"
+              }
+              className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-medium shadow-xs backdrop-blur-xs transition cursor-pointer"
+              style={{
+                borderColor: accentColor,
+                backgroundColor: "rgba(255,255,255,0.82)",
+                color: "#29221d",
+              }}
+            >
+              {!isPlaying ? (
+                <>
+                  <Music className="h-3.5 w-3.5" style={{ color: accentColor }} />
+                  <span>{audio.title ? `Play: ${audio.title}` : "Play Music"}</span>
+                </>
+              ) : isMuted ? (
+                <>
+                  <VolumeX className="h-3.5 w-3.5" style={{ color: accentColor }} />
+                  <span>Unmute</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5" style={{ color: accentColor }} />
+                  <span>{audio.title || "Playing · Mute"}</span>
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </>
     );
   }
 

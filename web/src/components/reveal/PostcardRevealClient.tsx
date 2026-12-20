@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { CheckCircle2, RotateCw, Send } from "lucide-react";
+import { CheckCircle2, Pencil, RotateCw, Send } from "lucide-react";
 import {
   ApiError,
   submitRSVP,
   type PostcardRecord,
   type RSVPStatus,
 } from "@/lib/api";
-import { normalizeThemeSnapshot } from "@/lib/themes";
+import { getAccessibleInk, normalizeThemeSnapshot } from "@/lib/themes";
 import { AmbientLayer } from "@/components/stationery/AmbientLayer";
 import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
 import { FlippablePostcard } from "@/components/stationery/FlippablePostcard";
@@ -30,6 +30,11 @@ export function PostcardRevealClient({
 }) {
   const snapshot = normalizeThemeSnapshot(postcard.theme);
   const { surface, envelope } = snapshot;
+  const accentInk = getAccessibleInk(surface.accentColor, "#ffffff", "#29221d");
+  const deskInk = getAccessibleInk(surface.deskBg, "#fcf9f2", "#29221d");
+  const isDarkCard =
+    surface.isDark ??
+    getAccessibleInk(surface.cardBg, "#ffffff", "#29221d") === "#ffffff";
 
   const audioRef = useRef<ThemeAudioHandle | null>(null);
   const [isUnsealed, setIsUnsealed] = useState(false);
@@ -43,6 +48,46 @@ export function PostcardRevealClient({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const rsvpStorageKey = `postcard-rsvp:${postcard.slug}`;
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(rsvpStorageKey);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as {
+        guestName?: string;
+        status?: RSVPStatus;
+        note?: string;
+      };
+      if (saved && typeof saved === "object" && saved.guestName) {
+        setGuestName(saved.guestName);
+        if (
+          saved.status === "going" ||
+          saved.status === "maybe" ||
+          saved.status === "declined"
+        ) {
+          setStatus(saved.status);
+        }
+        if (typeof saved.note === "string") {
+          setNote(saved.note);
+        }
+        setSubmitted(true);
+      }
+    } catch {
+      // Ignore unavailable or malformed sessionStorage
+    }
+  }, [rsvpStorageKey]);
+
+  const statusLabel =
+    postcard.mode === "personal"
+      ? status === "going"
+        ? "Accepted"
+        : "Declined"
+      : status === "going"
+        ? "Going"
+        : status === "maybe"
+          ? "Maybe"
+          : "Declined";
 
   function handleUnseal() {
     setIsUnsealed(true);
@@ -59,11 +104,25 @@ export function PostcardRevealClient({
     }
     setSubmitting(true);
     try {
+      const trimmedName = guestName.trim();
+      const trimmedNote = note.trim();
       await submitRSVP(postcard.slug, {
-        guestName: guestName.trim(),
+        guestName: trimmedName,
         status,
-        note: note.trim() || undefined,
+        note: trimmedNote || undefined,
       });
+      try {
+        window.sessionStorage.setItem(
+          rsvpStorageKey,
+          JSON.stringify({
+            guestName: trimmedName,
+            status,
+            note: trimmedNote,
+          })
+        );
+      } catch {
+        // Ignore storage errors
+      }
       setSubmitted(true);
     } catch (err) {
       setError(
@@ -85,7 +144,7 @@ export function PostcardRevealClient({
           ? `url("${surface.deskTextureUrl}")`
           : undefined,
         backgroundSize: "cover",
-        color: surface.textPrimary,
+        color: deskInk,
       }}
     >
       <AmbientLayer effect={snapshot.ambientEffect} />
@@ -100,48 +159,59 @@ export function PostcardRevealClient({
           onUnseal={handleUnseal}
         >
           <div className="space-y-4">
-            <div className="flex justify-end">
+            <div
+              onClick={() => {
+                if (!isFlipped && !window.getSelection()?.toString()) {
+                  setIsFlipped(true);
+                }
+              }}
+              className={isFlipped ? "rounded-xl" : "cursor-pointer rounded-xl"}
+            >
+              <FlippablePostcard
+                isFlipped={isFlipped}
+                motionMood={snapshot.motionMood}
+                front={
+                  <PostcardFrontFace
+                    theme={snapshot}
+                    content={postcard.content}
+                    photoUrl={postcard.photoUrl}
+                    cornerHint="Tap to read back →"
+                    overlay={
+                      <StickerCanvas
+                        face="front"
+                        stickers={snapshot.placedStickers}
+                        motionMood={snapshot.motionMood}
+                      />
+                    }
+                  />
+                }
+                back={
+                  <PostcardBackFace
+                    theme={snapshot}
+                    content={postcard.content}
+                    overlay={
+                      <StickerCanvas
+                        face="back"
+                        stickers={snapshot.placedStickers}
+                        motionMood={snapshot.motionMood}
+                      />
+                    }
+                  />
+                }
+              />
+            </div>
+
+            <div className="flex justify-center">
               <button
                 type="button"
                 onClick={() => setIsFlipped((f) => !f)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/90 px-4 py-2 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                className="inline-flex items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{ outlineColor: surface.accentColor }}
               >
                 <RotateCw className="h-3.5 w-3.5" />
-                {isFlipped ? "Flip to Front" : "Flip to Read Back"}
+                {isFlipped ? "Show Front" : "Flip to Read Back"}
               </button>
             </div>
-
-            <FlippablePostcard
-              isFlipped={isFlipped}
-              motionMood={snapshot.motionMood}
-              front={
-                <PostcardFrontFace
-                  theme={snapshot}
-                  content={postcard.content}
-                  photoUrl={postcard.photoUrl}
-                  overlay={
-                    <StickerCanvas
-                      face="front"
-                      stickers={snapshot.placedStickers}
-                      motionMood={snapshot.motionMood}
-                    />
-                  }
-                />
-              }
-              back={
-                <PostcardBackFace
-                  theme={snapshot}
-                  content={postcard.content}
-                  overlay={
-                    <StickerCanvas
-                      face="back"
-                      stickers={snapshot.placedStickers}
-                      motionMood={snapshot.motionMood}
-                    />
-                  }
-                />
-              }
-            />
           </div>
         </EnvelopeScene>
 
@@ -150,6 +220,7 @@ export function PostcardRevealClient({
           ref={audioRef}
           audio={snapshot.audio}
           accentColor={surface.accentColor}
+          visible={isUnsealed}
         />
 
         {isUnsealed && (
@@ -163,7 +234,11 @@ export function PostcardRevealClient({
             }}
           >
             {submitted ? (
-              <div className="flex flex-col items-center py-4 text-center space-y-2">
+              <div
+                role="status"
+                aria-live="polite"
+                className="flex flex-col items-center py-4 text-center space-y-3"
+              >
                 <CheckCircle2
                   className="h-9 w-9"
                   style={{ color: surface.accentColor }}
@@ -174,11 +249,42 @@ export function PostcardRevealClient({
                     : "Your RSVP is recorded!"}
                 </h2>
                 <p className="text-sm" style={{ color: surface.textMuted }}>
-                  Thank you, {guestName}.{" "}
+                  Thank you, {guestName}. You replied{" "}
+                  <strong style={{ color: surface.textPrimary }}>
+                    {statusLabel}
+                  </strong>
+                  .{" "}
                   {postcard.content.senderName
                     ? `${postcard.content.senderName} will see your response.`
                     : "The host will see your response."}
                 </p>
+                {note.trim() && (
+                  <p
+                    className="max-w-md rounded-xl border px-3.5 py-2 text-xs italic"
+                    style={{
+                      borderColor: surface.cardBorder,
+                      color: surface.textMuted,
+                    }}
+                  >
+                    &ldquo;{note.trim()}&rdquo;
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSubmitted(false);
+                    setError(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    borderColor: surface.cardBorder,
+                    color: surface.textPrimary,
+                    outlineColor: surface.accentColor,
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  Update response
+                </button>
               </div>
             ) : (
               <form onSubmit={handleSubmitRSVP} className="space-y-4">
@@ -220,8 +326,9 @@ export function PostcardRevealClient({
                       <button
                         key={opt.id}
                         type="button"
+                        aria-pressed={active}
                         onClick={() => setStatus(opt.id)}
-                        className="rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors"
+                        className="rounded-xl border px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
                         style={{
                           backgroundColor: active
                             ? surface.accentColor
@@ -229,7 +336,8 @@ export function PostcardRevealClient({
                           borderColor: active
                             ? surface.accentColor
                             : surface.cardBorder,
-                          color: active ? "#ffffff" : surface.textPrimary,
+                          color: active ? accentInk : surface.textPrimary,
+                          outlineColor: surface.accentColor,
                         }}
                       >
                         {opt.label}
@@ -247,8 +355,11 @@ export function PostcardRevealClient({
                     value={guestName}
                     onChange={(e) => setGuestName(e.target.value)}
                     placeholder="Your name"
-                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm bg-transparent"
-                    style={{ borderColor: surface.cardBorder }}
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-base sm:text-sm bg-transparent placeholder:text-current placeholder:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    style={{
+                      borderColor: surface.cardBorder,
+                      outlineColor: surface.accentColor,
+                    }}
                   />
                 </label>
 
@@ -262,13 +373,23 @@ export function PostcardRevealClient({
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Add a short note for the host..."
-                    className="mt-1 w-full rounded-lg border px-3 py-2 text-sm bg-transparent"
-                    style={{ borderColor: surface.cardBorder }}
+                    className="mt-1 w-full rounded-lg border px-3 py-2 text-base sm:text-sm bg-transparent placeholder:text-current placeholder:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2"
+                    style={{
+                      borderColor: surface.cardBorder,
+                      outlineColor: surface.accentColor,
+                    }}
                   />
                 </label>
 
                 {error && (
-                  <p role="alert" className="text-xs text-red-600">
+                  <p
+                    role="alert"
+                    className={`rounded-lg border px-3 py-2 text-xs ${
+                      isDarkCard
+                        ? "border-rose-400/40 bg-rose-950/60 text-rose-200"
+                        : "border-rose-200 bg-rose-50 text-[#be123c]"
+                    }`}
+                  >
                     {error}
                   </p>
                 )}
@@ -276,8 +397,12 @@ export function PostcardRevealClient({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium text-white shadow-xs transition-opacity hover:opacity-90 disabled:opacity-50"
-                  style={{ backgroundColor: surface.accentColor }}
+                  className="flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-xs transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    backgroundColor: surface.accentColor,
+                    color: accentInk,
+                    outlineColor: surface.accentColor,
+                  }}
                 >
                   <Send className="h-4 w-4" />
                   {submitting ? "Sending..." : "Send Response"}
@@ -290,7 +415,8 @@ export function PostcardRevealClient({
         <footer className="pt-4 text-center">
           <Link
             href="/create"
-            className="text-xs underline underline-offset-4 opacity-70 hover:opacity-100"
+            className="text-xs underline underline-offset-4 opacity-85 hover:opacity-100"
+            style={{ color: deskInk }}
           >
             Create your own digital postcard →
           </Link>

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   DEFAULT_FONTS,
   FALLBACK_SNAPSHOT,
+  getAccessibleInk,
   normalizeThemeSnapshot,
   parseSpotifyEmbedUrl,
   resolveSnapshotFromThemeWorld,
@@ -108,5 +109,15 @@ describe("Theme World snapshot normalization & Spotify validation", () => {
     );
     expect(parseSpotifyEmbedUrl("https://evil.example.com/track/123")).toBeNull();
     expect(parseSpotifyEmbedUrl("javascript:alert(1)")).toBeNull();
+  });
+
+  test("picks WCAG AA contrasting ink for light and dark Theme World colors", () => {
+    expect(getAccessibleInk("#00f0ff")).toBe("#29221d"); // bright neon cyan -> dark ink
+    expect(getAccessibleInk("#d9a95c")).toBe("#29221d"); // warm gold -> dark ink
+    expect(getAccessibleInk("#f8f4ea", "#fcf9f2", "#29221d")).toBe("#29221d"); // parchment envelope
+    expect(getAccessibleInk("#a8382b")).toBe("#ffffff"); // sealing wax -> light ink
+    expect(getAccessibleInk("#25293f", "#fcf9f2", "#29221d")).toBe("#fcf9f2"); // midnight velvet
+    expect(getAccessibleInk("#fff")).toBe("#29221d"); // 3-digit hex
+    expect(getAccessibleInk("not-a-hex")).toBe("#ffffff"); // fallback
   });
 });

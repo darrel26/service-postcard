@@ -17,6 +17,7 @@ import {
   type PostcardWithSummary,
 } from "@/lib/api";
 import { useAppAuth } from "@/components/AppAuthContext";
+import { StudioHeader } from "@/components/StudioHeader";
 
 export function DashboardClient() {
   const { isLoaded, isSignedIn, isAdmin, getToken } = useAppAuth();
@@ -27,6 +28,12 @@ export function DashboardClient() {
 
   useEffect(() => {
     if (!isLoaded) return;
+    if (!isSignedIn) {
+      setLoading(false);
+      setItems([]);
+      setError(null);
+      return;
+    }
     let active = true;
     async function load() {
       setLoading(true);
@@ -64,36 +71,65 @@ export function DashboardClient() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f7f3eb] text-[#29221d] px-6 py-12">
-      <div className="mx-auto max-w-4xl space-y-8">
-        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dfd4c1] pb-6">
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-[#8b6b4a]">
-              {isAdmin ? "Admin · All Invitations" : "Partyholder Dashboard"}
-            </p>
-            <h1 className="mt-1 font-serif text-3xl">Your Sent Postcards</h1>
-          </div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            {isAdmin && (
+    <div className="min-h-screen bg-[#f7f3eb] text-[#29221d]">
+      <StudioHeader active="dashboard" />
+      <main className="px-6 py-12">
+        <div className="mx-auto max-w-4xl space-y-8">
+          <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dfd4c1] pb-6">
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-[#73563a]">
+                {isAdmin ? "Admin · All Invitations" : "Partyholder Dashboard"}
+              </p>
+              <h1 className="mt-1 font-serif text-3xl">Your Sent Postcards</h1>
+            </div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  Backoffice
+                </Link>
+              )}
               <Link
-                href="/admin"
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-4 py-2 text-xs font-medium hover:bg-white"
+                href="/create"
+                className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
               >
-                <Shield className="h-3.5 w-3.5" />
-                Backoffice
+                <Plus className="h-3.5 w-3.5" />
+                New Postcard
               </Link>
-            )}
-            <Link
-              href="/create"
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              New Postcard
-            </Link>
-          </div>
-        </header>
+            </div>
+          </header>
 
-        {loading ? (
+        {!isLoaded ? (
+          <p className="text-sm text-[#6c5b4b]">Loading invitations...</p>
+        ) : !isSignedIn ? (
+          <div className="rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-10 text-center space-y-4">
+            <Mail className="mx-auto h-8 w-8 text-[#8b6b4a]" aria-hidden="true" />
+            <h2 className="font-serif text-2xl">
+              Sign in to view your invitations
+            </h2>
+            <p className="text-sm text-[#6c5b4b] max-w-md mx-auto">
+              Sign in to manage your sent postcards, copy share links, and track
+              guest RSVPs.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <Link
+                href="/sign-in?redirect_url=/dashboard"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#29221d] px-5 py-2.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/create"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-5 py-2.5 text-xs font-medium text-[#29221d] hover:bg-[#f7f3eb]"
+              >
+                Open Postcard Studio
+              </Link>
+            </div>
+          </div>
+        ) : loading ? (
           <p className="text-sm text-[#6c5b4b]">Loading invitations...</p>
         ) : error ? (
           <div className="rounded-2xl border border-red-200 bg-red-50/70 p-6 text-sm text-red-800">
@@ -127,7 +163,7 @@ export function DashboardClient() {
                     <span className="rounded-full bg-[#efe7da] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
                       {postcard.mode}
                     </span>
-                    <span className="text-xs text-[#8b6b4a]">
+                    <span className="text-xs text-[#73563a]">
                       {new Date(postcard.createdAt).toLocaleDateString()}
                     </span>
                   </div>
@@ -162,7 +198,7 @@ export function DashboardClient() {
                   <button
                     type="button"
                     onClick={() => copyShareLink(postcard.slug)}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
                   >
                     {copiedSlug === postcard.slug ? (
                       <>
@@ -178,13 +214,13 @@ export function DashboardClient() {
                   </button>
                   <Link
                     href={`/p/${postcard.slug}`}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-3.5 py-2 text-xs font-medium hover:bg-[#f7f3eb]"
                   >
                     View <ExternalLink className="h-3 w-3" />
                   </Link>
                   <Link
                     href={`/manage/${postcard.slug}`}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                    className="inline-flex min-h-11 sm:min-h-0 items-center gap-1 rounded-full bg-[#29221d] px-4 py-2 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
                   >
                     Manage RSVPs
                   </Link>
@@ -194,6 +230,7 @@ export function DashboardClient() {
           </div>
         )}
       </div>
-    </main>
+      </main>
+    </div>
   );
 }
