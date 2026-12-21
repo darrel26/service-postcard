@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import {
   getEnvelopeChoreography,
@@ -18,6 +18,7 @@ interface WaxSealProps {
   label?: string;
   glowColor?: string;
   breathScale?: number;
+  className?: string;
   onBreak: () => void;
 }
 
@@ -31,6 +32,7 @@ export function WaxSeal({
   label = "Open",
   glowColor,
   breathScale = 1.024,
+  className = "",
   onBreak,
 }: WaxSealProps) {
   const prefersReduced = useReducedMotion();
@@ -53,10 +55,15 @@ export function WaxSeal({
     ? "rgba(41, 28, 16, 0.34)"
     : "rgba(0, 0, 0, 0.42)";
 
+  function handleClick(e: MouseEvent<HTMLButtonElement>) {
+    e.stopPropagation();
+    onBreak();
+  }
+
   return (
     <motion.button
       type="button"
-      onClick={onBreak}
+      onClick={handleClick}
       onHoverStart={() => setHovered(true)}
       onHoverEnd={() => setHovered(false)}
       aria-label="Break wax seal and open envelope"
@@ -74,7 +81,7 @@ export function WaxSeal({
               },
             }
       }
-      className="group relative z-20 flex h-20 w-20 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4"
+      className={`group relative z-20 flex h-20 w-20 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 ${className}`}
       style={{
         outlineColor: focusOutlineColor,
       }}
@@ -187,7 +194,7 @@ export function WaxSeal({
 
           {/* Embossed emblem or label */}
           <span
-            className="relative z-10 flex flex-col items-center justify-center text-[10px] font-serif uppercase tracking-[0.2em] select-none"
+            className="relative z-10 flex flex-col items-center justify-center text-[11px] font-serif uppercase tracking-[0.16em] select-none"
             style={{
               textShadow: isLightWax
                 ? "0 1px 0 rgba(255,255,255,0.35)"

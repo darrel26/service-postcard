@@ -1765,7 +1765,7 @@ export function PostcardStudio() {
           )}
 
           {draftRestored && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dfd4c1] bg-[#efe7da]/60 px-3.5 py-2 text-xs text-[#5d4f43]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3.5 text-xs text-body-ink">
               <span>Restored your saved draft from this device.</span>
               {confirmReset ? (
                 <div className="flex items-center gap-2">
@@ -1779,7 +1779,7 @@ export function PostcardStudio() {
                   <button
                     type="button"
                     onClick={() => setConfirmReset(false)}
-                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3 py-1 text-xs font-medium text-[#29221d] hover:bg-[#efe7da]"
+                    className="inline-flex min-h-9 sm:min-h-0 items-center rounded-full border border-input-border bg-cotton px-3 py-1 text-xs font-medium text-espresso hover:bg-linen"
                   >
                     Cancel
                   </button>
@@ -1788,7 +1788,7 @@ export function PostcardStudio() {
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex min-h-11 lg:min-h-0 items-center font-medium text-[#29221d] underline underline-offset-4 hover:opacity-80"
+                  className="inline-flex min-h-11 lg:min-h-0 items-center font-medium text-espresso underline underline-offset-4 hover:opacity-80"
                 >
                   Reset draft
                 </button>
@@ -1797,14 +1797,14 @@ export function PostcardStudio() {
           )}
 
           {isLoaded && !isSignedIn && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d9ccb8] bg-[#efe7da]/70 px-3.5 py-2.5 text-xs text-[#5d4f43]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3.5 text-xs text-body-ink">
               <span>
                 Sign in to publish and track RSVPs—your draft is saved on this
                 device.
               </span>
               <Link
                 href="/sign-in?redirect_url=/create"
-                className="inline-flex min-h-11 lg:min-h-0 shrink-0 items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                className="inline-flex min-h-11 lg:min-h-0 shrink-0 items-center rounded-full bg-espresso px-3.5 py-1.5 text-xs font-medium text-parchment hover:bg-espresso-hover"
               >
                 Sign in to publish
               </Link>
@@ -1909,7 +1909,11 @@ export function PostcardStudio() {
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
               >
-                <AmbientLayer effect={snapshot.ambientEffect} contained />
+                <AmbientLayer
+                  effect={snapshot.ambientEffect}
+                  contained
+                  boosted={previewView === "card" || previewEnvelopeUnsealed}
+                />
               </div>
 
               <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-3">
@@ -2168,13 +2172,13 @@ export function PostcardStudio() {
             {publishError && (
               <div
                 role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-wax-error space-y-2"
+                className="rounded-xl border border-wax-error/30 bg-wax-error-bg px-3.5 py-2.5 text-xs text-wax-error space-y-2"
               >
                 <p>{publishError}</p>
                 {publishNeedsAuth && (
                   <Link
                     href="/sign-in?redirect_url=/create"
-                    className="inline-flex items-center rounded-full bg-[#29221d] px-3.5 py-1.5 text-xs font-medium text-[#f7f3eb] hover:bg-[#3f342c]"
+                    className="inline-flex items-center rounded-full bg-espresso px-3.5 py-1.5 text-xs font-medium text-parchment hover:bg-espresso-hover"
                   >
                     Sign in to publish
                   </Link>

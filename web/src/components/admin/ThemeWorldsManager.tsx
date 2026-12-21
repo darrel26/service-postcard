@@ -1032,13 +1032,17 @@ export function ThemeWorldsManager() {
               />
             )}
 
-            <AmbientLayer effect={config.ambientEffect} contained />
+            <AmbientLayer
+              effect={config.ambientEffect}
+              contained
+              boosted={previewFace !== "envelope" || previewUnsealed}
+            />
           </div>
 
           <div className="relative z-10 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p
-                className="text-[10px] font-semibold uppercase tracking-[0.2em]"
+                className="text-[11px] font-semibold uppercase tracking-[0.2em]"
                 style={{ color: previewDeskInk }}
               >
                 Live Theme World Preview

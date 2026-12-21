@@ -235,4 +235,39 @@ describe("EnvelopeScene", () => {
       expect(container.textContent).toContain("Candlelit Dinner Invitation");
     });
   });
+
+  it("opens reliably whether tapping the wax seal (no double-fire) or the sealed envelope surface", () => {
+    setReducedMotion(false);
+    const onUnseal = mock(() => {});
+
+    const { getByRole, container } = render(
+      <MotionConfig reducedMotion="user">
+        <EnvelopeScene
+          envelope={DARK_ENVELOPE}
+          motionMood="gentle"
+          themeWorldSlug="late-december-table"
+          accentColor="#D99B4E"
+          cardBg="#1C1613"
+          isDark
+          senderLabel="Darrel"
+          recipientLabel="Her"
+          isUnsealed={false}
+          onUnseal={onUnseal}
+        >
+          <div>Candlelit Dinner Invitation</div>
+        </EnvelopeScene>
+      </MotionConfig>
+    );
+
+    const sealButton = getByRole("button", {
+      name: /break wax seal and open envelope/i,
+    });
+    fireEvent.click(sealButton);
+    expect(onUnseal).toHaveBeenCalledTimes(1);
+
+    const envelopeTrigger = container.querySelector(".cursor-pointer");
+    expect(envelopeTrigger).not.toBeNull();
+    fireEvent.click(envelopeTrigger!);
+    expect(onUnseal).toHaveBeenCalledTimes(2);
+  });
 });

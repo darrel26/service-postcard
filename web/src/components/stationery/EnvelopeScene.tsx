@@ -150,10 +150,15 @@ export function EnvelopeScene({
     [opening, spriteUrl]
   );
 
-  const cardRevealDelaySec = Math.max(
-    choreography.cardDelay,
-    (opening.linerHoldMs - 110) / 1000
-  );
+  const initiallyUnsealedRef = useRef(isUnsealed);
+  if (!isUnsealed) {
+    initiallyUnsealedRef.current = false;
+  }
+  const skipEnvelopeCurtain = isUnsealed && initiallyUnsealedRef.current;
+
+  const cardRevealDelaySec = skipEnvelopeCurtain
+    ? 0
+    : Math.max(choreography.cardDelay, (opening.linerHoldMs - 110) / 1000);
 
   // Luminance-aware material tokens so both light cotton and dark velvet envelopes feel authentic
   const creaseShadow = isDarkEnvelope
@@ -383,7 +388,8 @@ export function EnvelopeScene({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22 }}
-              className="relative mx-auto flex aspect-[5/3] min-h-[264px] sm:min-h-[344px] w-full max-w-xl flex-col items-center justify-between overflow-hidden rounded-[14px] border"
+              className="relative mx-auto flex aspect-[5/3] min-h-[264px] sm:min-h-[344px] w-full max-w-xl cursor-pointer flex-col items-center justify-between overflow-hidden rounded-[14px] border"
+              onClick={onUnseal}
               style={{
                 backgroundColor: envelope.bodyBg,
                 borderColor: envelope.borderColor,
@@ -465,6 +471,7 @@ export function EnvelopeScene({
       data-opening-archetype={opening.archetype}
     >
       {/* 3-Act Theatrical Envelope Stage — stays centered during unsealing curtain-raise, then fades cleanly with zero layout thrash */}
+      {!skipEnvelopeCurtain && (
       <motion.div
           aria-hidden={isUnsealed}
           animate={
@@ -488,9 +495,12 @@ export function EnvelopeScene({
           className={`mx-auto w-full max-w-xl overflow-visible ${
             isUnsealed
               ? "pointer-events-none absolute inset-x-0 top-0 z-30"
-              : "relative z-20"
+              : "relative z-20 cursor-pointer"
           }`}
           style={{ perspective: 1200 }}
+          onClick={() => {
+            if (!isUnsealed) onUnseal();
+          }}
           onPointerEnter={handlePointerEnter}
           onPointerMove={handlePointerMove}
           onPointerLeave={handlePointerLeave}
@@ -741,18 +751,22 @@ export function EnvelopeScene({
             </div>
 
             {/* Hand-Poured Wax Seal + Act I Theme-Specific Seal-Break Particle & Light Burst */}
-            <div className="pointer-events-none absolute inset-x-0 top-[60%] z-30 flex -translate-y-1/2 justify-center">
+            {/* Lifted to translateZ(48px) so 3D preserve-3d hover tilt never occludes click hit-testing in Safari or Chromium */}
+            <div
+              className="pointer-events-none absolute inset-x-0 top-[60%] z-30 flex justify-center"
+              style={{ transform: "translateY(-50%) translateZ(48px)" }}
+            >
               <AnimatePresence>
                 {!isUnsealed && (
-                  <div className="pointer-events-auto">
-                    <WaxSeal
-                      envelope={envelope}
-                      motionMood={motionMood}
-                      glowColor={glowColor}
-                      breathScale={opening.sealBreathScale}
-                      onBreak={onUnseal}
-                    />
-                  </div>
+                  <WaxSeal
+                    key="wax-seal"
+                    envelope={envelope}
+                    motionMood={motionMood}
+                    glowColor={glowColor}
+                    breathScale={opening.sealBreathScale}
+                    className="pointer-events-auto"
+                    onBreak={onUnseal}
+                  />
                 )}
               </AnimatePresence>
 
@@ -847,6 +861,7 @@ export function EnvelopeScene({
             </div>
           </motion.div>
       </motion.div>
+      )}
 
       {/* Act III — Hero Postcard Emergence with 3D Pitch Settle & Theme Light Kiss */}
       <AnimatePresence>
