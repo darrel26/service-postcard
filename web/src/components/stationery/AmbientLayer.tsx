@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { LANDING_EASE } from "@/lib/motion-presets";
 import type { AmbientEffectConfig } from "@/lib/themes";
 
 interface AmbientLayerProps {
   effect?: AmbientEffectConfig | null;
   contained?: boolean;
+  /** Gently swells ambient intensity when the envelope is unsealed */
+  boosted?: boolean;
 }
 
 // Deterministic pseudo-random sequence so SSR and CSR render identically.
@@ -15,7 +18,11 @@ function seededValue(index: number, salt: number): number {
   return x - Math.floor(x);
 }
 
-export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
+export function AmbientLayer({
+  effect,
+  contained = false,
+  boosted = true,
+}: AmbientLayerProps) {
   const prefersReduced = useReducedMotion();
   const [isVisible, setIsVisible] = useState(true);
 
@@ -69,10 +76,13 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
   if (effect.kind === "soft-glow") {
     const intensity = Math.min(0.65, Math.max(0.12, effect.intensity ?? 0.3));
     return (
-      <div
+      <motion.div
         aria-hidden="true"
         data-ambient-effect="soft-glow"
         data-ambient-contained={contained ? "true" : "false"}
+        data-ambient-boosted={boosted ? "true" : "false"}
+        animate={{ opacity: boosted ? 1 : 0.48 }}
+        transition={{ duration: 0.9, ease: LANDING_EASE }}
         className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
       >
         <motion.div
@@ -87,16 +97,19 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
           className="absolute -bottom-24 right-1/4 h-96 w-96 rounded-full blur-3xl"
           style={{ backgroundColor: color }}
         />
-      </div>
+      </motion.div>
     );
   }
 
   if (effect.kind === "twinkling-field") {
     return (
-      <div
+      <motion.div
         aria-hidden="true"
         data-ambient-effect="twinkling-field"
         data-ambient-contained={contained ? "true" : "false"}
+        data-ambient-boosted={boosted ? "true" : "false"}
+        animate={{ opacity: boosted ? 1 : 0.5 }}
+        transition={{ duration: 0.9, ease: LANDING_EASE }}
         className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
       >
         {stars.map((s) => (
@@ -120,16 +133,19 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
             }}
           />
         ))}
-      </div>
+      </motion.div>
     );
   }
 
   // falling-particles (snow, sakura petals, hearts, optional spriteUrl)
   return (
-    <div
+    <motion.div
       aria-hidden="true"
       data-ambient-effect="falling-particles"
       data-ambient-contained={contained ? "true" : "false"}
+      data-ambient-boosted={boosted ? "true" : "false"}
+      animate={{ opacity: boosted ? 1 : 0.45 }}
+      transition={{ duration: 0.9, ease: LANDING_EASE }}
       className={`pointer-events-none ${positionClass} z-0 overflow-hidden [contain:layout_paint]`}
     >
       {particles.map((p) => (
@@ -171,6 +187,6 @@ export function AmbientLayer({ effect, contained = false }: AmbientLayerProps) {
           )}
         </motion.div>
       ))}
-    </div>
+    </motion.div>
   );
 }

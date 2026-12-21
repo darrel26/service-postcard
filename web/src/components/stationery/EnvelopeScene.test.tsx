@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, mock } from "bun:test";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { getEnvelopeChoreography } from "@/lib/motion-presets";
+import {
+  getEnvelopeChoreography,
+  resolveThemeOpeningProfile,
+} from "@/lib/motion-presets";
 import type { EnvelopeConfig, MotionMood } from "@/lib/themes";
 import { ensureHappyDomEnv, setReducedMotion } from "@/test/happy-dom-env";
 
@@ -125,6 +128,111 @@ describe("EnvelopeScene", () => {
 
     await waitFor(() => {
       expect(container.textContent).toContain("Revealed Postcard");
+    });
+  });
+
+  it("resolves story-matched theatrical opening archetypes across theme worlds", () => {
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "late-december-table",
+        motionMood: "gentle",
+        isDark: true,
+      }).archetype
+    ).toBe("candlelit");
+
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "midnight-champagne",
+        motionMood: "gentle",
+        isDark: true,
+      }).archetype
+    ).toBe("starlit");
+
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "hong-kong-neon",
+        motionMood: "crisp",
+        isDark: true,
+      }).archetype
+    ).toBe("cinema");
+
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "stillness-and-warmth",
+        motionMood: "gentle",
+        isDark: false,
+      }).archetype
+    ).toBe("botanical");
+
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "cozy-christmas-cats",
+        motionMood: "playful",
+        isDark: false,
+      }).archetype
+    ).toBe("festive");
+
+    expect(
+      resolveThemeOpeningProfile({
+        themeWorldSlug: "vintage-air-mail",
+        motionMood: "crisp",
+        isDark: false,
+      }).archetype
+    ).toBe("postal");
+  });
+
+  it("renders theme-specific opening archetype and seal-break burst on unseal", async () => {
+    setReducedMotion(false);
+    const onUnseal = mock(() => {});
+
+    const { container, rerender } = render(
+      <MotionConfig reducedMotion="user">
+        <EnvelopeScene
+          envelope={DARK_ENVELOPE}
+          motionMood="gentle"
+          themeWorldSlug="late-december-table"
+          accentColor="#D99B4E"
+          cardBg="#1C1613"
+          isDark
+          senderLabel="Darrel"
+          recipientLabel="Her"
+          isUnsealed={false}
+          onUnseal={onUnseal}
+        >
+          <div>Candlelit Dinner Invitation</div>
+        </EnvelopeScene>
+      </MotionConfig>
+    );
+
+    expect(
+      container.querySelector('[data-opening-archetype="candlelit"]')
+    ).not.toBeNull();
+    expect(container.querySelector("[data-seal-burst]")).toBeNull();
+
+    rerender(
+      <MotionConfig reducedMotion="user">
+        <EnvelopeScene
+          envelope={DARK_ENVELOPE}
+          motionMood="gentle"
+          themeWorldSlug="late-december-table"
+          accentColor="#D99B4E"
+          cardBg="#1C1613"
+          isDark
+          senderLabel="Darrel"
+          recipientLabel="Her"
+          isUnsealed={true}
+          onUnseal={onUnseal}
+        >
+          <div>Candlelit Dinner Invitation</div>
+        </EnvelopeScene>
+      </MotionConfig>
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-seal-burst="embers"]')
+      ).not.toBeNull();
+      expect(container.textContent).toContain("Candlelit Dinner Invitation");
     });
   });
 });

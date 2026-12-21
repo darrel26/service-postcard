@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 1,
+  "fonts": [
+    {
+      "slug": "cormorant-garamond",
+      "name": "Cormorant Garamond",
+      "source": "google",
+      "cssFamily": "Cormorant Garamond",
+      "googleWeights": [400, 600, 700],
+      "status": "published",
+      "sortOrder": 50
+    }
+  ],
+  "stickerPacks": [
+    {
+      "slug": "midnight-champagne-pack",
+      "name": "Midnight Champagne",
+      "description": "Art Deco gold-foil New Year's Eve stickers: clinking champagne flutes, 11:59 pocket clock, lit sparkler, starburst fireworks, disco ball, foil stars, confetti washi, and midnight postmark",
+      "coverPath": "./assets/stickers/champagne-flutes.png",
+      "status": "published",
+      "sortOrder": 50,
+      "stickers": [
+        {
+          "label": "Champagne Toast",
+          "imagePath": "./assets/stickers/champagne-flutes.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -4,
+          "sortOrder": 1
+        },
+        {
+          "label": "Midnight Clock",
+          "imagePath": "./assets/stickers/midnight-clock.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": 3,
+          "sortOrder": 2
+        },
+        {
+          "label": "Gold Sparkler",
+          "imagePath": "./assets/stickers/gold-sparkler.png",
+          "defaultScale": 1.1,
+          "defaultTiltDeg": -6,
+          "sortOrder": 3
+        },
+        {
+          "label": "Starburst Fireworks",
+          "imagePath": "./assets/stickers/fireworks-burst.png",
+          "defaultScale": 1.0,
+          "defaultTiltDeg": 5,
+          "sortOrder": 4
+        },
+        {
+          "label": "Midnight Disco Ball",
+          "imagePath": "./assets/stickers/disco-ball.png",
+          "defaultScale": 0.95,
+          "defaultTiltDeg": -5,
+          "sortOrder": 5
+        },
+        {
+          "label": "Gold Star Cluster",
+          "imagePath": "./assets/stickers/foil-stars.png",
+          "defaultScale": 0.85,
+          "defaultTiltDeg": 6,
+          "sortOrder": 6
+        },
+        {
+          "label": "Gold Confetti Washi",
+          "imagePath": "./assets/stickers/confetti-washi.png",
+          "defaultScale": 1.15,
+          "defaultTiltDeg": -2,
+          "sortOrder": 7
+        },
+        {
+          "label": "Dec 31 Postmark",
+          "imagePath": "./assets/stickers/midnight-postmark.png",
+          "defaultScale": 1.05,
+          "defaultTiltDeg": 4,
+          "sortOrder": 8
+        }
+      ]
+    }
+  ],
+  "themes": [
+    {
+      "slug": "midnight-champagne",
+      "name": "Midnight Champagne",
+      "tagline": "Art Deco gold foil, clinking flutes, and midnight wishes at 23:59",
+      "status": "published",
+      "sortOrder": 50,
+      "config": {
+        "surface": {
+          "deskBg": "#0B0D14",
+          "cardBg": "#131726",
+          "cardBorder": "#4A3E28",
+          "textPrimary": "#FAF5E8",
+          "textMuted": "#C4B89E",
+          "accentColor": "#E2BE74",
+          "isDark": true,
+          "deskTexturePath": "./assets/textures/midnight-velvet-desk.png"
+        },
+        "envelope": {
+          "bodyBg": "#171D30",
+          "flapBg": "#101524",
+          "borderColor": "#3C3528",
+          "sealBg": "#D9B05B",
+          "sealText": "#131726",
+          "stripeBorder": false,
+          "linerImagePath": "./assets/textures/art-deco-liner.png",
+          "waxSealIconPath": "./assets/textures/wax-seal-starburst.png"
+        },
+        "layoutConfig": {
+          "frameShape": "arch",
+          "innerBorder": "double",
+          "photoPlacement": "center",
+          "textureOverlayPath": "./assets/textures/champagne-paper-grain.png",
+          "textureOpacity": 0.1
+        },
+        "fontSlug": "cormorant-garamond",
+        "featuredPackSlugs": ["midnight-champagne-pack"],
+        "labels": {
+          "airMail": "MIDNIGHT EXPRESS",
+          "correspondence": "NEW YEAR'S EVE POST",
+          "stampLabel": "DEC 31",
+          "frontBadge": "CHEERS TO MIDNIGHT"
+        },
+        "ambientEffect": {
+          "kind": "falling-particles",
+          "color": "#F2D48B",
+          "spritePath": "./assets/textures/gold-sparkle-sprite.png",
+          "intensity": 0.45,
+          "count": 24
+        },
+        "audio": {
+          "kind": "none"
+        },
+        "motionMood": "gentle"
+      }
+    }
+  ]
+}

@@ -1,6 +1,230 @@
-import type { MotionMood } from "./themes";
+import type { AmbientEffectConfig, MotionMood } from "./themes";
 
 export const LANDING_EASE = [0.16, 1, 0.3, 1] as const;
+
+export type ThemeOpeningArchetype =
+  | "candlelit"
+  | "starlit"
+  | "cinema"
+  | "botanical"
+  | "festive"
+  | "postal";
+
+export type SealBurstPattern =
+  | "embers"
+  | "starburst"
+  | "streak"
+  | "bloom"
+  | "confetti"
+  | "snap";
+
+export interface ThemeOpeningProfile {
+  archetype: ThemeOpeningArchetype;
+  burstPattern: SealBurstPattern;
+  burstCount: number;
+  /** Vertical drift bias in px (negative rises like candlelight embers) */
+  burstRiseBias: number;
+  /** How long (ms) the opened envelope & liner hold spotlight before handoff */
+  linerHoldMs: number;
+  /** Initial 3D X-pitch (deg) on the emerging postcard */
+  cardEntryRotateX: number;
+  /** Whether the sealed envelope carries a slow breathing ambient aura */
+  sealedAuraPulse: boolean;
+  /** Peak opacity of the sealed desk aura */
+  sealedAuraOpacity: number;
+  /** Interior pocket light spill style */
+  linerSpillStyle: "hearth-up" | "champagne-sweep" | "cinema-gate" | "sunbeam" | "festive-pop" | "paper-glow";
+  /** Subtle breathing pulse on the wax seal while awaiting tap */
+  sealBreathScale: number;
+  /** Accent tint fallback when theme doesn't supply one */
+  fallbackGlowColor: string;
+}
+
+export interface ThemeOpeningContext {
+  themeWorldSlug?: string;
+  motionMood: MotionMood;
+  isDark?: boolean;
+  accentColor?: string;
+  ambientEffect?: AmbientEffectConfig | null;
+}
+
+export function resolveThemeOpeningProfile(
+  ctx: ThemeOpeningContext
+): ThemeOpeningProfile {
+  const slug = (ctx.themeWorldSlug ?? "").toLowerCase();
+  const isDark = Boolean(ctx.isDark);
+  const ambientKind = ctx.ambientEffect?.kind ?? "none";
+
+  // 1. Explicit story-world matches first so curated bundles get exact theater
+  if (
+    slug.includes("late-december") ||
+    slug.includes("candle") ||
+    slug.includes("hearth") ||
+    slug.includes("fireside") ||
+    (slug.includes("cozy-christmas") && !slug.includes("cats"))
+  ) {
+    return {
+      archetype: "candlelit",
+      burstPattern: "embers",
+      burstCount: 10,
+      burstRiseBias: -42,
+      linerHoldMs: 560,
+      cardEntryRotateX: 8,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.34,
+      linerSpillStyle: "hearth-up",
+      sealBreathScale: 1.032,
+      fallbackGlowColor: "#E8A854",
+    };
+  }
+
+  if (
+    slug.includes("midnight") ||
+    slug.includes("champagne") ||
+    slug.includes("celestial") ||
+    slug.includes("star") ||
+    ambientKind === "twinkling-field"
+  ) {
+    return {
+      archetype: "starlit",
+      burstPattern: "starburst",
+      burstCount: 12,
+      burstRiseBias: -14,
+      linerHoldMs: 500,
+      cardEntryRotateX: 6,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.28,
+      linerSpillStyle: "champagne-sweep",
+      sealBreathScale: 1.028,
+      fallbackGlowColor: "#E2BE74",
+    };
+  }
+
+  if (
+    slug.includes("hong-kong") ||
+    slug.includes("neon") ||
+    slug.includes("cinema") ||
+    slug.includes("noir") ||
+    slug.includes("tokyo")
+  ) {
+    return {
+      archetype: "cinema",
+      burstPattern: "streak",
+      burstCount: 8,
+      burstRiseBias: 0,
+      linerHoldMs: 410,
+      cardEntryRotateX: 4,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.3,
+      linerSpillStyle: "cinema-gate",
+      sealBreathScale: 1.018,
+      fallbackGlowColor: "#FF4D8D",
+    };
+  }
+
+  if (
+    slug.includes("stillness") ||
+    slug.includes("botanical") ||
+    slug.includes("warmth") ||
+    slug.includes("sakura") ||
+    slug.includes("garden") ||
+    slug.includes("linen")
+  ) {
+    return {
+      archetype: "botanical",
+      burstPattern: "bloom",
+      burstCount: 8,
+      burstRiseBias: -22,
+      linerHoldMs: 520,
+      cardEntryRotateX: 5,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.22,
+      linerSpillStyle: "sunbeam",
+      sealBreathScale: 1.022,
+      fallbackGlowColor: "#D9A78A",
+    };
+  }
+
+  if (slug.includes("cats") || ctx.motionMood === "playful") {
+    return {
+      archetype: "festive",
+      burstPattern: "confetti",
+      burstCount: 12,
+      burstRiseBias: -28,
+      linerHoldMs: 430,
+      cardEntryRotateX: 6,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.24,
+      linerSpillStyle: "festive-pop",
+      sealBreathScale: 1.038,
+      fallbackGlowColor: "#E07A5F",
+    };
+  }
+
+  // 2. Smart fallback for any future catalog bundle based on lighting + mood
+  if (isDark && ctx.motionMood === "gentle") {
+    return {
+      archetype: "candlelit",
+      burstPattern: "embers",
+      burstCount: 10,
+      burstRiseBias: -38,
+      linerHoldMs: 540,
+      cardEntryRotateX: 8,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.3,
+      linerSpillStyle: "hearth-up",
+      sealBreathScale: 1.03,
+      fallbackGlowColor: "#E8A854",
+    };
+  }
+
+  if (isDark && ctx.motionMood === "crisp") {
+    return {
+      archetype: "cinema",
+      burstPattern: "streak",
+      burstCount: 8,
+      burstRiseBias: 0,
+      linerHoldMs: 410,
+      cardEntryRotateX: 4,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.26,
+      linerSpillStyle: "cinema-gate",
+      sealBreathScale: 1.018,
+      fallbackGlowColor: "#D9A95C",
+    };
+  }
+
+  if (!isDark && ctx.motionMood === "gentle") {
+    return {
+      archetype: "botanical",
+      burstPattern: "bloom",
+      burstCount: 8,
+      burstRiseBias: -20,
+      linerHoldMs: 500,
+      cardEntryRotateX: 5,
+      sealedAuraPulse: true,
+      sealedAuraOpacity: 0.2,
+      linerSpillStyle: "sunbeam",
+      sealBreathScale: 1.022,
+      fallbackGlowColor: "#C89B7B",
+    };
+  }
+
+  // Classic crisp light postal stationery
+  return {
+    archetype: "postal",
+    burstPattern: "snap",
+    burstCount: 8,
+    burstRiseBias: -10,
+    linerHoldMs: 420,
+    cardEntryRotateX: 4,
+    sealedAuraPulse: false,
+    sealedAuraOpacity: 0.14,
+    linerSpillStyle: "paper-glow",
+    sealBreathScale: 1.015,
+    fallbackGlowColor: "#C8A46E",
+  };
+}
 
 export const POSTCARD_SPRINGS = {
   paperSettle: { type: "spring", stiffness: 180, damping: 24, mass: 0.9 } as const,

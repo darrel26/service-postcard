@@ -235,14 +235,19 @@ export function LandingShowcase() {
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 overflow-hidden rounded-2xl"
         >
-          <AmbientLayer effect={snapshot.ambientEffect} contained />
+          <AmbientLayer effect={snapshot.ambientEffect} contained boosted={isUnsealed} />
         </div>
 
         <div className="relative z-10">
           <EnvelopeScene
-            key={isUnsealed ? "open-envelope" : activeWorld.id}
+            key={activeWorld.id}
             envelope={envelope}
             motionMood={snapshot.motionMood}
+            themeWorldSlug={snapshot.themeWorldSlug}
+            accentColor={surface.accentColor}
+            cardBg={surface.cardBg}
+            ambientEffect={snapshot.ambientEffect}
+            isDark={surface.isDark}
             senderLabel={SAMPLE_CONTENT.senderName}
             recipientLabel={SAMPLE_CONTENT.recipientName}
             isUnsealed={isUnsealed}

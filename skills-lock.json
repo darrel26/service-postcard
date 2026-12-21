@@ -1,10 +1,45 @@
 {
   "skills": {
+    "algorithmic-art": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "4a85abfeaa09f2dd2c4b76c85d57b65f61dc10d55c3cca245989cee8897c2be5",
+      "skillPath": "skills/algorithmic-art/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
     "animate": {
       "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
       "computedHash": "5aaabe90aed10d2d3b0863e55aa97771454848e14ec9b6963923332facb06f5f",
       "skillPath": "skills/animate/SKILL.md",
       "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "baoyu-article-illustrator": {
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "computedHash": "c4074f730816a79f0233e734e45ec8602f09551325f7f0272694d06c38241f2f",
+      "skillPath": "skills/baoyu-article-illustrator/SKILL.md",
+      "source": "JimLiu/baoyu-skills",
+      "sourceType": "github"
+    },
+    "baoyu-comic": {
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "computedHash": "7fc1e27ac52d0ec83c214884dc9b211b9d236de7c7d025013c992d2240850a78",
+      "skillPath": "skills/baoyu-comic/SKILL.md",
+      "source": "JimLiu/baoyu-skills",
+      "sourceType": "github"
+    },
+    "baoyu-cover-image": {
+      "commit": "bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c",
+      "computedHash": "e5808121a0484ad7c07ad5a61ed1bc3b5081ae0b55cee6f5a777840aa754e4d2",
+      "skillPath": "skills/baoyu-cover-image/SKILL.md",
+      "source": "JimLiu/baoyu-skills",
+      "sourceType": "github"
+    },
+    "canvas-design": {
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "computedHash": "1866477474e694f562261008bb6a817e53f027b6347b062fbd1e2ee2eb83f20d",
+      "skillPath": "skills/canvas-design/SKILL.md",
+      "source": "anthropics/skills",
       "sourceType": "github"
     },
     "emil-design-eng": {

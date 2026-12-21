@@ -16,6 +16,8 @@ interface WaxSealProps {
   envelope: EnvelopeConfig;
   motionMood: MotionMood;
   label?: string;
+  glowColor?: string;
+  breathScale?: number;
   onBreak: () => void;
 }
 
@@ -27,6 +29,8 @@ export function WaxSeal({
   envelope,
   motionMood,
   label = "Open",
+  glowColor,
+  breathScale = 1.024,
   onBreak,
 }: WaxSealProps) {
   const prefersReduced = useReducedMotion();
@@ -75,6 +79,24 @@ export function WaxSeal({
         outlineColor: focusOutlineColor,
       }}
     >
+      {/* Subtle living candlelit / ambient halo behind the wax seal (blooms on arrival & hover, zero idle GPU loop) */}
+      {!prefersReduced && glowColor && (
+        <motion.span
+          aria-hidden="true"
+          initial={{ scale: 0.9, opacity: 0 }}
+          animate={
+            hovered
+              ? { scale: Math.max(1.22, breathScale * 1.18), opacity: 0.44 }
+              : { scale: 1, opacity: 0.24 }
+          }
+          transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+          className="pointer-events-none absolute -inset-2 rounded-full blur-md"
+          style={{
+            background: `radial-gradient(circle, ${glowColor} 0%, transparent 72%)`,
+          }}
+        />
+      )}
+
       {/* Inner visual medallion carries hover lift & tap press so hit-target never shifts */}
       <motion.span
         animate={

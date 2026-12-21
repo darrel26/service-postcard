@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { Download, Pencil, RotateCw, Send } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
+import { LANDING_EASE } from "@/lib/motion-presets";
 import {
   ApiError,
   submitRSVP,
@@ -245,7 +246,7 @@ export function PostcardRevealClient({
       >
         {statusAnnouncement}
       </div>
-      <AmbientLayer effect={snapshot.ambientEffect} />
+      <AmbientLayer effect={snapshot.ambientEffect} boosted={isUnsealed} />
 
       {/* Preload Living Photo video while the envelope is still sealed (unless reduced motion) */}
       {!isUnsealed &&
@@ -266,6 +267,11 @@ export function PostcardRevealClient({
         <EnvelopeScene
           envelope={envelope}
           motionMood={snapshot.motionMood}
+          themeWorldSlug={snapshot.themeWorldSlug}
+          accentColor={surface.accentColor}
+          cardBg={surface.cardBg}
+          ambientEffect={snapshot.ambientEffect}
+          isDark={isDarkCard}
           senderLabel={postcard.content.senderName}
           recipientLabel={postcard.content.recipientName}
           isUnsealed={isUnsealed}
@@ -360,15 +366,36 @@ export function PostcardRevealClient({
         </EnvelopeScene>
 
         {/* Theme Audio Player (R2 wax-seal audio control or validated Spotify compact embed) */}
-        <ThemeAudioPlayer
-          ref={audioRef}
-          audio={snapshot.audio}
-          accentColor={surface.accentColor}
-          visible={isUnsealed}
-        />
+        <motion.div
+          initial={false}
+          animate={
+            isUnsealed
+              ? { opacity: 1, y: 0 }
+              : { opacity: 0, y: prefersReduced ? 0 : 12 }
+          }
+          transition={
+            prefersReduced
+              ? { duration: 0.2 }
+              : { duration: 0.42, delay: isUnsealed ? 0.64 : 0, ease: LANDING_EASE }
+          }
+        >
+          <ThemeAudioPlayer
+            ref={audioRef}
+            audio={snapshot.audio}
+            accentColor={surface.accentColor}
+            visible={isUnsealed}
+          />
+        </motion.div>
 
         {isUnsealed && (
-          <section
+          <motion.section
+            initial={prefersReduced ? { opacity: 0 } : { opacity: 0, y: 18 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              prefersReduced
+                ? { duration: 0.2 }
+                : { duration: 0.46, delay: 0.76, ease: LANDING_EASE }
+            }
             aria-label="Invitation Response"
             className="mx-auto max-w-xl rounded-2xl border p-4 sm:p-6 shadow-md"
             style={{
@@ -554,7 +581,7 @@ export function PostcardRevealClient({
                 </button>
               </form>
             )}
-          </section>
+          </motion.section>
         )}
 
         <footer className="pt-4 text-center">

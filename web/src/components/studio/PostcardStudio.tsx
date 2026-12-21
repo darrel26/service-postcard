@@ -2078,6 +2078,11 @@ export function PostcardStudio() {
                   <EnvelopeScene
                     envelope={envelope}
                     motionMood={snapshot.motionMood}
+                    themeWorldSlug={snapshot.themeWorldSlug}
+                    accentColor={surface.accentColor}
+                    cardBg={surface.cardBg}
+                    ambientEffect={snapshot.ambientEffect}
+                    isDark={surface.isDark}
                     senderLabel={previewContent.senderName}
                     recipientLabel={previewContent.recipientName}
                     isUnsealed={previewEnvelopeUnsealed}

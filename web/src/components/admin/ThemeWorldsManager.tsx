@@ -1114,6 +1114,11 @@ export function ThemeWorldsManager() {
               <EnvelopeScene
                 envelope={previewSnapshot.envelope}
                 motionMood={previewSnapshot.motionMood}
+                themeWorldSlug={previewSnapshot.themeWorldSlug}
+                accentColor={previewSnapshot.surface.accentColor}
+                cardBg={previewSnapshot.surface.cardBg}
+                ambientEffect={previewSnapshot.ambientEffect}
+                isDark={previewSnapshot.surface.isDark}
                 recipientLabel={previewContent.recipientName}
                 senderLabel={previewContent.senderName}
                 isUnsealed={previewUnsealed}

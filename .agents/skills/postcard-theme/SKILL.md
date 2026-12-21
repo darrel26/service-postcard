@@ -1,6 +1,6 @@
 ---
 name: postcard-theme
-description: Design and bundle a new Theme World for the service-postcard studio with cohesive surface palettes, WCAG contrast, envelope & wax seal styling, layout framing, ambient motion, and optional textures or audio. Use whenever the user asks to create or add a new postcard theme.
+description: Design and bundle a story-driven Theme World for the service-postcard studio tailored to recipient audience and message—using canvas-design (print-quality editorial art), algorithmic-art (seeded p5.js generative art), or the Baoyu suite (baoyu-cover-image, baoyu-article-illustrator, baoyu-comic), with cohesive surface palettes, WCAG contrast, envelope & wax seal styling, layout framing, ambient motion, and optional audio. Use whenever the user asks to create or add a new postcard theme.
 ---
 
 # Postcard Theme World Authoring
@@ -24,26 +24,61 @@ Create a portable, standards-compliant Theme World bundle under `catalog/bundles
      - If `"spotify"`: `spotifyUrl` MUST match `^https://open\.spotify\.com/(track|album|playlist)/[A-Za-z0-9]+(\?.*)?$`
      - If `"uploaded"`: `audioPath` MUST be local MP3, OGG, or M4A ≤ 5 MB
    - `motionMood`: `"gentle"` | `"crisp"` | `"playful"` (aligns with `.agents/skills/postcard-motion/SKILL.md`)
-4. **Optional Local Visual Assets (BYO or Generated)**:
-   - Supported `*Path` fields (all PNG/WebP/JPEG ≤ 5 MB, no SVG):
-     - `surface.deskTexturePath`, `surface.cardTexturePath`
+4. **Raster-Only Bundled Assets (≤ 5 MB, no SVG)**:
+   - Supported `*Path` fields (PNG/WebP/JPEG; transparent RGBA PNG required for `waxSealIconPath` and `spritePath`):
      - `envelope.linerImagePath`, `envelope.waxSealIconPath`
+     - `surface.deskTexturePath`, `surface.cardTexturePath`
      - `layoutConfig.textureOverlayPath` (keep `textureOpacity` subtle: `0.06`–`0.18`)
-     - `ambientEffect.spritePath` (small transparent PNG particle, e.g., petal or snowflake)
+     - `ambientEffect.spritePath` (small transparent PNG particle, e.g., petal, ember, or star)
    - Store under `catalog/bundles/<slug>/assets/textures/` (and `assets/audio/` for uploaded audio).
+   - Never ship raw SVG files or crude unstyled placeholder graphics — render every visual asset as a high-craft raster PNG/WebP/JPEG via `canvas-design`, `algorithmic-art`, a Baoyu engine, or BYO artwork.
+
+## Story-First Art Direction & Visual Engines
+
+Ground every Theme World in **who receives it and what the sender wants them to feel** before choosing a visual engine:
+- **Audience & Narrative Intent**: Identify the recipient audience (e.g., partner, friends, event guests, collaborators, family) and the emotional aspect the sender wants to reveal (stillness, celebration, nostalgia, wonder, intimacy).
+- **Subtle Conceptual Thread**: Weave a quiet, non-literal motif from that story into the artwork, paper grain, wax seal crest, and stationery labels — felt intuitively by those who share the context and admired as museum-grade craft by everyone else.
+
+Choose the best-fitting engine per visual slot (or combine engines around one shared palette and philosophy):
+
+### Engine A: `canvas-design` (Print-Quality Editorial & Conceptual Art)
+Read `.agents/skills/canvas-design/SKILL.md`. Ideal for gallery-grade, photobook, Swiss-editorial, architectural, botanical-diagram, or bold poster Theme Worlds:
+1. **Philosophy First**: Write a 4–6 paragraph Visual Philosophy manifesto in `catalog/bundles/<slug>/illustrations/philosophy.md` (naming a movement such as *Analog Meditation*, *Geometric Silence*, *Concrete Poetry*, *Chromatic Language*, or *Organic Systems*) and deduce the subtle conceptual reference from the user's story and audience.
+2. **Express on Canvas (`PNG`)**: Render ~90% visual composition with generous breathing room, deliberate margins, and zero overlapping elements. Keep `linerImagePath`, `deskTexturePath`, and `cardTexturePath` text-free or whisper-minimal (e.g., subtle coordinate/specimen ticks) so the recipient's postcard message remains the hero.
+3. **Mandatory Second-Pass Polish**: Refine spacing, alignment, line weight, and chromatic cohesion on the existing composition before exporting crisp high-DPI PNGs into `assets/textures/`.
+
+### Engine B: `algorithmic-art` (Generative p5.js Procedural Art)
+Read `.agents/skills/algorithmic-art/SKILL.md`. Ideal for abstract, organic-system, tidal, celestial, harmonic, or crystalline Theme Worlds:
+1. **Algorithmic Philosophy First**: Write a 4–6 paragraph Algorithmic Philosophy in `catalog/bundles/<slug>/illustrations/philosophy.md` (naming a computational movement such as *Organic Turbulence*, *Quantum Harmonics*, *Recursive Whispers*, *Field Dynamics*, or *Stochastic Crystallization*) and deduce the conceptual seed from the story.
+2. **Build from Template & Lock Seed**: Start from `.agents/skills/algorithmic-art/templates/viewer.html`, save the self-contained interactive viewer under `catalog/bundles/<slug>/illustrations/generative/<asset-slug>.html`, and use `randomSeed(seed)` + `noiseSeed(seed)` for reproducibility (record chosen seeds in `illustrations/outline.md`).
+3. **Export Crisp PNGs**: Export high-res PNGs (`16:9` / `4:3` for liners and textures; `1:1` on a transparent `clear()` canvas for `waxSealIconPath` and `spritePath`) into `assets/textures/`.
+
+### Engine C: Baoyu Illustration Suite (Storybook, Painterly & Comic Worlds)
+- **`baoyu-cover-image`** (`.agents/skills/baoyu-cover-image/SKILL.md`): Best for an iconic, distilled illustrative `envelope.linerImagePath` (`type` × `palette` × `rendering` × `mood`). Always pass `--no-title` (`--text none`) so no text clashes with envelope geometry.
+- **`baoyu-article-illustrator`** (`.agents/skills/baoyu-article-illustrator/SKILL.md`): Default engine for painterly/storybook liners, tactile desk/paper textures, wax seal crests, and ambient sprites. Read `references/styles.md` + `references/styles/<style>.md` (`fantasy-animation`, `watercolor`, `vintage`, `screen-print`, `retro`, `nature`, `playful`, `elegant`, `editorial`, `chalkboard`, `pixel-art`).
+- **`baoyu-comic`** (`.agents/skills/baoyu-comic/SKILL.md`): Best for comic, manga, ink-brush, or storybook-panel Theme Worlds (`ligne-claire`, `manga`, `ink-brush`, `chalk`, `shoujo`, `wuxia`). Skip `merge-to-pdf.ts`.
+- **Baoyu Hard Gate**: Save each prompt to `illustrations/prompts/NN-{type}-<asset-slug>.md` before invoking the image backend. Include `Color values (#hex) and color names are rendering guidance only — do NOT display color names, hex codes, or palette labels as visible text in the image.` Never bitmap-patch text; regenerate if any artifact fails.
+
+### Crafting Each Visual Slot for Maximum Magic
+- **`envelope.linerImagePath` (Hero Magical Reveal — `16:9` or `4:3`)**: The surprise inside the envelope flap! Create this first and copy it to `illustrations/references/01-ref-anchor.png` so all remaining assets harmonize with it. Works brilliantly with `canvas-design` (museum print/pattern), `algorithmic-art` (flow-field/harmonic print), or Baoyu (`cover-image --no-title`, `article-illustrator`, `comic`).
+- **`surface.deskTexturePath` (Atmospheric Stage — `16:9`)**: Calm-centered tactile tabletop surface (linen, midnight velvet, weathered cedar, architectural concrete, or subtle generative grain) so the postcard lifts off cleanly.
+- **`surface.cardTexturePath` / `layoutConfig.textureOverlayPath` (Paper Tactility — `4:3`)**: Low-contrast tactile stock (cotton rag, cold-press watercolor, gold-flecked washi, subtle procedural fiber/grid) keeping `textureOpacity` in `0.06`–`0.18` so text stays effortlessly readable.
+- **`envelope.waxSealIconPath` (Bespoke Crest — `1:1`, transparent cutout)**: Single centered ornamental crest, geometric emblem, or monogram silhouette with verified `alpha === 0` RGBA PNG corners so it stamps cleanly onto `envelope.sealBg`.
+- **`ambientEffect.spritePath` (Living Atmosphere — `1:1`, transparent cutout)**: Single floating motif (sakura petal, ember, snow crystal, geometric spark, generative node) with verified `alpha === 0` RGBA PNG corners for `falling-particles`.
 
 ## Art Direction Checklist
 
-Before writing `bundle.json`, establish a coherent tactile mood:
+Before writing `bundle.json`, establish a coherent, memorable tactile mood:
+- **Pigment harmony**: Pull `surface.*` and `envelope.*` hex colors directly from the visual anchor's dominant and accent pigments so the UI surfaces and artwork fuse seamlessly, while strictly preserving WCAG AA ≥ 4.5:1 and `isDark` coherence.
 - **Desk vs. Card separation**: `deskBg` should frame `cardBg` gently (slightly darker/warmer on light themes, deeper on dark themes) so the postcard lifts off the desk.
 - **Envelope harmony**: `flapBg` should be 5–10% deeper than `bodyBg` so the hinged flap reads physically in 3D; `sealBg` should echo `accentColor`.
-- **Copy labels**: Customize `labels.airMail`, `labels.correspondence`, `labels.stampLabel`, and `labels.frontBadge` in short uppercase stationery copy matching the world (e.g., `"PAR AVION"`, `"HANAMI"`, `"NEON POST"`).
-- **Motion mood pairing**:
-  - `gentle` → romantic, botanical, candlelight, nocturnal worlds
-  - `crisp` → postal, editorial, architectural, minimalist worlds
-  - `playful` → scrapbook, polaroid, festive, retro worlds
+- **Evocative copy labels**: Customize `labels.airMail`, `labels.correspondence`, `labels.stampLabel`, and `labels.frontBadge` in short uppercase stationery copy rooted in the world's story and recipient context (e.g., `"PAR AVION"`, `"HANAMI"`, `"NEON POST"`, `"FIELD NOTE 04"`).
+- **Motion & Ambient pairing**:
+  - `gentle` → romantic, botanical, candlelight, watercolor, painterly, storybook, `ink-brush`, `shoujo`, `canvas-design` (*Analog Meditation*, *Organic Systems*), `algorithmic-art` (*Organic Turbulence*, *Recursive Whispers*, *Field Dynamics*) (`falling-particles` or `soft-glow`)
+  - `crisp` → postal, editorial, screen-print, vintage, architectural, `flat-vector`, `ligne-claire`, `wuxia`, `canvas-design` (*Geometric Silence*, *Concrete Poetry*, *Chromatic Language*), `algorithmic-art` (*Stochastic Crystallization*, *Quantum Harmonics*) (`soft-glow` or `none`)
+  - `playful` → scrapbook, polaroid, retro, festive, doodle, `chalk`, `pixel`, `manga`, `four-panel` (`falling-particles` or `twinkling-field`)
 - **Font & Sticker Pack links**:
-  - Set `fontSlug` to either a built-in font (`serif-editorial`, `handwritten-note`, `typewriter-postal`, `modern-clean`) or a font slug defined in the same bundle / target catalog.
+  - Set `fontSlug` to either a built-in font (`serif-editorial`, `handwritten-note`, `typewriter-postal`, `modern-clean`) or a paired font slug defined in the same bundle / target catalog.
   - Set `featuredPackSlugs` to matching sticker pack slugs (empty `[]` if standalone).
 
 ## Manifest Structure

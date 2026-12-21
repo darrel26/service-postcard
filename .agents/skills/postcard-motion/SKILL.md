@@ -60,7 +60,7 @@ Orchestrate the opening in 3 clear beats — never dump everything on screen at 
 
 ## Theme Choreography Modifiers
 
-Each composable design preset may select one of three motion moods without changing component code:
-- **`gentle`** (Botanical, Candlelight): slightly lower stiffness (`×0.85`), softer settles, slower stagger (`0.08s`).
-- **`crisp`** (Air Mail, Minimalist Editorial): default `POSTCARD_SPRINGS`, snappy `0.05s` stagger.
-- **`playful`** (Scrapbook Washi, Polaroid): slightly lower damping (`×0.85`) for subtle lively overshoot on stamps and stickers.
+Each composable design preset selects one of three motion moods without changing component code — align the mood with the Theme World's visual philosophy (`canvas-design`, `algorithmic-art`, or Baoyu suite) so physical feel matches visual craft:
+- **`gentle`** (`canvas-design`: *Analog Meditation*, *Organic Systems*; `algorithmic-art`: *Organic Turbulence*, *Recursive Whispers*, *Field Dynamics*; Baoyu: `watercolor`, `fantasy-animation`, `nature`, `elegant`, `painterly`, `ink-brush`, `shoujo` — botanical, photobook, storybook, candlelight, sumi-e): slightly lower stiffness (`×0.85`), softer settles, slower stagger (`0.08s`).
+- **`crisp`** (`canvas-design`: *Geometric Silence*, *Concrete Poetry*, *Chromatic Language*; `algorithmic-art`: *Stochastic Crystallization*, *Quantum Harmonics*; Baoyu: `editorial`, `screen-print`, `vintage`, `minimal`, `flat-vector`, `digital`, `ligne-claire`, `wuxia` — postal, Swiss, architectural, poster, clean-line): default `POSTCARD_SPRINGS`, snappy `0.05s` stagger.
+- **`playful`** (Baoyu: `playful`, `flat-doodle`, `retro`, `pixel-art`, `pixel`, `sketch-notes`, `chalk`, `hand-drawn`, `manga`, `four-panel` — scrapbook, festive, pop, comic): slightly lower damping (`×0.85`) for subtle lively overshoot on stamps and stickers.

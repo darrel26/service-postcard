@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "themes": [
+    {
+      "slug": "late-december-table",
+      "name": "Late December Table",
+      "tagline": "Two beeswax candles, a quiet winter table, and an evening with no rush",
+      "status": "published",
+      "sortOrder": 60,
+      "config": {
+        "surface": {
+          "deskBg": "#120E0C",
+          "cardBg": "#1C1613",
+          "cardBorder": "#4A3A2E",
+          "textPrimary": "#FAF1E2",
+          "textMuted": "#CBBBA6",
+          "accentColor": "#D99B4E",
+          "isDark": true,
+          "deskTexturePath": "./assets/textures/walnut-hearth-desk.png"
+        },
+        "envelope": {
+          "bodyBg": "#1A241E",
+          "flapBg": "#121A15",
+          "borderColor": "#3A4A3E",
+          "sealBg": "#8F3B2E",
+          "sealText": "#FAF1E2",
+          "stripeBorder": false,
+          "linerImagePath": "./assets/textures/candlelit-dinner-liner.png",
+          "waxSealIconPath": "./assets/textures/wax-seal-taper-pine.png"
+        },
+        "layoutConfig": {
+          "frameShape": "arch",
+          "innerBorder": "botanical",
+          "photoPlacement": "center",
+          "textureOverlayPath": "./assets/textures/candlelit-cotton-paper.png",
+          "textureOpacity": 0.11
+        },
+        "fontSlug": "handwritten-note",
+        "featuredPackSlugs": [],
+        "labels": {
+          "airMail": "LATE DECEMBER",
+          "correspondence": "CANDLELIT TABLE FOR TWO",
+          "stampLabel": "WARM EVENING",
+          "frontBadge": "NO RUSH TONIGHT"
+        },
+        "ambientEffect": {
+          "kind": "falling-particles",
+          "color": "#F5D28E",
+          "spritePath": "./assets/textures/candlelight-ember-sprite.png",
+          "intensity": 0.38,
+          "count": 18
+        },
+        "audio": {
+          "kind": "spotify",
+          "spotifyUrl": "https://open.spotify.com/track/6DH13QYXK7lKkYHSU88N48?si=2ab678bb6a9c4999"
+        },
+        "motionMood": "gentle"
+      }
+    }
+  ]
+}
