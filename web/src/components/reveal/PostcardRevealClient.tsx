@@ -267,7 +267,9 @@ export function PostcardRevealClient({
       >
         {statusAnnouncement}
       </div>
-      <AmbientLayer effect={snapshot.ambientEffect} boosted={isUnsealed} />
+      <div className="pointer-events-none fixed inset-0 z-[5]">
+        <AmbientLayer effect={snapshot.ambientEffect} boosted={isUnsealed} />
+      </div>
 
       {/* Preload Living Photo video while the envelope is still sealed (unless reduced motion) */}
       {!isUnsealed &&
@@ -284,7 +286,7 @@ export function PostcardRevealClient({
           />
         )}
 
-      <div className="relative z-10 mx-auto w-full max-w-2xl space-y-6 sm:space-y-8">
+      <div className="relative mx-auto w-full max-w-2xl space-y-6 sm:space-y-8">
         <TheatricalRevealScene
           revealScene={revealScene}
           envelope={envelope}
@@ -413,8 +415,9 @@ export function PostcardRevealClient({
           transition={
             prefersReduced
               ? { duration: 0.2 }
-              : { duration: 0.42, delay: isUnsealed ? 0.64 : 0, ease: LANDING_EASE }
+              : { duration: 0.42, delay: isUnsealed ? 0.52 : 0, ease: LANDING_EASE }
           }
+          className={`relative z-20 ${!isUnsealed ? "!mt-0" : ""}`}
         >
           <ThemeAudioPlayer
             ref={audioRef}
@@ -431,10 +434,10 @@ export function PostcardRevealClient({
             transition={
               prefersReduced
                 ? { duration: 0.2 }
-                : { duration: 0.46, delay: 0.76, ease: LANDING_EASE }
+                : { duration: 0.46, delay: 0.64, ease: LANDING_EASE }
             }
             aria-label="Invitation Response"
-            className="mx-auto max-w-xl rounded-2xl border p-4 sm:p-6 shadow-md"
+            className="relative z-20 mx-auto max-w-xl rounded-2xl border p-4 sm:p-6 shadow-md"
             style={{
               backgroundColor: surface.cardBg,
               borderColor: surface.cardBorder,
@@ -621,10 +624,16 @@ export function PostcardRevealClient({
           </motion.section>
         )}
 
-        <footer className="pt-4 text-center">
+        <footer className="relative z-20 pt-4 text-center">
           <Link
             href="/create"
-            className="inline-flex min-h-11 items-center px-3 text-xs underline underline-offset-4 opacity-85 hover:opacity-100"
+            className={`inline-flex min-h-11 items-center rounded-full px-4 text-xs underline underline-offset-4 opacity-90 transition-opacity hover:opacity-100 ${
+              revealScene && isUnsealed
+                ? isDarkCard
+                  ? "bg-black/45 backdrop-blur-xs"
+                  : "bg-white/70 backdrop-blur-xs"
+                : ""
+            }`}
             style={{ color: deskInk }}
           >
             Create your own digital postcard →

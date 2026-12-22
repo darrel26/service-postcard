@@ -87,16 +87,22 @@ function getDefaultPortalZoom(cameraMove: RevealCameraMove): number {
   }
 }
 
-function getLayerEntryOffset(layer: RevealSceneLayer): { x: string; y: string } {
+function getLayerEntryOffset(
+  layer: RevealSceneLayer,
+  isBaseBackdrop: boolean
+): { x: string; y: string } {
+  // Full-bleed depth-0 backdrops only drift subtly (covered by entryScale >= 1.12)
+  // so they never expose hard-edged empty voids while entering.
+  const amount = isBaseBackdrop ? "5%" : "44%";
   switch (layer.enterFrom) {
     case "left":
-      return { x: "-48%", y: "0%" };
+      return { x: `-${amount}`, y: "0%" };
     case "right":
-      return { x: "48%", y: "0%" };
+      return { x: amount, y: "0%" };
     case "top":
-      return { x: "0%", y: "-48%" };
+      return { x: "0%", y: `-${amount}` };
     case "bottom":
-      return { x: "0%", y: "48%" };
+      return { x: "0%", y: amount };
     default:
       return { x: "0%", y: "0%" };
   }
@@ -107,41 +113,42 @@ function getCameraTransform(
   beat: TheatricalBeat,
   depth: number
 ): { scale: number; x: string; y: string } {
-  const parallax = 1 + depth * 0.25;
+  const parallax = 1 + depth * 0.2;
   if (beat === "landing" || beat === "revealed") {
     return { scale: 1, x: "0%", y: "0%" };
   }
   switch (cameraMove) {
     case "push-through":
+      // Monotonic settle from crossing -> establishing -> landing (no zoom-out rebound)
       return {
-        scale: beat === "establishing" ? 1 + 0.06 * parallax : 1.03,
+        scale: beat === "establishing" ? 1 + 0.03 * parallax : 1 + 0.06 * parallax,
         x: "0%",
         y: "0%",
       };
     case "push-then-pan":
       return {
-        scale: beat === "establishing" ? 1 + 0.04 * parallax : 1.05,
-        x: beat === "establishing" ? `${-3 * parallax}%` : "0%",
+        scale: beat === "establishing" ? 1 + 0.03 * parallax : 1 + 0.06 * parallax,
+        x: beat === "establishing" ? `${-2.5 * parallax}%` : "0%",
         y: "0%",
       };
     case "pan-horizontal":
       return {
         scale: 1.04,
-        x: beat === "establishing" ? `${-4 * parallax}%` : `${2 * parallax}%`,
+        x: beat === "establishing" ? `${-3 * parallax}%` : `${2 * parallax}%`,
         y: "0%",
       };
     case "forward-glide":
       return {
-        scale: beat === "establishing" ? 1 + 0.08 * parallax : 1.02,
+        scale: beat === "establishing" ? 1 + 0.04 * parallax : 1 + 0.08 * parallax,
         x: "0%",
-        y: beat === "establishing" ? `${-1.5 * parallax}%` : "0%",
+        y: beat === "establishing" ? `${-1 * parallax}%` : "0%",
       };
     case "still-drift":
     default:
       return {
-        scale: 1 + 0.015 * parallax,
+        scale: beat === "establishing" ? 1 + 0.01 * parallax : 1 + 0.02 * parallax,
         x: "0%",
-        y: beat === "establishing" ? `${1 * parallax}%` : "0%",
+        y: beat === "establishing" ? `${0.8 * parallax}%` : "0%",
       };
   }
 }
@@ -372,11 +379,16 @@ export function TheatricalRevealScene({
 
     const tLanding = window.setTimeout(() => {
       if (completedRef.current) return;
+      // Trigger reveal completion at Beat 5 (Landing) so the host page switches to its
+      // final layout BEFORE the postcard springs in — eliminating any post-landing jump.
+      completedRef.current = true;
+      stopSfx();
       updateBeat("landing");
+      onRevealComplete();
     }, beats.closeUp + beats.break + beats.crossing + beats.establishing);
 
     const tDone = window.setTimeout(() => {
-      finishReveal(false);
+      updateBeat("revealed");
     }, beats.closeUp + beats.break + beats.crossing + beats.establishing + beats.landing);
 
     timersRef.current = [tBreak, tCrossing, tEstablishing, tLanding, tDone];
@@ -519,13 +531,13 @@ export function TheatricalRevealScene({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.7, ease: LANDING_EASE }}
             className={`${posClass} pointer-events-none overflow-hidden ${
-              isStageActive ? "z-30" : "z-0"
+              beat === "crossing" || beat === "establishing" ? "z-30" : "z-[1]"
             }`}
             style={{ backgroundColor: backdropColor }}
           >
             {sortedLayers.map((layer, idx) => {
               const isBaseBackdrop = idx === 0 && layer.depth === 0;
-              const entry = getLayerEntryOffset(layer);
+              const entry = getLayerEntryOffset(layer, isBaseBackdrop);
               const cam = getCameraTransform(
                 revealScene.cameraMove,
                 beat,
@@ -549,6 +561,15 @@ export function TheatricalRevealScene({
                 layer.xPct !== undefined ||
                 layer.yPct !== undefined ||
                 layer.widthPct !== undefined;
+              const initialScale = isBaseBackdrop
+                ? Math.max(1.12, layer.entryScale ?? 1.12)
+                : (layer.entryScale ?? 0.94);
+              const objectPosClass =
+                layer.enterFrom === "bottom"
+                  ? "object-bottom"
+                  : layer.enterFrom === "top"
+                    ? "object-top"
+                    : "object-center";
 
               return (
                 <motion.div
@@ -558,7 +579,7 @@ export function TheatricalRevealScene({
                     opacity: 0,
                     x: entry.x,
                     y: entry.y,
-                    scale: layer.entryScale ?? (isBaseBackdrop ? 1.06 : 0.94),
+                    scale: initialScale,
                     rotate: layer.entryRotateDeg ?? 0,
                     skewX: layer.entrySkewXDeg ?? 0,
                   }}
@@ -578,9 +599,7 @@ export function TheatricalRevealScene({
                         ? "10%"
                         : cam.y
                       : entry.y,
-                    scale: shouldRevealLayer
-                      ? cam.scale
-                      : (layer.entryScale ?? (isBaseBackdrop ? 1.06 : 0.94)),
+                    scale: shouldRevealLayer ? cam.scale : initialScale,
                     rotate: shouldRevealLayer ? 0 : (layer.entryRotateDeg ?? 0),
                     skewX: shouldRevealLayer ? 0 : (layer.entrySkewXDeg ?? 0),
                   }}
@@ -613,7 +632,7 @@ export function TheatricalRevealScene({
                     className={
                       layer.fit === "contain" || isPositioned
                         ? "h-auto max-h-full w-full object-contain"
-                        : "h-full w-full object-cover"
+                        : `h-full w-full object-cover ${objectPosClass}`
                     }
                   />
                 </motion.div>
@@ -625,12 +644,12 @@ export function TheatricalRevealScene({
               initial={{ opacity: 0 }}
               animate={{
                 opacity:
-                  beat === "revealed" ? 0.42 : beat === "landing" ? 0.2 : 0,
+                  beat === "revealed" ? 0.56 : beat === "landing" ? 0.24 : 0,
               }}
               transition={{ duration: 0.65, ease: LANDING_EASE }}
               className="pointer-events-none absolute inset-0 z-30"
               style={{
-                background: `radial-gradient(ellipse 90% 80% at 50% 42%, transparent 0%, ${backdropColor} 100%)`,
+                background: `linear-gradient(to bottom, transparent 0%, ${backdropColor}40 52%, ${backdropColor}d9 100%), radial-gradient(ellipse 90% 80% at 50% 38%, transparent 0%, ${backdropColor} 100%)`,
               }}
             />
           </motion.div>
@@ -639,7 +658,7 @@ export function TheatricalRevealScene({
 
       {/* Sealed envelope (Beat 0) or landed/revealed postcard (Beat 5 Landing -> Revealed) */}
       {beat === "sealed" ? (
-        <div className="relative z-10">
+        <div className="relative z-20">
           <EnvelopeScene
             envelope={envelope}
             motionMood={motionMood}
@@ -662,7 +681,7 @@ export function TheatricalRevealScene({
           initial={{ opacity: 0, scale: 0.36, y: 110 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={CARD_SPRING}
-          className="relative z-40"
+          className="relative z-20"
         >
           {children}
         </motion.div>
@@ -717,7 +736,7 @@ export function TheatricalRevealScene({
               </button>
             )}
 
-            {/* Real Stationery Envelope Portal: Beat 1 Close-up -> Beat 2 Break + Flap + Leak -> Beat 3 Fly-Through */}
+            {/* Real Stationery Envelope Portal: matches EnvelopeScene dimensions to prevent Beat 0 -> 1 snap */}
             {(beat === "close-up" ||
               beat === "break" ||
               beat === "crossing") && (
@@ -727,9 +746,9 @@ export function TheatricalRevealScene({
                 initial={{ scale: 1, opacity: 1 }}
                 animate={
                   beat === "close-up"
-                    ? { scale: 1.24, opacity: 1 }
+                    ? { scale: 1.18, opacity: 1 }
                     : beat === "break"
-                      ? { scale: 1.35, opacity: 1 }
+                      ? { scale: 1.28, opacity: 1 }
                       : { scale: portalZoom, opacity: 0 }
                 }
                 transition={
@@ -738,14 +757,14 @@ export function TheatricalRevealScene({
                     : { duration: 0.55, ease: LANDING_EASE }
                 }
                 style={{
-                  perspective: 800,
+                  perspective: 1200,
                   transformOrigin: "50% 42%",
                 }}
-                className="relative w-[min(360px,84vw)] aspect-[5/3]"
+                className="relative mx-auto w-[min(36rem,calc(100vw-2rem))] aspect-[5/3] min-h-[200px] sm:min-h-[344px]"
               >
                 {/* Envelope Pocket Body */}
                 <div
-                  className="relative h-full w-full overflow-hidden rounded-[12px] border shadow-2xl"
+                  className="relative h-full w-full overflow-hidden rounded-[14px] border shadow-2xl"
                   style={{
                     backgroundColor: envelope.bodyBg,
                     borderColor: envelope.borderColor,
@@ -753,7 +772,7 @@ export function TheatricalRevealScene({
                 >
                   {/* Interior liner revealed as the flap opens */}
                   <div
-                    className="absolute inset-x-0 top-0 h-[66%]"
+                    className="absolute inset-x-0 top-0 h-[68%]"
                     style={
                       envelope.linerImageUrl
                         ? {
@@ -770,14 +789,14 @@ export function TheatricalRevealScene({
                     initial={{ scale: 0.35, opacity: 0 }}
                     animate={
                       beat === "break" || beat === "crossing"
-                        ? { scale: 2.6, opacity: 0.9 }
+                        ? { scale: 2.8, opacity: 0.92 }
                         : { scale: 0.35, opacity: 0 }
                     }
                     transition={{ duration: 0.6, ease: LANDING_EASE }}
-                    className="pointer-events-none absolute left-1/2 top-[44%] h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    className="pointer-events-none absolute left-1/2 top-[44%] h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full"
                     style={{
                       background: `radial-gradient(circle, ${leakColor} 0%, transparent 70%)`,
-                      boxShadow: `0 0 60px 30px ${leakColor}`,
+                      boxShadow: `0 0 64px 32px ${leakColor}`,
                     }}
                   />
                 </div>
@@ -792,19 +811,19 @@ export function TheatricalRevealScene({
                   transition={{ duration: 0.65, ease: LANDING_EASE }}
                   style={{
                     transformOrigin: "top center",
-                    clipPath: "polygon(0 0, 100% 0, 50% 100%)",
+                    clipPath: "polygon(0 0, 100% 0, 100% 16%, 50% 98%, 0 16%)",
                     backgroundColor: envelope.flapBg,
                     color: envelopeInk,
                   }}
-                  className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[60%] flex-col items-center justify-start pt-4 px-5 text-center shadow-md"
+                  className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[60%] flex-col items-center justify-start rounded-t-[14px] pt-4 sm:pt-9 px-4 sm:px-6 text-center shadow-md"
                 >
                   {senderLabel && (
-                    <p className="line-clamp-1 text-[9px] uppercase tracking-[0.2em] opacity-80">
+                    <p className="line-clamp-1 text-[10px] sm:text-[11px] uppercase tracking-[0.2em] opacity-85">
                       From {senderLabel}
                     </p>
                   )}
                   {recipientLabel && (
-                    <p className="mt-0.5 line-clamp-1 font-serif text-sm">
+                    <p className="mt-0.5 sm:mt-1.5 line-clamp-1 font-serif text-base sm:text-2xl leading-snug">
                       For {recipientLabel}
                     </p>
                   )}
@@ -819,7 +838,7 @@ export function TheatricalRevealScene({
                       : { scale: 1.04, rotate: 0, x: 0, y: 0, opacity: 1 }
                   }
                   transition={{ duration: 0.5, ease: LANDING_EASE }}
-                  className="pointer-events-none absolute left-1/2 top-[56%] z-20 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-double shadow-xl"
+                  className="pointer-events-none absolute left-1/2 top-[60%] z-20 flex h-16 w-16 sm:h-[72px] sm:w-[72px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-double shadow-xl"
                   style={{
                     backgroundColor: envelope.sealBg,
                     borderColor: envelope.borderColor,
@@ -831,7 +850,7 @@ export function TheatricalRevealScene({
                     <img
                       src={envelope.waxSealIconUrl}
                       alt=""
-                      className="h-9 w-9 object-contain"
+                      className="h-9 w-9 sm:h-11 sm:w-11 object-contain"
                     />
                   ) : (
                     <span className="font-serif text-[10px] uppercase tracking-[0.18em]">

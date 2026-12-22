@@ -353,7 +353,7 @@ export const ThemeAudioPlayer = forwardRef<
       <div
         className={
           visible
-            ? "mx-auto w-full max-w-md rounded-xl overflow-hidden shadow-md"
+            ? "mx-auto w-full max-w-md rounded-xl overflow-hidden shadow-lg ring-1 ring-white/10"
             : "!mt-0 h-0 overflow-hidden opacity-0 pointer-events-none"
         }
         aria-hidden={!visible || undefined}
