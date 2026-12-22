@@ -1,8 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { MotionProvider } from "@/components/MotionProvider";
 import { ClerkAuthBridge } from "@/components/AppAuthContext";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
 
 export const metadata: Metadata = {
   title: "Postcard Studio — Tactile Digital Invitations & Keepsakes",

@@ -2,8 +2,8 @@ import Link from "next/link";
 
 export default function PostcardNotFound() {
   return (
-    <main className="min-h-dvh bg-[#f7f3eb] text-[#29221d] flex flex-col items-center justify-center px-4 sm:px-6 py-16 text-center">
-      <div className="max-w-md rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 sm:p-8 shadow-xs space-y-4">
+    <main className="min-h-dvh overflow-x-clip bg-[#f7f3eb] text-[#29221d] flex flex-col items-center justify-center pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-center">
+      <div className="w-full max-w-md rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 sm:p-8 shadow-xs space-y-4">
         <p className="font-mono text-xs uppercase tracking-[0.24em] text-[#73563a]">
           Return to Sender · 404
         </p>

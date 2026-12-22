@@ -388,7 +388,7 @@ export function EnvelopeScene({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22 }}
-              className="relative mx-auto flex aspect-[5/3] min-h-[264px] sm:min-h-[344px] w-full max-w-xl cursor-pointer flex-col items-center justify-between overflow-hidden rounded-[14px] border"
+              className="relative mx-auto flex aspect-[5/3] min-h-[200px] sm:min-h-[344px] w-full max-w-xl cursor-pointer flex-col items-center justify-between overflow-hidden rounded-[14px] border"
               onClick={onUnseal}
               style={{
                 backgroundColor: envelope.bodyBg,
@@ -416,19 +416,19 @@ export function EnvelopeScene({
 
               {/* Pointed V-Flap (static for reduced motion) */}
               <div
-                className="relative z-10 flex h-[60%] w-full flex-col items-center justify-start pt-6 sm:pt-8 px-5 sm:px-6 text-center"
+                className="relative z-10 flex h-[60%] w-full flex-col items-center justify-start pt-4 sm:pt-8 px-4 sm:px-6 text-center"
                 style={{
                   color: flapInk,
                   filter: `drop-shadow(0 8px 14px ${creaseShadow})`,
                 }}
               >
                 {vFlapSvgFront}
-                <div className="relative z-10 mx-auto max-w-[74%]">
-                  <p className="line-clamp-1 text-[10px] sm:text-[11px] uppercase tracking-[0.22em] opacity-85">
+                <div className="relative z-10 mx-auto max-w-[78%] sm:max-w-[74%]">
+                  <p className="line-clamp-1 text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.22em] opacity-85">
                     {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
                   </p>
                   {recipientLabel && (
-                    <p className="mt-1 sm:mt-1.5 line-clamp-2 font-serif text-lg sm:text-2xl leading-snug">
+                    <p className="mt-0.5 sm:mt-1.5 line-clamp-1 sm:line-clamp-2 font-serif text-base sm:text-2xl leading-snug">
                       For {recipientLabel}
                     </p>
                   )}
@@ -436,13 +436,13 @@ export function EnvelopeScene({
               </div>
 
               {/* Wax Seal centered at V-flap apex */}
-              <div className="relative z-20 -mt-10 flex flex-col items-center pb-5 sm:pb-7">
+              <div className="relative z-20 -mt-8 sm:-mt-10 flex flex-col items-center pb-3.5 sm:pb-7">
                 <WaxSeal
                   envelope={envelope}
                   motionMood={motionMood}
                   onBreak={onUnseal}
                 />
-                <p className="mt-3 sm:mt-4 text-xs tracking-wide opacity-85">
+                <p className="mt-2 sm:mt-4 text-[11px] sm:text-xs tracking-wide opacity-85">
                   Tap the seal to open
                 </p>
               </div>
@@ -550,7 +550,7 @@ export function EnvelopeScene({
           >
             {/* Clipped Envelope Pocket Body */}
             <div
-              className="relative aspect-[5/3] min-h-[264px] sm:min-h-[344px] w-full overflow-hidden rounded-[14px] border"
+              className="relative aspect-[5/3] min-h-[200px] sm:min-h-[344px] w-full overflow-hidden rounded-[14px] border"
               style={{
                 backgroundColor: envelope.bodyBg,
                 borderColor: envelope.borderColor,
@@ -656,7 +656,7 @@ export function EnvelopeScene({
                     animate={{ opacity: 0.84 }}
                     exit={{ opacity: 0, transition: { duration: 0.16 } }}
                     transition={{ duration: 0.3, delay: 0.12 }}
-                    className="pointer-events-none absolute inset-x-0 bottom-6 z-10 text-center text-xs tracking-wide"
+                    className="pointer-events-none absolute inset-x-0 bottom-3.5 sm:bottom-6 z-10 text-center text-[11px] sm:text-xs tracking-wide"
                   >
                     Tap the wax seal to unseal
                   </motion.p>
@@ -688,7 +688,7 @@ export function EnvelopeScene({
               >
                 {/* Front face of the V-flap */}
                 <div
-                  className="backface-hidden absolute inset-0 flex flex-col items-center justify-start overflow-hidden rounded-t-[14px] pt-6 sm:pt-9 px-5 sm:px-6 text-center"
+                  className="backface-hidden absolute inset-0 flex flex-col items-center justify-start overflow-hidden rounded-t-[14px] pt-4 sm:pt-9 px-4 sm:px-6 text-center"
                   style={{
                     color: flapInk,
                     backfaceVisibility: "hidden",
@@ -703,12 +703,12 @@ export function EnvelopeScene({
                       style={{ backgroundImage: AIR_MAIL_STRIPE_BG }}
                     />
                   )}
-                  <div className="relative z-10 mx-auto max-w-[74%]">
-                    <p className="line-clamp-1 text-[10px] sm:text-[11px] uppercase tracking-[0.22em] opacity-85">
+                  <div className="relative z-10 mx-auto max-w-[78%] sm:max-w-[74%]">
+                    <p className="line-clamp-1 text-[10px] sm:text-[11px] uppercase tracking-[0.2em] sm:tracking-[0.22em] opacity-85">
                       {senderLabel ? `From ${senderLabel}` : "Sealed Stationery"}
                     </p>
                     {recipientLabel && (
-                      <p className="mt-1 sm:mt-1.5 line-clamp-2 font-serif text-lg sm:text-2xl leading-snug tracking-[-0.01em]">
+                      <p className="mt-0.5 sm:mt-1.5 line-clamp-1 sm:line-clamp-2 font-serif text-base sm:text-2xl leading-snug tracking-[-0.01em]">
                         For {recipientLabel}
                       </p>
                     )}

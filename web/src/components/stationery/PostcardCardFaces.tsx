@@ -51,7 +51,7 @@ export function PostcardFrontFace({
 
   return (
     <div
-      className="relative flex h-full min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-8 shadow-xl transition-colors duration-300"
+      className="@container relative flex h-full min-h-[320px] @[480px]:min-h-[400px] w-full flex-col justify-between overflow-hidden rounded-xl border p-4 @[480px]:p-8 shadow-xl transition-colors duration-300"
       style={{
         backgroundColor: surface.cardBg,
         borderColor: surface.cardBorder,
@@ -74,21 +74,21 @@ export function PostcardFrontFace({
       {layoutConfig.innerBorder === "dashed" && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-3 rounded-lg border border-dashed opacity-40"
+          className="pointer-events-none absolute inset-2 @[480px]:inset-3 rounded-lg border border-dashed opacity-40"
           style={{ borderColor: surface.accentColor }}
         />
       )}
       {layoutConfig.innerBorder === "double" && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-3 rounded-lg border-4 border-double opacity-40"
+          className="pointer-events-none absolute inset-2 @[480px]:inset-3 rounded-lg border-4 border-double opacity-40"
           style={{ borderColor: surface.accentColor }}
         />
       )}
       {layoutConfig.innerBorder === "botanical" && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-3 rounded-lg border border-dashed opacity-50"
+          className="pointer-events-none absolute inset-2 @[480px]:inset-3 rounded-lg border border-dashed opacity-50"
           style={{ borderColor: surface.accentColor }}
         />
       )}
@@ -116,9 +116,9 @@ export function PostcardFrontFace({
 
       {/* Center visual / photo frame */}
       <div
-        className={`relative z-10 my-5 flex min-w-0 flex-1 ${
+        className={`relative z-10 my-3.5 @[480px]:my-5 flex min-w-0 flex-1 ${
           isSplit && hasVisualMedia
-            ? "flex-row items-center gap-5"
+            ? "flex-col @[480px]:flex-row items-center gap-4 @[480px]:gap-5"
             : "flex-col items-center justify-center"
         }`}
       >
@@ -127,13 +127,13 @@ export function PostcardFrontFace({
             <div
               className={`min-w-0 overflow-hidden border shadow-md ${
                 isFullBleed
-                  ? "-mx-8 w-[calc(100%+4rem)] border-x-0 rounded-none"
+                  ? "-mx-4 w-[calc(100%+2rem)] @[480px]:-mx-8 @[480px]:w-[calc(100%+4rem)] border-x-0 rounded-none"
                   : isPolaroid
-                    ? "w-full max-w-sm bg-white p-3 pb-7 text-[#29221d]"
+                    ? "w-full max-w-sm bg-white p-2.5 pb-6 @[480px]:p-3 @[480px]:pb-7 text-[#29221d]"
                     : isArch
                       ? "w-full max-w-sm rounded-t-full rounded-b-lg"
                       : isSplit
-                        ? "w-1/2 rounded-lg"
+                        ? "w-full @[480px]:w-1/2 rounded-lg"
                         : "w-full max-w-md rounded-lg"
               }`}
               style={{ borderColor: surface.cardBorder }}
@@ -155,7 +155,7 @@ export function PostcardFrontFace({
               />
               {isPolaroid && (location || title) && (
                 <p
-                  className="mt-3 min-w-0 break-words text-center text-sm italic opacity-80"
+                  className="mt-2.5 @[480px]:mt-3 min-w-0 break-words text-center text-sm italic opacity-80"
                   style={{ fontFamily }}
                 >
                   {location || title}
@@ -163,10 +163,10 @@ export function PostcardFrontFace({
               )}
             </div>
             {isSplit && (
-              <div className="min-w-0 flex-1 text-left space-y-2">
+              <div className="min-w-0 flex-1 text-center @[480px]:text-left space-y-1.5 @[480px]:space-y-2">
                 {(title || isPreview) && (
                   <h2
-                    className={`min-w-0 break-words text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+                    className={`min-w-0 break-words text-2xl @[480px]:text-3xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
                     style={{ fontFamily }}
                   >
                     {title || "Untitled Postcard"}
@@ -187,22 +187,22 @@ export function PostcardFrontFace({
           <div
             className={`flex min-w-0 w-full flex-col items-center justify-center border border-dashed text-center ${
               isArch
-                ? "max-w-sm rounded-t-full rounded-b-lg px-8 pt-14 pb-10"
+                ? "max-w-sm rounded-t-full rounded-b-lg px-6 pt-10 pb-8 @[480px]:px-8 @[480px]:pt-14 @[480px]:pb-10"
                 : isEditorial
-                  ? "border-solid rounded-none px-6 py-12"
-                  : "rounded-lg px-6 py-12"
+                  ? "border-solid rounded-none px-5 py-9 @[480px]:px-6 @[480px]:py-12"
+                  : "rounded-lg px-5 py-9 @[480px]:px-6 @[480px]:py-12"
             }`}
             style={{ borderColor: surface.cardBorder }}
           >
             <h2
-              className={`min-w-0 max-w-full break-words text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
+              className={`min-w-0 max-w-full break-words text-2xl @[480px]:text-4xl leading-tight ${isEditorial ? "font-semibold tracking-tight" : ""}`}
               style={{ fontFamily }}
             >
               {title || (isPreview ? "Untitled Postcard" : "A Postcard For You")}
             </h2>
             {location && (
               <p
-                className="mt-3 min-w-0 max-w-full break-words text-sm tracking-wide"
+                className="mt-2.5 @[480px]:mt-3 min-w-0 max-w-full break-words text-sm tracking-wide"
                 style={{ color: surface.textMuted }}
               >
                 {location}
@@ -214,13 +214,13 @@ export function PostcardFrontFace({
 
       {/* Bottom caption */}
       <div
-        className="relative z-10 flex items-end justify-between gap-4 border-t pt-4"
+        className="relative z-10 flex items-end justify-between gap-2.5 @[480px]:gap-4 border-t pt-3 @[480px]:pt-4"
         style={{ borderColor: surface.cardBorder }}
       >
         <div className="min-w-0 flex-1">
           {hasVisualMedia && !isSplit && (title || isPreview) && (
             <h2
-              className="min-w-0 break-words text-2xl leading-snug"
+              className="min-w-0 break-words text-xl @[480px]:text-2xl leading-snug"
               style={{ fontFamily }}
             >
               {title || "Untitled Postcard"}
@@ -234,7 +234,7 @@ export function PostcardFrontFace({
           </p>
         </div>
         <span
-          className="shrink-0 text-[11px] uppercase tracking-[0.16em]"
+          className="shrink-0 text-[11px] uppercase tracking-[0.14em] @[480px]:tracking-[0.16em]"
           style={{ color: surface.accentColor }}
         >
           {cornerHint || "Front"}
@@ -324,9 +324,9 @@ export function PostcardBackFace({
               </p>
             )}
             {(hasMessage || isPreview) && (
-              <div className="min-w-0 max-h-[250px] overflow-y-auto pr-1">
+              <div className="min-w-0 @[480px]:max-h-[250px] @[480px]:overflow-y-auto @[480px]:pr-1">
                 <p
-                  className="min-w-0 break-words whitespace-pre-wrap text-lg leading-relaxed"
+                  className="min-w-0 break-words whitespace-pre-wrap text-base @[480px]:text-lg leading-relaxed"
                   style={{ fontFamily }}
                 >
                   {hasMessage

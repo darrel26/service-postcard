@@ -10,8 +10,8 @@ export default function PostcardRevealError({
   reset: () => void;
 }) {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#f7f3eb] px-4 py-12 text-[#29221d]">
-      <div className="max-w-md rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 sm:p-8 text-center shadow-xs">
+    <main className="flex min-h-dvh flex-col items-center justify-center overflow-x-clip bg-[#f7f3eb] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2.5rem,env(safe-area-inset-bottom))] text-[#29221d]">
+      <div className="w-full max-w-md rounded-2xl border border-[#dfd4c1] bg-[#fcf9f2] p-6 sm:p-8 text-center shadow-xs">
         <p className="text-xs uppercase tracking-[0.22em] text-[#73563a]">
           Delivery Interrupted
         </p>

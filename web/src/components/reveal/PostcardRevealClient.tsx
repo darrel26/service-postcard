@@ -79,11 +79,11 @@ export function PostcardRevealClient({
   useEffect(() => {
     if (!isUnsealed) return;
     if (revealedRegionRef.current) {
-      revealedRegionRef.current.focus();
+      revealedRegionRef.current.focus({ preventScroll: true });
       return;
     }
     const timer = window.setTimeout(() => {
-      revealedRegionRef.current?.focus();
+      revealedRegionRef.current?.focus({ preventScroll: true });
     }, 240);
     return () => window.clearTimeout(timer);
   }, [isUnsealed]);
@@ -221,10 +221,10 @@ export function PostcardRevealClient({
 
   return (
     <main
-      className={`relative min-h-dvh px-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(3rem,env(safe-area-inset-bottom))] sm:px-6 transition-colors duration-300 ${
+      className={`relative min-h-dvh overflow-x-clip pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pl-[max(1.5rem,env(safe-area-inset-left))] sm:pr-[max(1.5rem,env(safe-area-inset-right))] transition-colors duration-300 ${
         isUnsealed
-          ? "pt-6 sm:pt-16"
-          : "flex flex-col justify-center pt-12 sm:pt-20"
+          ? "pt-[max(1.25rem,env(safe-area-inset-top))] sm:pt-14"
+          : "flex flex-col justify-center pt-[max(2rem,env(safe-area-inset-top))] sm:pt-20"
       }`}
       style={{
         backgroundColor: surface.deskBg,
@@ -336,11 +336,11 @@ export function PostcardRevealClient({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => handleFlip(!isFlipped)}
-                className="inline-flex min-h-11 lg:min-h-0 items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                className="inline-flex min-h-11 lg:min-h-0 touch-manipulation items-center gap-2 rounded-full bg-white/95 px-5 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={{ outlineColor: surface.accentColor }}
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -351,7 +351,7 @@ export function PostcardRevealClient({
                   href={saveVideoUrl}
                   download={saveVideoFilename}
                   onClick={handleSaveVideo}
-                  className="inline-flex min-h-11 lg:min-h-0 items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="inline-flex min-h-11 lg:min-h-0 touch-manipulation items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     borderColor: surface.cardBorder,
                     outlineColor: surface.accentColor,
@@ -500,7 +500,7 @@ export function PostcardRevealClient({
                         type="button"
                         aria-pressed={active}
                         onClick={() => setStatus(opt.id)}
-                        className="min-h-11 rounded-xl border px-3 py-2.5 text-sm font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
+                        className="min-h-11 touch-manipulation rounded-xl border px-2 sm:px-3 py-2.5 text-sm font-medium transition-all active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2"
                         style={{
                           backgroundColor: active
                             ? surface.accentColor
@@ -569,7 +569,7 @@ export function PostcardRevealClient({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-xs transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="flex min-h-11 w-full touch-manipulation items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-medium shadow-xs transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{
                     backgroundColor: surface.accentColor,
                     color: accentInk,

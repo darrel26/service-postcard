@@ -81,7 +81,7 @@ export function WaxSeal({
               },
             }
       }
-      className={`group relative z-20 flex h-20 w-20 cursor-pointer items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 ${className}`}
+      className={`group relative z-20 flex h-16 w-16 sm:h-20 sm:w-20 cursor-pointer touch-manipulation items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 ${className}`}
       style={{
         outlineColor: focusOutlineColor,
       }}
@@ -119,7 +119,7 @@ export function WaxSeal({
         }
         whileTap={prefersReduced ? undefined : { scale: 0.92, y: 1 }}
         transition={springs.waxPop}
-        className="relative flex h-20 w-20 items-center justify-center"
+        className="relative flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center"
         style={{ color: envelope.sealText }}
       >
         {/* Poured-wax organic outer silhouette with contact & ambient shadow */}
@@ -158,7 +158,7 @@ export function WaxSeal({
 
         {/* Pressed inner medallion disc with inset specular & underside shadow */}
         <span
-          className="relative z-10 flex h-[60px] w-[60px] items-center justify-center overflow-hidden rounded-full"
+          className="relative z-10 flex h-12 w-12 sm:h-[60px] sm:w-[60px] items-center justify-center overflow-hidden rounded-full"
           style={{
             backgroundColor: envelope.sealBg,
             boxShadow: `inset 0 2px 5px ${rimShadow}, inset 0 -2px 4px ${topHighlight}, 0 1px 2px ${topHighlight}`,
@@ -206,7 +206,7 @@ export function WaxSeal({
               <img
                 src={envelope.waxSealIconUrl}
                 alt="Wax seal emblem"
-                className="h-9 w-9 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.28)]"
+                className="h-7 w-7 sm:h-9 sm:w-9 object-contain drop-shadow-[0_1px_1px_rgba(0,0,0,0.28)]"
               />
             ) : (
               label
