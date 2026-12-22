@@ -134,7 +134,35 @@
           "audioPath": "./assets/audio/fireside-christmas-ambience.mp3",
           "title": "Fireside Hearth & Winter Chimes"
         },
-        "motionMood": "gentle"
+        "motionMood": "gentle",
+        "revealScene": {
+          "version": 1,
+          "direction": "Frost spreads across the seal, then a frosted window opens onto a warm firelit hearth.",
+          "durationMs": 4000,
+          "breakEffect": "frost-spread",
+          "cameraMove": "push-through",
+          "signatureMoment": "window-open",
+          "portalZoomScale": 5.0,
+          "backdropColor": "#2e160f",
+          "leakColor": "#ffb347",
+          "layers": [
+            {
+              "id": "firelit-hearth-room",
+              "imagePath": "./assets/scene/firelit-hearth-room.webp",
+              "depth": 0,
+              "enterFrom": "bottom",
+              "entryScale": 1.08
+            },
+            {
+              "id": "frosted-window-frame",
+              "imagePath": "./assets/scene/frosted-window-frame.png",
+              "depth": 3,
+              "enterFrom": "center",
+              "entryScale": 1.85,
+              "opacity": 0.96
+            }
+          ]
+        }
       }
     }
   ]

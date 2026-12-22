@@ -78,12 +78,19 @@ type themeAudioConfig struct {
 }
 
 type revealSceneLayerConfig struct {
-	ID           string   `json:"id"`
-	ImageURL     string   `json:"imageUrl"`
-	Depth        int      `json:"depth"`
-	EnterFrom    string   `json:"enterFrom,omitempty"`
-	Opacity      *float64 `json:"opacity,omitempty"`
-	StaggerOrder *int     `json:"staggerOrder,omitempty"`
+	ID             string   `json:"id"`
+	ImageURL       string   `json:"imageUrl"`
+	Depth          int      `json:"depth"`
+	EnterFrom      string   `json:"enterFrom,omitempty"`
+	Opacity        *float64 `json:"opacity,omitempty"`
+	StaggerOrder   *int     `json:"staggerOrder,omitempty"`
+	EntryScale     *float64 `json:"entryScale,omitempty"`
+	EntryRotateDeg *float64 `json:"entryRotateDeg,omitempty"`
+	EntrySkewXDeg  *float64 `json:"entrySkewXDeg,omitempty"`
+	Fit            string   `json:"fit,omitempty"`
+	XPct           *float64 `json:"xPct,omitempty"`
+	YPct           *float64 `json:"yPct,omitempty"`
+	WidthPct       *float64 `json:"widthPct,omitempty"`
 }
 
 type revealSceneBeatsConfig struct {
@@ -101,6 +108,7 @@ type revealSceneConfig struct {
 	BreakEffect     string                   `json:"breakEffect"`
 	CameraMove      string                   `json:"cameraMove"`
 	SignatureMoment string                   `json:"signatureMoment"`
+	PortalZoomScale *float64                 `json:"portalZoomScale,omitempty"`
 	BackdropColor   string                   `json:"backdropColor,omitempty"`
 	LeakColor       string                   `json:"leakColor,omitempty"`
 	Layers          []revealSceneLayerConfig `json:"layers"`
@@ -305,6 +313,32 @@ func validateRevealSceneConfig(rs *revealSceneConfig) error {
 		if layer.StaggerOrder != nil && (*layer.StaggerOrder < 0 || *layer.StaggerOrder > 10) {
 			return errors.New("revealScene layer staggerOrder must be between 0 and 10")
 		}
+		if layer.EntryScale != nil && (*layer.EntryScale < 0.2 || *layer.EntryScale > 3.0) {
+			return errors.New("revealScene layer entryScale must be between 0.2 and 3.0")
+		}
+		if layer.EntryRotateDeg != nil && (*layer.EntryRotateDeg < -360 || *layer.EntryRotateDeg > 360) {
+			return errors.New("revealScene layer entryRotateDeg must be between -360 and 360")
+		}
+		if layer.EntrySkewXDeg != nil && (*layer.EntrySkewXDeg < -45 || *layer.EntrySkewXDeg > 45) {
+			return errors.New("revealScene layer entrySkewXDeg must be between -45 and 45")
+		}
+		switch layer.Fit {
+		case "", "cover", "contain":
+		default:
+			return errors.New("revealScene layer fit must be 'cover' or 'contain'")
+		}
+		if layer.XPct != nil && (*layer.XPct < -50 || *layer.XPct > 150) {
+			return errors.New("revealScene layer xPct must be between -50 and 150")
+		}
+		if layer.YPct != nil && (*layer.YPct < -50 || *layer.YPct > 150) {
+			return errors.New("revealScene layer yPct must be between -50 and 150")
+		}
+		if layer.WidthPct != nil && (*layer.WidthPct < 5 || *layer.WidthPct > 120) {
+			return errors.New("revealScene layer widthPct must be between 5 and 120")
+		}
+	}
+	if rs.PortalZoomScale != nil && (*rs.PortalZoomScale < 1.05 || *rs.PortalZoomScale > 8.0) {
+		return errors.New("revealScene.portalZoomScale must be between 1.05 and 8.0")
 	}
 	if strings.TrimSpace(rs.SFXAudioURL) != "" && !isValidHTTPURL(rs.SFXAudioURL) {
 		return errors.New("revealScene.sfxAudioUrl must be a valid http(s) URL")

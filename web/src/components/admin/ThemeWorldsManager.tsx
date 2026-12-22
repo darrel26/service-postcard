@@ -54,13 +54,17 @@ import { useAppAuth } from "@/components/AppAuthContext";
 import { AmbientLayer } from "@/components/stationery/AmbientLayer";
 import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
 import {
+  TheatricalRevealScene,
+  type TheatricalBeat,
+} from "@/components/stationery/TheatricalRevealScene";
+import {
   PostcardBackFace,
   PostcardFrontFace,
 } from "@/components/stationery/PostcardCardFaces";
 import { ThemeAudioPlayer } from "@/components/stationery/ThemeAudioPlayer";
 
 type FormSectionId = "identity" | "colors" | "typography" | "ambient" | "reveal";
-type PreviewFace = "front" | "back" | "envelope";
+type PreviewFace = "front" | "back" | "envelope" | "theatrical";
 
 const EMPTY_CONFIG: ThemeWorldConfig = {
   surface: { ...FALLBACK_SNAPSHOT.surface },
@@ -155,6 +159,8 @@ export function ThemeWorldsManager() {
 
   const [previewFace, setPreviewFace] = useState<PreviewFace>("front");
   const [previewUnsealed, setPreviewUnsealed] = useState(false);
+  const [previewBeat, setPreviewBeat] = useState<TheatricalBeat>("sealed");
+  const [previewReducedMotion, setPreviewReducedMotion] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -1447,15 +1453,38 @@ export function ThemeWorldsManager() {
                 Live Theme World Preview
               </p>
 
-              <div className="flex items-center gap-2">
-                {previewFace === "envelope" && previewUnsealed && (
+              <div className="flex flex-wrap items-center gap-2">
+                {(previewFace === "envelope" || previewFace === "theatrical") &&
+                  previewUnsealed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewUnsealed(false);
+                        setPreviewBeat("sealed");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-[#fcf9f2]/95 px-2.5 py-1 text-[11px] font-medium text-[#29221d] hover:bg-white cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Replay
+                    </button>
+                  )}
+
+                {previewFace === "theatrical" && (
                   <button
                     type="button"
-                    onClick={() => setPreviewUnsealed(false)}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-[#fcf9f2]/95 px-2.5 py-1 text-[11px] font-medium text-[#29221d] hover:bg-white cursor-pointer"
+                    aria-pressed={previewReducedMotion}
+                    onClick={() => {
+                      setPreviewReducedMotion((prev) => !prev);
+                      setPreviewUnsealed(false);
+                      setPreviewBeat("sealed");
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      previewReducedMotion
+                        ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
+                        : "border-[#d9ccb8] bg-[#fcf9f2]/95 text-[#29221d] hover:bg-white"
+                    }`}
                   >
-                    <RotateCcw className="h-3 w-3" />
-                    Re-seal
+                    Reduced motion
                   </button>
                 )}
 
@@ -1469,6 +1498,7 @@ export function ThemeWorldsManager() {
                       { id: "front", label: "Front" },
                       { id: "back", label: "Back" },
                       { id: "envelope", label: "Envelope" },
+                      { id: "theatrical", label: "Theatrical" },
                     ] as const
                   ).map((item) => {
                     const active = previewFace === item.id;
@@ -1479,8 +1509,12 @@ export function ThemeWorldsManager() {
                         aria-pressed={active}
                         onClick={() => {
                           setPreviewFace(item.id);
-                          if (item.id === "envelope") {
+                          if (
+                            item.id === "envelope" ||
+                            item.id === "theatrical"
+                          ) {
                             setPreviewUnsealed(false);
+                            setPreviewBeat("sealed");
                           }
                         }}
                         className={`rounded-full px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
@@ -1496,6 +1530,33 @@ export function ThemeWorldsManager() {
                 </div>
               </div>
             </div>
+
+            {previewFace === "theatrical" && themes.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {themes.map((tw) => {
+                  const isCurrent = editingId === tw.id;
+                  return (
+                    <button
+                      key={tw.id}
+                      type="button"
+                      aria-pressed={isCurrent}
+                      onClick={() => {
+                        startEdit(tw);
+                        setPreviewUnsealed(false);
+                        setPreviewBeat("sealed");
+                      }}
+                      className={`rounded-full border px-2.5 py-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
+                        isCurrent
+                          ? "border-[#29221d] bg-[#29221d] text-[#f7f3eb]"
+                          : "border-[#d9ccb8] bg-[#fcf9f2]/90 text-[#29221d] hover:bg-white"
+                      }`}
+                    >
+                      {tw.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {previewFace === "front" && (
               <PostcardFrontFace
@@ -1533,6 +1594,45 @@ export function ThemeWorldsManager() {
                   isPreview
                 />
               </EnvelopeScene>
+            )}
+
+            {previewFace === "theatrical" && (
+              <div className="space-y-2">
+                <TheatricalRevealScene
+                  key={`${editingId ?? "new"}-${previewReducedMotion ? "reduced" : "full"}`}
+                  revealScene={normalizeRevealScene(config.revealScene)}
+                  envelope={previewSnapshot.envelope}
+                  motionMood={previewSnapshot.motionMood}
+                  themeWorldSlug={previewSnapshot.themeWorldSlug}
+                  accentColor={previewSnapshot.surface.accentColor}
+                  cardBg={previewSnapshot.surface.cardBg}
+                  ambientEffect={previewSnapshot.ambientEffect}
+                  isDark={previewSnapshot.surface.isDark}
+                  recipientLabel={previewContent.recipientName}
+                  senderLabel={previewContent.senderName}
+                  isUnsealed={previewUnsealed}
+                  contained
+                  forceReducedMotion={previewReducedMotion}
+                  onBeatChange={setPreviewBeat}
+                  onRevealComplete={() => setPreviewUnsealed(true)}
+                >
+                  <PostcardFrontFace
+                    theme={previewSnapshot}
+                    content={previewContent}
+                    isPreview
+                  />
+                </TheatricalRevealScene>
+                <p
+                  className="text-center text-[11px] opacity-85"
+                  style={{ color: previewDeskInk }}
+                  aria-live="polite"
+                >
+                  Beat: <strong className="capitalize">{previewBeat}</strong>
+                  {config.revealScene?.direction
+                    ? ` · ${config.revealScene.direction}`
+                    : " · No revealScene configured (using Envelope fallback)"}
+                </p>
+              </div>
             )}
 
             <ThemeAudioPlayer

@@ -199,6 +199,7 @@ describe("TheatricalRevealScene", () => {
       );
       expect(onStart).toHaveBeenCalledTimes(1);
       expect(queryByTestId("theatrical-stage")).not.toBeNull();
+      expect(queryByTestId("theatrical-envelope-portal")).not.toBeNull();
       expect(
         getByRole("button", { name: /skip reveal animation/i })
       ).not.toBeNull();
@@ -206,6 +207,53 @@ describe("TheatricalRevealScene", () => {
       await waitFor(() => {
         expect(onComplete).toHaveBeenCalledTimes(1);
         expect(container.textContent).toContain("Landed Postcard");
+        expect(queryByTestId("theatrical-world-backdrop")).not.toBeNull();
+      });
+    } finally {
+      restoreImage();
+    }
+  });
+
+  it("supports replaying the reveal when isUnsealed resets from true to false", async () => {
+    const restoreImage = stubImageBehavior("load");
+    try {
+      const onComplete = mock(() => {});
+      const { container, rerender } = render(
+        <MotionConfig reducedMotion="user">
+          <TheatricalRevealScene
+            revealScene={TEST_SCENE}
+            envelope={TEST_ENVELOPE}
+            motionMood="gentle"
+            isUnsealed={true}
+            onRevealComplete={onComplete}
+          >
+            <div>Landed Postcard</div>
+          </TheatricalRevealScene>
+        </MotionConfig>
+      );
+
+      expect(
+        container.querySelector('[data-reveal-beat="revealed"]')
+      ).not.toBeNull();
+
+      rerender(
+        <MotionConfig reducedMotion="user">
+          <TheatricalRevealScene
+            revealScene={TEST_SCENE}
+            envelope={TEST_ENVELOPE}
+            motionMood="gentle"
+            isUnsealed={false}
+            onRevealComplete={onComplete}
+          >
+            <div>Landed Postcard</div>
+          </TheatricalRevealScene>
+        </MotionConfig>
+      );
+
+      await waitFor(() => {
+        expect(
+          container.querySelector('[data-reveal-beat="sealed"]')
+        ).not.toBeNull();
       });
     } finally {
       restoreImage();

@@ -132,7 +132,35 @@
         "audio": {
           "kind": "none"
         },
-        "motionMood": "gentle"
+        "motionMood": "gentle",
+        "revealScene": {
+          "version": 1,
+          "direction": "Midnight velvet parts into a starlit Art Deco sky with rising golden champagne bubbles.",
+          "durationMs": 4000,
+          "breakEffect": "paper-part",
+          "cameraMove": "forward-glide",
+          "signatureMoment": "parallax-glide",
+          "portalZoomScale": 5.5,
+          "backdropColor": "#0a0c18",
+          "leakColor": "#e2be74",
+          "layers": [
+            {
+              "id": "starlit-midnight-backdrop",
+              "imagePath": "./assets/scene/starlit-midnight-backdrop.webp",
+              "depth": 0,
+              "enterFrom": "center",
+              "entryScale": 1.08
+            },
+            {
+              "id": "golden-bubbles-rise",
+              "imagePath": "./assets/scene/golden-bubbles-rise.png",
+              "depth": 2,
+              "enterFrom": "bottom",
+              "entryScale": 0.95,
+              "opacity": 0.92
+            }
+          ]
+        }
       }
     }
   ]

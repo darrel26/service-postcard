@@ -125,7 +125,51 @@
         "audio": {
           "kind": "none"
         },
-        "motionMood": "crisp"
+        "motionMood": "crisp",
+        "revealScene": {
+          "version": 1,
+          "direction": "Forward glide into rain-slick Kowloon as neon signs switch on one by one.",
+          "durationMs": 4000,
+          "breakEffect": "neon-ignite",
+          "cameraMove": "forward-glide",
+          "signatureMoment": "staggered-glow",
+          "portalZoomScale": 6.5,
+          "backdropColor": "#0b0720",
+          "leakColor": "#ff3ea5",
+          "layers": [
+            {
+              "id": "kowloon-street",
+              "imagePath": "./assets/scene/kowloon-street-backdrop.webp",
+              "depth": 0,
+              "enterFrom": "bottom",
+              "entryScale": 1.06
+            },
+            {
+              "id": "neon-sign-night",
+              "imagePath": "./assets/scene/neon-sign-night.png",
+              "depth": 2,
+              "enterFrom": "left",
+              "entryScale": 0.85,
+              "fit": "contain",
+              "xPct": 18,
+              "yPct": 22,
+              "widthPct": 30,
+              "staggerOrder": 1
+            },
+            {
+              "id": "neon-sign-tea",
+              "imagePath": "./assets/scene/neon-sign-tea.png",
+              "depth": 3,
+              "enterFrom": "right",
+              "entryScale": 0.85,
+              "fit": "contain",
+              "xPct": 82,
+              "yPct": 28,
+              "widthPct": 30,
+              "staggerOrder": 2
+            }
+          ]
+        }
       }
     }
   ]

@@ -51,7 +51,40 @@
           "audioPath": "./assets/audio/soft-dusk-lofi.mp3",
           "title": "Soft Dusk (Warm Lo-Fi Loop)"
         },
-        "motionMood": "gentle"
+        "motionMood": "gentle",
+        "revealScene": {
+          "version": 1,
+          "direction": "Nearly still: wax softens as warm afternoon light crosses cotton paper and one autumn leaf drifts down.",
+          "durationMs": 4000,
+          "breakEffect": "wax-soften",
+          "cameraMove": "still-drift",
+          "signatureMoment": "single-drift",
+          "portalZoomScale": 1.18,
+          "backdropColor": "#7d5f4b",
+          "leakColor": "#ffe2ad",
+          "layers": [
+            {
+              "id": "warm-cotton-backdrop",
+              "imagePath": "./assets/scene/warm-cotton-backdrop.webp",
+              "depth": 0,
+              "enterFrom": "center",
+              "entryScale": 1.04
+            },
+            {
+              "id": "drifting-autumn-leaf",
+              "imagePath": "./assets/scene/drifting-autumn-leaf.png",
+              "depth": 2,
+              "enterFrom": "top",
+              "entryScale": 0.9,
+              "entryRotateDeg": -120,
+              "fit": "contain",
+              "xPct": 78,
+              "yPct": 78,
+              "widthPct": 24,
+              "opacity": 0.92
+            }
+          ]
+        }
       }
     }
   ]

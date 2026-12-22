@@ -35,7 +35,7 @@ Derive a clean slug (`<slug>`, e.g., `kyoto-sakura`) and ground the world in **m
   - **Comic / Manga / Mascot Worlds (`baoyu-comic`)** — read `references/art-styles/<style>.md`, `references/tones/<tone>.md`, or `references/presets/<preset>.md` (`ligne-claire`, `manga`, `shoujo`, `ink-brush`, `wuxia`, `concept-story`, `four-panel`, `chalk`).
 - **Surface Palette & Motion**: Align light vs. dark (`isDark`), desk/card/envelope/accent hex tokens harmonized with the chosen philosophy/style, and `motionMood` (`gentle` | `crisp` | `playful`).
 - **Typography**: Reuse a built-in font (`serif-editorial`, `handwritten-note`, `typewriter-postal`, `modern-clean`) or bundle a paired Google Font / `.woff2` font that amplifies the chosen visual worldview.
-- **Asset Plan**: List the hero envelope liner, desk/paper textures, bespoke wax seal crest, ambient particle sprite, optional character sheet (if mascot-led), and 5–8 storytelling stickers (BYO, `canvas-design`, `algorithmic-art`, or Baoyu).
+- **Asset Plan**: List the hero envelope liner, desk/paper textures, bespoke wax seal crest, ambient particle sprite, optional character sheet (if mascot-led), 5–8 storytelling stickers (BYO, `canvas-design`, `algorithmic-art`, or Baoyu), and **ask whether the user wants a 5-beat Theatrical Reveal (`config.revealScene`)** — if yes, plan 2–4 layered scene assets (`assets/scene/`: 1 portrait depth-0 backdrop + 1–3 transparent foreground/midground layers) plus `breakEffect`, `cameraMove`, `signatureMoment`, `portalZoomScale`, and `leakColor`.
 - **Confirm Before Generating**: Confirm the audience/story angle, engine(s), aesthetic/algorithmic direction, palette, and asset plan with the user before generating assets unless the user explicitly asked to skip confirmation.
 
 ### Step 2: Create the Unified Bundle Directory
@@ -51,6 +51,7 @@ catalog/bundles/<slug>/
     prompts/                   # NN-{type}-{slug}.md saved before any Baoyu generation
   assets/
     fonts/                     # optional .woff2 files
+    scene/                     # optional theatrical reveal layers (depth-0 backdrop + transparent cutouts)
     stickers/                  # transparent PNG/WebP cutouts
     textures/                  # liner, desk/paper textures, wax seal emblem, ambient sprite (PNG/WebP/JPEG)
     audio/                     # optional MP3/OGG/M4A
@@ -75,7 +76,7 @@ catalog/bundles/<slug>/
    - `config.featuredPackSlugs` → `[ "<pack-slug>" ]` from Step 3.4
    - Visual surfaces (`envelope.linerImagePath`, `surface.deskTexturePath`, `layoutConfig.textureOverlayPath`, `envelope.waxSealIconPath`)
    - `ambientEffect.spritePath` → dedicated transparent sprite in `assets/textures/` when `kind === "falling-particles"`.
-   - Optional `config.revealScene` (1-sentence `direction`, `breakEffect`, `cameraMove`, `signatureMoment`, 1–4 supplied/licensed PNG/WebP layers in `assets/scene/`, and optional SFX in `assets/audio/`; omit if scene assets are not yet supplied).
+   - Optional `config.revealScene` (whenever the user opts into a theatrical reveal: 1-sentence `direction`, `breakEffect`, `cameraMove`, `signatureMoment`, `portalZoomScale`, `backdropColor`, `leakColor`, 2–4 art-directed PNG/WebP layers in `assets/scene/` with transparent alpha on foreground layers and expressive `entryScale`/`entryRotateDeg`/`entrySkewXDeg`/`xPct`/`yPct`/`widthPct` transforms, and optional SFX in `assets/audio/`; omit if the user prefers the classic envelope-only reveal).
 
 ### Step 4: Validate Offline (Mandatory Gate)
 Run the offline validator and resolve every error (and review any warnings) before finishing:

@@ -143,8 +143,12 @@ Write `catalog/bundles/<slug>/bundle.json`:
           "breakEffect": "frost-spread | paw-swat | paper-part | neon-ignite | wax-soften",
           "cameraMove": "push-through | push-then-pan | pan-horizontal | forward-glide | still-drift",
           "signatureMoment": "window-open | wipe-across | parallax-glide | staggered-glow | single-drift",
+          "portalZoomScale": 5.0,
+          "backdropColor": "#0b0720",
+          "leakColor": "#ff3ea5",
           "layers": [
-            { "id": "backdrop", "imagePath": "./assets/scene/backdrop.webp", "depth": 0, "enterFrom": "center" }
+            { "id": "backdrop", "imagePath": "./assets/scene/backdrop.png", "depth": 0, "enterFrom": "center", "entryScale": 1.06 },
+            { "id": "foreground", "imagePath": "./assets/scene/foreground.png", "depth": 2, "enterFrom": "bottom", "entryScale": 0.9, "fit": "contain", "xPct": 22, "yPct": 28, "widthPct": 26, "staggerOrder": 1 }
           ],
           "sfxAudioPath": "./assets/audio/reveal-sfx.mp3"
         }
@@ -154,10 +158,17 @@ Write `catalog/bundles/<slug>/bundle.json`:
 }
 ```
 
-> **Theatrical Reveal Rules (optional `config.revealScene`):**
-> - Define one distinct idea in a sentence (`direction`), one `cameraMove`, one `breakEffect`, one `signatureMoment`, 1–4 art layers (`./assets/scene/...`, PNG/WebP <= 5 MB), and an optional reveal SFX (`./assets/audio/...`, MP3/OGG/M4A <= 5 MB).
+> **Theatrical Reveal Rules (optional `config.revealScene` — include whenever the user wants a theatrical reveal):**
+> - **5-Beat Portal Choreography**: Beat 1 `Close-up` (envelope pushes in) → Beat 2 `Break` (seal breaks, V-flap hinges open, `leakColor` blooms from inside) → Beat 3 `Crossing` (envelope zooms past camera by `portalZoomScale` `1.05–8.0` as depth-0 backdrop fades in) → Beat 4 `Establishing shot` (layers 1–3 enter with expressive transforms) → Beat 5 `Landing` (postcard springs up inside the persistent atmospheric world backdrop).
+> - **Expressive Layer Fields**: Each layer (`1–4` layers, `depth` `0..3`, `./assets/scene/*.png|webp <= 5 MB`) supports:
+>   - `enterFrom`: `"center"` | `"left"` | `"right"` | `"top"` | `"bottom"`
+>   - `entryScale` (`0.2..3.0`, e.g. `1.8` for a window frame pushing past camera, `0.85` for signs popping on)
+>   - `entryRotateDeg` (`-360..360`, e.g. `-120` for a drifting leaf), `entrySkewXDeg` (`-45..45`, e.g. `-18` for a sweeping light beam)
+>   - `fit`: `"cover"` (default full-bleed) or `"contain"` (for positioned sprites/signs with optional `xPct`, `yPct`, `widthPct`)
+>   - `staggerOrder` (`0..10`) for `staggered-glow` (strictly `< 3` flashes/sec, enforced at `>= 0.42s` per step).
+> - Foreground overlay layers (`depth >= 1`) MUST have clean transparent alpha cutouts (no opaque box covering the backdrop).
 > - Never exceed 4 layers or 3 flashes/second (`beatDurationsMs.establishing >= 800`, `durationMs` 2400–4800).
-> - Only include `revealScene` when supplied/licensed art assets exist; omit it to fall back cleanly to the standard envelope reveal rather than inventing placeholders.
+> - If the user does not want a theatrical reveal or scene assets are not yet supplied, omit `revealScene` to fall back cleanly to the standard envelope reveal.
 
 ## Validate & Push
 

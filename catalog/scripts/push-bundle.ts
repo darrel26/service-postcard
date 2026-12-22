@@ -48,6 +48,7 @@ export type RevealLayerEnterFrom =
   | "right"
   | "top"
   | "bottom";
+export type RevealLayerFit = "cover" | "contain";
 
 export interface BundleRevealSceneLayer {
   id: string;
@@ -57,6 +58,13 @@ export interface BundleRevealSceneLayer {
   enterFrom?: RevealLayerEnterFrom;
   opacity?: number;
   staggerOrder?: number;
+  entryScale?: number;
+  entryRotateDeg?: number;
+  entrySkewXDeg?: number;
+  fit?: RevealLayerFit;
+  xPct?: number;
+  yPct?: number;
+  widthPct?: number;
 }
 
 export interface BundleRevealSceneConfig {
@@ -66,6 +74,7 @@ export interface BundleRevealSceneConfig {
   breakEffect: RevealBreakEffect;
   cameraMove: RevealCameraMove;
   signatureMoment: RevealSignatureMoment;
+  portalZoomScale?: number;
   backdropColor?: string;
   leakColor?: string;
   layers: BundleRevealSceneLayer[];
@@ -1206,6 +1215,18 @@ export async function validateBundle(bundleDir: string): Promise<ValidationResul
             message: "revealScene.durationMs must be between 2400 and 4800",
           });
         }
+        if (
+          rs.portalZoomScale !== undefined &&
+          (typeof rs.portalZoomScale !== "number" ||
+            rs.portalZoomScale < 1.05 ||
+            rs.portalZoomScale > 8)
+        ) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.portalZoomScale`,
+            message: "revealScene.portalZoomScale must be between 1.05 and 8.0",
+          });
+        }
         if (rs.beatDurationsMs) {
           const b = rs.beatDurationsMs;
           if (
@@ -1263,6 +1284,85 @@ export async function validateBundle(bundleDir: string): Promise<ValidationResul
                 level: "error",
                 path: `${lBase}.opacity`,
                 message: "layer opacity must be between 0 and 1",
+              });
+            }
+            if (
+              layer.entryScale !== undefined &&
+              (typeof layer.entryScale !== "number" ||
+                layer.entryScale < 0.2 ||
+                layer.entryScale > 3)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.entryScale`,
+                message: "layer entryScale must be between 0.2 and 3.0",
+              });
+            }
+            if (
+              layer.entryRotateDeg !== undefined &&
+              (typeof layer.entryRotateDeg !== "number" ||
+                layer.entryRotateDeg < -360 ||
+                layer.entryRotateDeg > 360)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.entryRotateDeg`,
+                message: "layer entryRotateDeg must be between -360 and 360",
+              });
+            }
+            if (
+              layer.entrySkewXDeg !== undefined &&
+              (typeof layer.entrySkewXDeg !== "number" ||
+                layer.entrySkewXDeg < -45 ||
+                layer.entrySkewXDeg > 45)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.entrySkewXDeg`,
+                message: "layer entrySkewXDeg must be between -45 and 45",
+              });
+            }
+            if (
+              layer.fit !== undefined &&
+              layer.fit !== "cover" &&
+              layer.fit !== "contain"
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.fit`,
+                message: "layer fit must be 'cover' or 'contain'",
+              });
+            }
+            if (
+              layer.xPct !== undefined &&
+              (typeof layer.xPct !== "number" || layer.xPct < -50 || layer.xPct > 150)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.xPct`,
+                message: "layer xPct must be between -50 and 150",
+              });
+            }
+            if (
+              layer.yPct !== undefined &&
+              (typeof layer.yPct !== "number" || layer.yPct < -50 || layer.yPct > 150)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.yPct`,
+                message: "layer yPct must be between -50 and 150",
+              });
+            }
+            if (
+              layer.widthPct !== undefined &&
+              (typeof layer.widthPct !== "number" ||
+                layer.widthPct < 5 ||
+                layer.widthPct > 120)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.widthPct`,
+                message: "layer widthPct must be between 5 and 120",
               });
             }
             if (!layer.imagePath && !layer.imageUrl) {
@@ -1896,6 +1996,21 @@ export async function pushBundle(
             ...(layer.staggerOrder !== undefined
               ? { staggerOrder: layer.staggerOrder }
               : {}),
+            ...(layer.entryScale !== undefined
+              ? { entryScale: layer.entryScale }
+              : {}),
+            ...(layer.entryRotateDeg !== undefined
+              ? { entryRotateDeg: layer.entryRotateDeg }
+              : {}),
+            ...(layer.entrySkewXDeg !== undefined
+              ? { entrySkewXDeg: layer.entrySkewXDeg }
+              : {}),
+            ...(layer.fit ? { fit: layer.fit } : {}),
+            ...(layer.xPct !== undefined ? { xPct: layer.xPct } : {}),
+            ...(layer.yPct !== undefined ? { yPct: layer.yPct } : {}),
+            ...(layer.widthPct !== undefined
+              ? { widthPct: layer.widthPct }
+              : {}),
           });
         }
 
@@ -1920,6 +2035,9 @@ export async function pushBundle(
           breakEffect: rs.breakEffect,
           cameraMove: rs.cameraMove,
           signatureMoment: rs.signatureMoment,
+          ...(rs.portalZoomScale !== undefined
+            ? { portalZoomScale: rs.portalZoomScale }
+            : {}),
           ...(rs.backdropColor ? { backdropColor: rs.backdropColor } : {}),
           ...(rs.leakColor ? { leakColor: rs.leakColor } : {}),
           layers: uploadedLayers,

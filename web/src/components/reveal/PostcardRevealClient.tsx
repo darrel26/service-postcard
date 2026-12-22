@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
-import { Download, Pencil, RotateCw, Send } from "lucide-react";
+import { Download, Pencil, RotateCcw, RotateCw, Send } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { LANDING_EASE } from "@/lib/motion-presets";
 import {
@@ -174,6 +174,12 @@ export function PostcardRevealClient({
     setStatusAnnouncement(
       nextFlipped ? "Showing back of postcard." : "Showing front of postcard."
     );
+  }
+
+  function handleReplayReveal() {
+    setIsFlipped(false);
+    setIsUnsealed(false);
+    setStatusAnnouncement("Envelope re-sealed. Tap the wax seal to replay reveal.");
   }
 
   async function handleSubmitRSVP(e: FormEvent) {
@@ -363,6 +369,20 @@ export function PostcardRevealClient({
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                 {isFlipped ? "Show Front" : "Flip to Read Back"}
               </button>
+              {revealScene && (
+                <button
+                  type="button"
+                  onClick={handleReplayReveal}
+                  className="inline-flex min-h-11 lg:min-h-0 touch-manipulation items-center gap-2 rounded-full border bg-white/90 px-4 py-2.5 text-xs font-medium text-[#29221d] shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{
+                    borderColor: surface.cardBorder,
+                    outlineColor: surface.accentColor,
+                  }}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Replay
+                </button>
+              )}
               {saveVideoUrl && (
                 <a
                   href={saveVideoUrl}

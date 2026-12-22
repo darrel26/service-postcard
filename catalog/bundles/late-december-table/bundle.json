@@ -54,7 +54,35 @@
           "kind": "spotify",
           "spotifyUrl": "https://open.spotify.com/track/6DH13QYXK7lKkYHSU88N48?si=2ab678bb6a9c4999"
         },
-        "motionMood": "gentle"
+        "motionMood": "gentle",
+        "revealScene": {
+          "version": 1,
+          "direction": "Candlelight softens the seal and opens through winter evergreens onto a quiet candlelit supper table.",
+          "durationMs": 4000,
+          "breakEffect": "wax-soften",
+          "cameraMove": "push-through",
+          "signatureMoment": "window-open",
+          "portalZoomScale": 4.5,
+          "backdropColor": "#120e0c",
+          "leakColor": "#d99b4e",
+          "layers": [
+            {
+              "id": "candlelit-winter-table",
+              "imagePath": "./assets/scene/candlelit-winter-table.webp",
+              "depth": 0,
+              "enterFrom": "bottom",
+              "entryScale": 1.06
+            },
+            {
+              "id": "evergreen-candle-frame",
+              "imagePath": "./assets/scene/evergreen-candle-frame.png",
+              "depth": 3,
+              "enterFrom": "center",
+              "entryScale": 1.65,
+              "opacity": 0.95
+            }
+          ]
+        }
       }
     }
   ]

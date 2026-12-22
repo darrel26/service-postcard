@@ -11,13 +11,14 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { FastForward } from "lucide-react";
 import { LANDING_EASE } from "@/lib/motion-presets";
-import type {
-  AmbientEffectConfig,
-  EnvelopeConfig,
-  MotionMood,
-  RevealCameraMove,
-  RevealSceneConfig,
-  RevealSceneLayer,
+import {
+  getAccessibleInk,
+  type AmbientEffectConfig,
+  type EnvelopeConfig,
+  type MotionMood,
+  type RevealCameraMove,
+  type RevealSceneConfig,
+  type RevealSceneLayer,
 } from "@/lib/themes";
 import { EnvelopeScene } from "./EnvelopeScene";
 
@@ -44,7 +45,12 @@ export interface TheatricalRevealSceneProps {
   recipientLabel?: string;
   senderLabel?: string;
   isUnsealed: boolean;
+  /** Render stage inside its parent container (e.g. /admin preview) instead of full viewport. */
+  contained?: boolean;
+  /** Override OS prefers-reduced-motion (useful in preview sandboxes). */
+  forceReducedMotion?: boolean;
   onUnsealStart?: () => void;
+  onBeatChange?: (beat: TheatricalBeat) => void;
   onRevealComplete: () => void;
   onSkip?: () => void;
   children: ReactNode;
@@ -56,16 +62,41 @@ export interface TheatricalRevealSceneProps {
  */
 export const MIN_SAFE_STAGGER_SEC = 0.42;
 
+const PORTAL_EASE = [0.6, 0, 0.8, 0.4] as const;
+const LAYER_EASE = [0.2, 0.8, 0.2, 1] as const;
+const CARD_SPRING = {
+  type: "spring" as const,
+  stiffness: 185,
+  damping: 20,
+  mass: 0.9,
+};
+
+function getDefaultPortalZoom(cameraMove: RevealCameraMove): number {
+  switch (cameraMove) {
+    case "forward-glide":
+      return 6.5;
+    case "push-through":
+      return 5.0;
+    case "push-then-pan":
+      return 4.2;
+    case "pan-horizontal":
+      return 2.6;
+    case "still-drift":
+    default:
+      return 1.18;
+  }
+}
+
 function getLayerEntryOffset(layer: RevealSceneLayer): { x: string; y: string } {
   switch (layer.enterFrom) {
     case "left":
-      return { x: "-10%", y: "0%" };
+      return { x: "-48%", y: "0%" };
     case "right":
-      return { x: "10%", y: "0%" };
+      return { x: "48%", y: "0%" };
     case "top":
-      return { x: "0%", y: "-10%" };
+      return { x: "0%", y: "-48%" };
     case "bottom":
-      return { x: "0%", y: "10%" };
+      return { x: "0%", y: "48%" };
     default:
       return { x: "0%", y: "0%" };
   }
@@ -77,19 +108,19 @@ function getCameraTransform(
   depth: number
 ): { scale: number; x: string; y: string } {
   const parallax = 1 + depth * 0.25;
-  if (beat === "landing") {
+  if (beat === "landing" || beat === "revealed") {
     return { scale: 1, x: "0%", y: "0%" };
   }
   switch (cameraMove) {
     case "push-through":
       return {
-        scale: beat === "establishing" ? 1 + 0.08 * parallax : 1.04,
+        scale: beat === "establishing" ? 1 + 0.06 * parallax : 1.03,
         x: "0%",
         y: "0%",
       };
     case "push-then-pan":
       return {
-        scale: beat === "establishing" ? 1 + 0.05 * parallax : 1.06,
+        scale: beat === "establishing" ? 1 + 0.04 * parallax : 1.05,
         x: beat === "establishing" ? `${-3 * parallax}%` : "0%",
         y: "0%",
       };
@@ -101,17 +132,33 @@ function getCameraTransform(
       };
     case "forward-glide":
       return {
-        scale: beat === "establishing" ? 1 + 0.1 * parallax : 1.02,
+        scale: beat === "establishing" ? 1 + 0.08 * parallax : 1.02,
         x: "0%",
         y: beat === "establishing" ? `${-1.5 * parallax}%` : "0%",
       };
     case "still-drift":
     default:
       return {
-        scale: 1 + 0.02 * parallax,
+        scale: 1 + 0.015 * parallax,
         x: "0%",
         y: beat === "establishing" ? `${1 * parallax}%` : "0%",
       };
+  }
+}
+
+function getSealBreakTarget(breakEffect: RevealSceneConfig["breakEffect"]) {
+  switch (breakEffect) {
+    case "paw-swat":
+      return { scale: 1.65, rotate: 42, x: 52, y: -18, opacity: 0 };
+    case "frost-spread":
+      return { scale: 1.75, rotate: -14, x: 0, y: 0, opacity: 0 };
+    case "neon-ignite":
+      return { scale: 1.9, rotate: 22, x: 0, y: 0, opacity: 0 };
+    case "wax-soften":
+      return { scale: 1.35, rotate: 6, x: 0, y: 10, opacity: 0 };
+    case "paper-part":
+    default:
+      return { scale: 1.8, rotate: 25, x: 0, y: 0, opacity: 0 };
   }
 }
 
@@ -127,12 +174,17 @@ export function TheatricalRevealScene({
   recipientLabel,
   senderLabel,
   isUnsealed,
+  contained = false,
+  forceReducedMotion = false,
   onUnsealStart,
+  onBeatChange,
   onRevealComplete,
   onSkip,
   children,
 }: TheatricalRevealSceneProps) {
-  const prefersReduced = useReducedMotion();
+  const osReduced = useReducedMotion();
+  const prefersReduced = Boolean(osReduced || forceReducedMotion);
+
   const [beat, setBeat] = useState<TheatricalBeat>(
     isUnsealed ? "revealed" : "sealed"
   );
@@ -143,6 +195,7 @@ export function TheatricalRevealScene({
   const sfxAudioRef = useRef<HTMLAudioElement | null>(null);
   const assetStatusRef = useRef<SceneAssetStatus>("idle");
   const completedRef = useRef(isUnsealed);
+  const prevUnsealedRef = useRef(isUnsealed);
 
   const hasScene = Boolean(revealScene && revealScene.layers.length > 0);
   const sortedLayers = useMemo(() => {
@@ -167,6 +220,26 @@ export function TheatricalRevealScene({
       // Ignore audio teardown errors in restricted environments
     }
   }, []);
+
+  const updateBeat = useCallback(
+    (next: TheatricalBeat) => {
+      setBeat(next);
+      onBeatChange?.(next);
+    },
+    [onBeatChange]
+  );
+
+  // Support external Replay (isUnsealed transitioning true -> false)
+  useEffect(() => {
+    if (prevUnsealedRef.current && !isUnsealed) {
+      clearTimers();
+      stopSfx();
+      completedRef.current = false;
+      setUsingFallback(false);
+      updateBeat("sealed");
+    }
+    prevUnsealedRef.current = isUnsealed;
+  }, [isUnsealed, clearTimers, stopSfx, updateBeat]);
 
   // Non-blocking background preloading of scene layer images while sealed.
   useEffect(() => {
@@ -218,13 +291,13 @@ export function TheatricalRevealScene({
       completedRef.current = true;
       clearTimers();
       stopSfx();
-      setBeat("revealed");
+      updateBeat("revealed");
       if (wasSkipped) {
         onSkip?.();
       }
       onRevealComplete();
     },
-    [clearTimers, stopSfx, onSkip, onRevealComplete]
+    [clearTimers, stopSfx, updateBeat, onSkip, onRevealComplete]
   );
 
   const handleSkip = useCallback(() => {
@@ -276,10 +349,10 @@ export function TheatricalRevealScene({
     startSfxFromGesture();
 
     const beats = revealScene.beatDurationsMs;
-    setBeat("close-up");
+    updateBeat("close-up");
 
     const tBreak = window.setTimeout(() => {
-      setBeat("break");
+      updateBeat("break");
     }, beats.closeUp);
 
     const tCrossing = window.setTimeout(() => {
@@ -289,17 +362,17 @@ export function TheatricalRevealScene({
         finishReveal(false);
         return;
       }
-      setBeat("crossing");
+      updateBeat("crossing");
     }, beats.closeUp + beats.break);
 
     const tEstablishing = window.setTimeout(() => {
       if (completedRef.current) return;
-      setBeat("establishing");
+      updateBeat("establishing");
     }, beats.closeUp + beats.break + beats.crossing);
 
     const tLanding = window.setTimeout(() => {
       if (completedRef.current) return;
-      setBeat("landing");
+      updateBeat("landing");
     }, beats.closeUp + beats.break + beats.crossing + beats.establishing);
 
     const tDone = window.setTimeout(() => {
@@ -314,6 +387,7 @@ export function TheatricalRevealScene({
     revealScene,
     onUnsealStart,
     startSfxFromGesture,
+    updateBeat,
     finishReveal,
   ]);
 
@@ -396,14 +470,31 @@ export function TheatricalRevealScene({
     beat === "establishing" ||
     beat === "landing";
 
-  const backdropColor = revealScene.backdropColor || (isDark ? "#0b0c12" : "#1d1814");
+  const showWorldBackdrop =
+    beat === "crossing" ||
+    beat === "establishing" ||
+    beat === "landing" ||
+    beat === "revealed";
+
+  const showEstablishedLayers =
+    beat === "establishing" || beat === "landing" || beat === "revealed";
+
+  const backdropColor =
+    revealScene.backdropColor || (isDark ? "#0b0c12" : "#1d1814");
   const leakColor = revealScene.leakColor || accentColor || envelope.sealBg;
+  const portalZoom =
+    revealScene.portalZoomScale ?? getDefaultPortalZoom(revealScene.cameraMove);
+  const sealBreakTarget = getSealBreakTarget(revealScene.breakEffect);
+
+  const envelopeInk = getAccessibleInk(envelope.flapBg, "#fcf9f2", "#29221d");
+  const posClass = contained ? "absolute inset-0" : "fixed inset-0";
 
   return (
     <div
       data-theatrical-reveal="active"
       data-reveal-beat={beat}
       data-scene-asset-status={assetStatus}
+      className={contained ? "relative min-h-[420px] w-full overflow-hidden rounded-xl" : "relative"}
     >
       {/* Hidden optional reveal SFX element, started only from the wax-seal tap gesture */}
       {revealScene.sfxAudioUrl && (
@@ -415,35 +506,169 @@ export function TheatricalRevealScene({
         />
       )}
 
-      {/* Sealed envelope (before tap) or revealed postcard (after Landing / Skip) */}
+      {/* Persistent Atmospheric World Backdrop (fades in at Beat 3 Crossing, persists behind landed postcard) */}
+      <AnimatePresence>
+        {showWorldBackdrop && (
+          <motion.div
+            key="theatrical-world-backdrop"
+            aria-hidden="true"
+            data-testid="theatrical-world-backdrop"
+            data-world-settled={beat === "revealed" ? "true" : "false"}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.7, ease: LANDING_EASE }}
+            className={`${posClass} pointer-events-none overflow-hidden ${
+              isStageActive ? "z-30" : "z-0"
+            }`}
+            style={{ backgroundColor: backdropColor }}
+          >
+            {sortedLayers.map((layer, idx) => {
+              const isBaseBackdrop = idx === 0 && layer.depth === 0;
+              const entry = getLayerEntryOffset(layer);
+              const cam = getCameraTransform(
+                revealScene.cameraMove,
+                beat,
+                layer.depth
+              );
+              const isStaggered =
+                revealScene.signatureMoment === "staggered-glow";
+              const staggerOrder = layer.staggerOrder ?? idx;
+              // Enforces <= 2.38 transitions/sec (strictly < 3 flashes/sec).
+              const delaySec = isBaseBackdrop
+                ? 0
+                : isStaggered
+                  ? staggerOrder * MIN_SAFE_STAGGER_SEC
+                  : idx * 0.22;
+
+              const shouldRevealLayer = isBaseBackdrop || showEstablishedLayers;
+              const targetOpacity = shouldRevealLayer
+                ? (layer.opacity ?? 1)
+                : 0;
+              const isPositioned =
+                layer.xPct !== undefined ||
+                layer.yPct !== undefined ||
+                layer.widthPct !== undefined;
+
+              return (
+                <motion.div
+                  key={layer.id}
+                  data-testid={`scene-layer-${layer.id}`}
+                  initial={{
+                    opacity: 0,
+                    x: entry.x,
+                    y: entry.y,
+                    scale: layer.entryScale ?? (isBaseBackdrop ? 1.06 : 0.94),
+                    rotate: layer.entryRotateDeg ?? 0,
+                    skewX: layer.entrySkewXDeg ?? 0,
+                  }}
+                  animate={{
+                    opacity: targetOpacity,
+                    x: shouldRevealLayer
+                      ? revealScene.signatureMoment === "wipe-across" &&
+                        idx === sortedLayers.length - 1 &&
+                        beat === "establishing"
+                        ? "14%"
+                        : cam.x
+                      : entry.x,
+                    y: shouldRevealLayer
+                      ? revealScene.signatureMoment === "single-drift" &&
+                        idx === sortedLayers.length - 1 &&
+                        beat === "establishing"
+                        ? "10%"
+                        : cam.y
+                      : entry.y,
+                    scale: shouldRevealLayer
+                      ? cam.scale
+                      : (layer.entryScale ?? (isBaseBackdrop ? 1.06 : 0.94)),
+                    rotate: shouldRevealLayer ? 0 : (layer.entryRotateDeg ?? 0),
+                    skewX: shouldRevealLayer ? 0 : (layer.entrySkewXDeg ?? 0),
+                  }}
+                  transition={{
+                    duration: isStaggered ? 0.48 : 0.95,
+                    delay: beat === "revealed" ? 0 : delaySec,
+                    ease: LAYER_EASE,
+                  }}
+                  className={
+                    isPositioned
+                      ? "absolute flex items-center justify-center"
+                      : "absolute inset-0 flex items-center justify-center"
+                  }
+                  style={{
+                    zIndex: 10 + layer.depth,
+                    ...(isPositioned
+                      ? {
+                          left: `${layer.xPct ?? 50}%`,
+                          top: `${layer.yPct ?? 50}%`,
+                          width: `${layer.widthPct ?? 40}%`,
+                          transform: "translate(-50%, -50%)",
+                        }
+                      : {}),
+                  }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={layer.imageUrl}
+                    alt=""
+                    className={
+                      layer.fit === "contain" || isPositioned
+                        ? "h-auto max-h-full w-full object-contain"
+                        : "h-full w-full object-cover"
+                    }
+                  />
+                </motion.div>
+              );
+            })}
+
+            {/* Soft atmospheric readability scrim once the card lands & settles */}
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{
+                opacity:
+                  beat === "revealed" ? 0.42 : beat === "landing" ? 0.2 : 0,
+              }}
+              transition={{ duration: 0.65, ease: LANDING_EASE }}
+              className="pointer-events-none absolute inset-0 z-30"
+              style={{
+                background: `radial-gradient(ellipse 90% 80% at 50% 42%, transparent 0%, ${backdropColor} 100%)`,
+              }}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Sealed envelope (Beat 0) or landed/revealed postcard (Beat 5 Landing -> Revealed) */}
       {beat === "sealed" ? (
-        <EnvelopeScene
-          envelope={envelope}
-          motionMood={motionMood}
-          themeWorldSlug={themeWorldSlug}
-          accentColor={accentColor}
-          cardBg={cardBg}
-          ambientEffect={ambientEffect}
-          isDark={isDark}
-          recipientLabel={recipientLabel}
-          senderLabel={senderLabel}
-          isUnsealed={false}
-          onUnseal={handleSealActivate}
-        >
-          {children}
-        </EnvelopeScene>
-      ) : beat === "revealed" ? (
+        <div className="relative z-10">
+          <EnvelopeScene
+            envelope={envelope}
+            motionMood={motionMood}
+            themeWorldSlug={themeWorldSlug}
+            accentColor={accentColor}
+            cardBg={cardBg}
+            ambientEffect={ambientEffect}
+            isDark={isDark}
+            recipientLabel={recipientLabel}
+            senderLabel={senderLabel}
+            isUnsealed={false}
+            onUnseal={handleSealActivate}
+          >
+            {children}
+          </EnvelopeScene>
+        </div>
+      ) : beat === "landing" || beat === "revealed" ? (
         <motion.div
           key="theatrical-landed-card"
-          initial={{ opacity: 0, scale: 0.96, y: 14 }}
+          initial={{ opacity: 0, scale: 0.36, y: 110 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
-          transition={{ duration: 0.42, ease: LANDING_EASE }}
+          transition={CARD_SPRING}
+          className="relative z-40"
         >
           {children}
         </motion.div>
       ) : null}
 
-      {/* Full-viewport 5-beat theatrical stage (transform + opacity only) */}
+      {/* Active 5-Beat Theatrical Stage Overlay (Envelope Close-up -> Break -> Portal Crossing + Skip) */}
       <AnimatePresence>
         {isStageActive && (
           <motion.div
@@ -456,73 +681,148 @@ export function TheatricalRevealScene({
             data-camera-move={revealScene.cameraMove}
             data-break-effect={revealScene.breakEffect}
             data-signature-moment={revealScene.signatureMoment}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: beat === "landing" ? 0.15 : 1 }}
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.45, ease: LANDING_EASE }}
-            className="fixed inset-0 z-40 flex items-center justify-center overflow-hidden"
-            style={{ backgroundColor: backdropColor }}
+            transition={{ duration: 0.35, ease: LANDING_EASE }}
+            className={`${posClass} z-40 flex items-center justify-center overflow-hidden ${
+              beat === "landing" ? "pointer-events-none" : ""
+            }`}
           >
-            {/* Always-visible, keyboard-accessible Skip control from Beat 1 */}
-            <button
-              type="button"
-              onClick={handleSkip}
-              aria-label="Skip reveal animation"
-              className="fixed right-4 top-[max(1rem,env(safe-area-inset-top))] z-50 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/30 bg-black/65 px-4 py-2 text-xs font-medium text-white backdrop-blur-xs transition-opacity hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer"
-            >
-              <span>Skip</span>
-              <FastForward className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            {/* Stage dim backdrop during Beat 1 & 2 before the World fades in at Beat 3 */}
+            <motion.div
+              aria-hidden="true"
+              initial={{ opacity: 0.65 }}
+              animate={{
+                opacity:
+                  beat === "close-up" || beat === "break" ? 0.88 : 0,
+              }}
+              transition={{ duration: 0.55, ease: LANDING_EASE }}
+              className="pointer-events-none absolute inset-0"
+              style={{ backgroundColor: backdropColor }}
+            />
 
-            {/* Beat 1 & 2: Close-up push-in on seal + world light/weather leak */}
-            {(beat === "close-up" || beat === "break" || beat === "crossing") && (
+            {/* Always-visible, keyboard-accessible Skip control from Beat 1 through Beat 4 */}
+            {beat !== "landing" && (
+              <button
+                type="button"
+                onClick={handleSkip}
+                aria-label="Skip reveal animation"
+                className={`${
+                  contained ? "absolute right-3 top-3" : "fixed right-4 top-[max(1rem,env(safe-area-inset-top))]"
+                } z-50 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-white/30 bg-black/65 px-4 py-2 text-xs font-medium text-white backdrop-blur-xs transition-opacity hover:bg-black/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white cursor-pointer`}
+              >
+                <span>Skip</span>
+                <FastForward className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+
+            {/* Real Stationery Envelope Portal: Beat 1 Close-up -> Beat 2 Break + Flap + Leak -> Beat 3 Fly-Through */}
+            {(beat === "close-up" ||
+              beat === "break" ||
+              beat === "crossing") && (
               <motion.div
                 aria-hidden="true"
+                data-testid="theatrical-envelope-portal"
                 initial={{ scale: 1, opacity: 1 }}
                 animate={
                   beat === "close-up"
-                    ? { scale: 1.18, opacity: 1 }
+                    ? { scale: 1.24, opacity: 1 }
                     : beat === "break"
-                      ? { scale: 1.28, opacity: 0.9 }
-                      : { scale: 1.55, opacity: 0 }
+                      ? { scale: 1.35, opacity: 1 }
+                      : { scale: portalZoom, opacity: 0 }
                 }
-                transition={{ duration: 0.55, ease: LANDING_EASE }}
-                className="relative flex items-center justify-center"
+                transition={
+                  beat === "crossing"
+                    ? { duration: 0.85, ease: PORTAL_EASE }
+                    : { duration: 0.55, ease: LANDING_EASE }
+                }
+                style={{
+                  perspective: 800,
+                  transformOrigin: "50% 42%",
+                }}
+                className="relative w-[min(360px,84vw)] aspect-[5/3]"
               >
-                {/* World light/weather leak emerging on Break */}
+                {/* Envelope Pocket Body */}
+                <div
+                  className="relative h-full w-full overflow-hidden rounded-[12px] border shadow-2xl"
+                  style={{
+                    backgroundColor: envelope.bodyBg,
+                    borderColor: envelope.borderColor,
+                  }}
+                >
+                  {/* Interior liner revealed as the flap opens */}
+                  <div
+                    className="absolute inset-x-0 top-0 h-[66%]"
+                    style={
+                      envelope.linerImageUrl
+                        ? {
+                            backgroundImage: `url("${envelope.linerImageUrl}")`,
+                            backgroundSize: "cover",
+                            backgroundPosition: "center",
+                          }
+                        : { backgroundColor: envelope.flapBg }
+                    }
+                  />
+
+                  {/* World light/weather leak blooming out from inside the opened envelope */}
+                  <motion.div
+                    initial={{ scale: 0.35, opacity: 0 }}
+                    animate={
+                      beat === "break" || beat === "crossing"
+                        ? { scale: 2.6, opacity: 0.9 }
+                        : { scale: 0.35, opacity: 0 }
+                    }
+                    transition={{ duration: 0.6, ease: LANDING_EASE }}
+                    className="pointer-events-none absolute left-1/2 top-[44%] h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                    style={{
+                      background: `radial-gradient(circle, ${leakColor} 0%, transparent 70%)`,
+                      boxShadow: `0 0 60px 30px ${leakColor}`,
+                    }}
+                  />
+                </div>
+
+                {/* 3D Hinged Pointed V-Flap */}
                 <motion.div
-                  initial={{ scale: 0.6, opacity: 0 }}
+                  initial={{ rotateX: 0 }}
+                  animate={{
+                    rotateX:
+                      beat === "break" || beat === "crossing" ? 175 : 0,
+                  }}
+                  transition={{ duration: 0.65, ease: LANDING_EASE }}
+                  style={{
+                    transformOrigin: "top center",
+                    clipPath: "polygon(0 0, 100% 0, 50% 100%)",
+                    backgroundColor: envelope.flapBg,
+                    color: envelopeInk,
+                  }}
+                  className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-[60%] flex-col items-center justify-start pt-4 px-5 text-center shadow-md"
+                >
+                  {senderLabel && (
+                    <p className="line-clamp-1 text-[9px] uppercase tracking-[0.2em] opacity-80">
+                      From {senderLabel}
+                    </p>
+                  )}
+                  {recipientLabel && (
+                    <p className="mt-0.5 line-clamp-1 font-serif text-sm">
+                      For {recipientLabel}
+                    </p>
+                  )}
+                </motion.div>
+
+                {/* Wax Seal Medallion at V-Flap Apex */}
+                <motion.div
+                  initial={{ scale: 1, rotate: 0, x: 0, y: 0, opacity: 1 }}
                   animate={
                     beat === "break" || beat === "crossing"
-                      ? { scale: 2.2, opacity: 0.72 }
-                      : { scale: 0.6, opacity: 0 }
+                      ? sealBreakTarget
+                      : { scale: 1.04, rotate: 0, x: 0, y: 0, opacity: 1 }
                   }
-                  transition={{ duration: 0.55, ease: LANDING_EASE }}
-                  className="pointer-events-none absolute h-52 w-52 rounded-full"
-                  style={{
-                    background: `radial-gradient(circle, ${leakColor} 0%, transparent 70%)`,
-                  }}
-                />
-
-                {/* Wax seal close-up medallion */}
-                <motion.div
-                  animate={
-                    beat === "break"
-                      ? {
-                          scale:
-                            revealScene.breakEffect === "paw-swat"
-                              ? [1, 1.08, 0.92]
-                              : 1.12,
-                          rotate:
-                            revealScene.breakEffect === "paw-swat" ? 14 : 0,
-                          opacity: 0.4,
-                        }
-                      : { scale: 1, rotate: 0, opacity: 1 }
-                  }
-                  transition={{ duration: 0.45, ease: LANDING_EASE }}
-                  className="relative flex h-24 w-24 items-center justify-center rounded-full shadow-2xl"
+                  transition={{ duration: 0.5, ease: LANDING_EASE }}
+                  className="pointer-events-none absolute left-1/2 top-[56%] z-20 flex h-16 w-16 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-4 border-double shadow-xl"
                   style={{
                     backgroundColor: envelope.sealBg,
+                    borderColor: envelope.borderColor,
                     color: envelope.sealText,
                   }}
                 >
@@ -531,83 +831,15 @@ export function TheatricalRevealScene({
                     <img
                       src={envelope.waxSealIconUrl}
                       alt=""
-                      className="h-12 w-12 object-contain"
+                      className="h-9 w-9 object-contain"
                     />
                   ) : (
-                    <span className="font-serif text-xs uppercase tracking-[0.2em]">
+                    <span className="font-serif text-[10px] uppercase tracking-[0.18em]">
                       OPEN
                     </span>
                   )}
                 </motion.div>
               </motion.div>
-            )}
-
-            {/* Beat 3, 4 & 5: Crossing into world → Establishing 1-4 parallax layers → Landing */}
-            {(beat === "crossing" ||
-              beat === "establishing" ||
-              beat === "landing") && (
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                {sortedLayers.map((layer, idx) => {
-                  const entry = getLayerEntryOffset(layer);
-                  const cam = getCameraTransform(
-                    revealScene.cameraMove,
-                    beat,
-                    layer.depth
-                  );
-                  const isStaggered =
-                    revealScene.signatureMoment === "staggered-glow";
-                  const staggerOrder = layer.staggerOrder ?? idx;
-                  // Enforces <= 2.38 transitions/sec (strictly < 3 flashes/sec).
-                  const delaySec = isStaggered
-                    ? staggerOrder * MIN_SAFE_STAGGER_SEC
-                    : idx * 0.14;
-                  const targetOpacity =
-                    beat === "landing" ? 0 : (layer.opacity ?? 1);
-
-                  return (
-                    <motion.div
-                      key={layer.id}
-                      data-testid={`scene-layer-${layer.id}`}
-                      initial={{
-                        opacity: 0,
-                        x: entry.x,
-                        y: entry.y,
-                        scale: 0.96,
-                      }}
-                      animate={{
-                        opacity: targetOpacity,
-                        x:
-                          revealScene.signatureMoment === "wipe-across" &&
-                          idx === sortedLayers.length - 1 &&
-                          beat === "establishing"
-                            ? "12%"
-                            : cam.x,
-                        y:
-                          revealScene.signatureMoment === "single-drift" &&
-                          idx === sortedLayers.length - 1 &&
-                          beat === "establishing"
-                            ? "10%"
-                            : cam.y,
-                        scale: cam.scale,
-                      }}
-                      transition={{
-                        duration: isStaggered ? 0.42 : 0.72,
-                        delay: beat === "landing" ? 0 : delaySec,
-                        ease: LANDING_EASE,
-                      }}
-                      className="absolute inset-0 flex items-center justify-center"
-                      style={{ zIndex: 10 + layer.depth }}
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={layer.imageUrl}
-                        alt=""
-                        className="h-full w-full object-cover"
-                      />
-                    </motion.div>
-                  );
-                })}
-              </div>
             )}
           </motion.div>
         )}

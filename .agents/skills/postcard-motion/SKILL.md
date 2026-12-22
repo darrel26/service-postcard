@@ -36,13 +36,13 @@ export const POSTCARD_SPRINGS = {
 ## Core Signature Interactions
 
 ### 1. Recipient Reveal Sequence (Staging + Follow-Through)
-Orchestrate the opening in 3 clear beats — never dump everything on screen at once:
-1. **Arrival (`0ms`)**: Sealed envelope settles onto the textured desk (`paperSettle`, slight `y: 24 -> 0`, `rotate: -2 -> 0`, `opacity: 0 -> 1`).
-2. **Unseal (user tap on wax seal)**:
-   - *Anticipation*: `whileTap={{ scale: 0.92 }}` on the wax seal.
-   - *Break*: Seal scales up slightly (`1.12`) and exits (`opacity: 0, scale: 0.4`) inside `<AnimatePresence>`.
-   - *Flap Hinge*: Top flap rotates `rotateX: 0 -> -180` with `transformOrigin: "top"` inside a `perspective: 1200px` container.
-3. **Card Emergence (*Follow-Through*, `+160ms` delay)**: Postcard slides up out of the envelope pocket (`y: 48 -> 0`, `scale: 0.94 -> 1`) while the envelope softly recedes (`opacity: 0.35`, `y: 40`).
+- **Standard Envelope Reveal (`EnvelopeScene.tsx`)**: 3 clear beats when no `revealScene` is configured — Arrival (`paperSettle`) → Unseal (seal pop + 3D flap hinge) → Card Emergence (`+160ms` follow-through).
+- **Five-Beat Theatrical Portal Reveal (`TheatricalRevealScene.tsx`)**: When a Theme World supplies `config.revealScene`, orchestrate 5 ordered beats (~4s total, compositor-only `transform` + `opacity`, visible keyboard-accessible `Skip` from Beat 1, explicit `prefers-reduced-motion` crossfade branch):
+  1. **Close-up (`0ms`)**: Actual envelope pushes in (`scale: 1 → 1.24`).
+  2. **Break (`+600ms`)**: Envelope pushes to `1.35`, wax seal pops/rotates away per `breakEffect`, V-flap hinges open (`rotateX: 175deg`), and world `leakColor` blooms from inside the envelope.
+  3. **Crossing (`+600ms`)**: Opened envelope zooms past the camera (`scale: portalZoomScale`, e.g. `5–6.5` for `push-through`/`forward-glide`, `1.18` for `still-drift`) fading to `opacity: 0` while the world backdrop fades in behind it.
+  4. **Establishing shot (`+800ms`)**: 1–4 scene layers enter with bespoke transforms (`enterFrom`, `entryScale`, `entryRotateDeg`, `entrySkewXDeg`, positioned `xPct`/`yPct`/`widthPct`) and `< 3` flashes/sec pacing (`MIN_SAFE_STAGGER_SEC = 0.42s`).
+  5. **Landing (`+1200ms`)**: Postcard springs up out of the world (`scale: 0.36, y: 110 → 1, 0`) while the established world persists as a fixed atmospheric backdrop with a soft readability scrim.
 
 ### 2. 3D Postcard Flip (Front Artwork ↔ Back Note & Invite Details)
 - Parent wrapper: `style={{ perspective: 1200 }}`.

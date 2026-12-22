@@ -199,7 +199,35 @@
           "audioPath": "./assets/audio/hong-kong-midnight-rain.mp3",
           "title": "Midnight Rain in Kowloon (Lo-Fi)"
         },
-        "motionMood": "gentle"
+        "motionMood": "gentle",
+        "revealScene": {
+          "version": 1,
+          "direction": "A twilight harbour crossing glides sideways past a paper-cut Victoria skyline.",
+          "durationMs": 4000,
+          "breakEffect": "paper-part",
+          "cameraMove": "pan-horizontal",
+          "signatureMoment": "parallax-glide",
+          "portalZoomScale": 3.2,
+          "backdropColor": "#0b1026",
+          "leakColor": "#ffb347",
+          "layers": [
+            {
+              "id": "victoria-harbour-dusk",
+              "imagePath": "./assets/scene/victoria-harbour-dusk.webp",
+              "depth": 0,
+              "enterFrom": "left",
+              "entryScale": 1.06
+            },
+            {
+              "id": "paper-cut-skyline",
+              "imagePath": "./assets/scene/paper-cut-skyline.png",
+              "depth": 2,
+              "enterFrom": "bottom",
+              "entryScale": 1.04,
+              "opacity": 0.96
+            }
+          ]
+        }
       }
     }
   ]

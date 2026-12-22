@@ -34,6 +34,7 @@ export type RevealLayerEnterFrom =
   | "right"
   | "top"
   | "bottom";
+export type RevealLayerFit = "cover" | "contain";
 
 export interface RevealSceneLayer {
   id: string;
@@ -42,6 +43,13 @@ export interface RevealSceneLayer {
   enterFrom?: RevealLayerEnterFrom;
   opacity?: number;
   staggerOrder?: number;
+  entryScale?: number;
+  entryRotateDeg?: number;
+  entrySkewXDeg?: number;
+  fit?: RevealLayerFit;
+  xPct?: number;
+  yPct?: number;
+  widthPct?: number;
 }
 
 export interface RevealSceneBeatDurations {
@@ -59,6 +67,7 @@ export interface RevealSceneConfig {
   breakEffect: RevealBreakEffect;
   cameraMove: RevealCameraMove;
   signatureMoment: RevealSignatureMoment;
+  portalZoomScale?: number;
   backdropColor?: string;
   leakColor?: string;
   layers: RevealSceneLayer[];
@@ -801,6 +810,34 @@ export function normalizeRevealScene(raw: unknown): RevealSceneConfig | null {
       typeof rec.staggerOrder === "number" && Number.isFinite(rec.staggerOrder)
         ? Math.round(clampNumber(rec.staggerOrder, 0, 0, 10))
         : undefined;
+    const entryScale =
+      typeof rec.entryScale === "number" && Number.isFinite(rec.entryScale)
+        ? clampNumber(rec.entryScale, 1, 0.2, 3)
+        : undefined;
+    const entryRotateDeg =
+      typeof rec.entryRotateDeg === "number" &&
+      Number.isFinite(rec.entryRotateDeg)
+        ? clampNumber(rec.entryRotateDeg, 0, -360, 360)
+        : undefined;
+    const entrySkewXDeg =
+      typeof rec.entrySkewXDeg === "number" &&
+      Number.isFinite(rec.entrySkewXDeg)
+        ? clampNumber(rec.entrySkewXDeg, 0, -45, 45)
+        : undefined;
+    const fit: RevealLayerFit | undefined =
+      rec.fit === "contain" || rec.fit === "cover" ? rec.fit : undefined;
+    const xPct =
+      typeof rec.xPct === "number" && Number.isFinite(rec.xPct)
+        ? clampNumber(rec.xPct, 50, -50, 150)
+        : undefined;
+    const yPct =
+      typeof rec.yPct === "number" && Number.isFinite(rec.yPct)
+        ? clampNumber(rec.yPct, 50, -50, 150)
+        : undefined;
+    const widthPct =
+      typeof rec.widthPct === "number" && Number.isFinite(rec.widthPct)
+        ? clampNumber(rec.widthPct, 100, 5, 120)
+        : undefined;
     layers.push({
       id,
       imageUrl: rec.imageUrl.trim(),
@@ -808,6 +845,13 @@ export function normalizeRevealScene(raw: unknown): RevealSceneConfig | null {
       enterFrom,
       opacity,
       ...(staggerOrder !== undefined ? { staggerOrder } : {}),
+      ...(entryScale !== undefined ? { entryScale } : {}),
+      ...(entryRotateDeg !== undefined ? { entryRotateDeg } : {}),
+      ...(entrySkewXDeg !== undefined ? { entrySkewXDeg } : {}),
+      ...(fit ? { fit } : {}),
+      ...(xPct !== undefined ? { xPct } : {}),
+      ...(yPct !== undefined ? { yPct } : {}),
+      ...(widthPct !== undefined ? { widthPct } : {}),
     });
   }
 
@@ -865,6 +909,12 @@ export function normalizeRevealScene(raw: unknown): RevealSceneConfig | null {
       ? obj.leakColor.trim()
       : undefined;
 
+  const portalZoomScale =
+    typeof obj.portalZoomScale === "number" &&
+    Number.isFinite(obj.portalZoomScale)
+      ? clampNumber(obj.portalZoomScale, 5, 1.05, 8)
+      : undefined;
+
   return {
     version: 1,
     direction,
@@ -872,6 +922,7 @@ export function normalizeRevealScene(raw: unknown): RevealSceneConfig | null {
     breakEffect,
     cameraMove,
     signatureMoment,
+    ...(portalZoomScale !== undefined ? { portalZoomScale } : {}),
     backdropColor,
     leakColor,
     layers,
