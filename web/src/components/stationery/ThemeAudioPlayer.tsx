@@ -16,6 +16,8 @@ import {
 
 export interface ThemeAudioHandle {
   playFromGesture: () => void;
+  prepareFromGesture: () => void;
+  fadeInFromPrepared: () => void;
 }
 
 interface ThemeAudioPlayerProps {
@@ -135,6 +137,7 @@ export const ThemeAudioPlayer = forwardRef<
   ref
 ) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
   const spotifyHostRef = useRef<HTMLDivElement | null>(null);
   const spotifyControllerRef = useRef<SpotifyEmbedController | null>(null);
 
@@ -218,6 +221,15 @@ export const ThemeAudioPlayer = forwardRef<
     };
   }, [spotifyUri]);
 
+  useEffect(() => {
+    return () => {
+      if (fadeTimerRef.current !== null) {
+        window.clearInterval(fadeTimerRef.current);
+        fadeTimerRef.current = null;
+      }
+    };
+  }, []);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -234,6 +246,7 @@ export const ThemeAudioPlayer = forwardRef<
         }
 
         if (audio.kind !== "uploaded" || !audioRef.current) return;
+        audioRef.current.muted = false;
         audioRef.current.volume = 0.45;
         const playPromise = audioRef.current.play();
         if (playPromise && typeof playPromise.then === "function") {
@@ -246,6 +259,83 @@ export const ThemeAudioPlayer = forwardRef<
         } else {
           setIsPlaying(true);
           setPlayError(null);
+        }
+      },
+      prepareFromGesture() {
+        if (!audio || audio.kind !== "uploaded" || !audioRef.current) return;
+        const el = audioRef.current;
+        try {
+          el.muted = true;
+          el.volume = 0;
+          const playPromise = el.play();
+          if (playPromise && typeof playPromise.catch === "function") {
+            playPromise.catch(() => {
+              // Autoplay blocked or muted; user can still play manually later
+            });
+          }
+        } catch {
+          // Ignore restricted playback errors
+        }
+      },
+      fadeInFromPrepared() {
+        if (!audio) return;
+
+        if (audio.kind === "spotify") {
+          try {
+            spotifyControllerRef.current?.play();
+          } catch {
+            // Gracefully remain ready for 1-tap play
+          }
+          return;
+        }
+
+        if (audio.kind !== "uploaded" || !audioRef.current) return;
+        const el = audioRef.current;
+        if (fadeTimerRef.current !== null) {
+          window.clearInterval(fadeTimerRef.current);
+          fadeTimerRef.current = null;
+        }
+
+        try {
+          el.muted = false;
+          if (el.paused) {
+            el.volume = 0.45;
+            const playPromise = el.play();
+            if (playPromise && typeof playPromise.then === "function") {
+              playPromise
+                .then(() => {
+                  setIsPlaying(true);
+                  setPlayError(null);
+                })
+                .catch(() => setIsPlaying(false));
+            }
+            return;
+          }
+
+          setIsPlaying(true);
+          setPlayError(null);
+          const targetVolume = 0.45;
+          const steps = 9;
+          let step = 0;
+          fadeTimerRef.current = window.setInterval(() => {
+            step += 1;
+            try {
+              el.volume = Math.min(targetVolume, (step / steps) * targetVolume);
+            } catch {
+              // iOS Safari treats HTMLMediaElement.volume as read-only
+              if (fadeTimerRef.current !== null) {
+                window.clearInterval(fadeTimerRef.current);
+                fadeTimerRef.current = null;
+              }
+              return;
+            }
+            if (step >= steps && fadeTimerRef.current !== null) {
+              window.clearInterval(fadeTimerRef.current);
+              fadeTimerRef.current = null;
+            }
+          }, 50);
+        } catch {
+          setIsPlaying(false);
         }
       },
     }),

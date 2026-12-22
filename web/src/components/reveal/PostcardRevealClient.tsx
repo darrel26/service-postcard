@@ -12,9 +12,13 @@ import {
   type PostcardRecord,
   type RSVPStatus,
 } from "@/lib/api";
-import { getAccessibleInk, normalizeThemeSnapshot } from "@/lib/themes";
+import {
+  getAccessibleInk,
+  normalizeRevealScene,
+  normalizeThemeSnapshot,
+} from "@/lib/themes";
 import { AmbientLayer } from "@/components/stationery/AmbientLayer";
-import { EnvelopeScene } from "@/components/stationery/EnvelopeScene";
+import { TheatricalRevealScene } from "@/components/stationery/TheatricalRevealScene";
 import { FlippablePostcard } from "@/components/stationery/FlippablePostcard";
 import {
   PostcardBackFace,
@@ -33,6 +37,7 @@ export function PostcardRevealClient({
   postcard: PostcardRecord;
 }) {
   const snapshot = normalizeThemeSnapshot(postcard.theme);
+  const revealScene = normalizeRevealScene(postcard.revealScene);
   const { surface, envelope } = snapshot;
   const accentInk = getAccessibleInk(surface.accentColor, "#ffffff", "#29221d");
   const deskInk = getAccessibleInk(surface.deskBg, "#fcf9f2", "#29221d");
@@ -147,11 +152,21 @@ export function PostcardRevealClient({
           ? "Maybe"
           : "Declined";
 
-  function handleUnseal() {
+  function handleUnsealStart() {
+    // Start or pre-unlock host audio synchronously inside the wax-seal tap gesture.
+    if (revealScene?.sfxAudioUrl && !prefersReduced) {
+      audioRef.current?.prepareFromGesture();
+    } else {
+      audioRef.current?.playFromGesture();
+    }
+  }
+
+  function handleRevealComplete() {
     setIsUnsealed(true);
     setStatusAnnouncement("Envelope opened. Showing front of postcard.");
-    // Start uploaded R2 audio synchronously inside the wax-seal tap gesture.
-    audioRef.current?.playFromGesture();
+    if (revealScene?.sfxAudioUrl && !prefersReduced) {
+      audioRef.current?.fadeInFromPrepared();
+    }
   }
 
   function handleFlip(nextFlipped: boolean) {
@@ -264,7 +279,8 @@ export function PostcardRevealClient({
         )}
 
       <div className="relative z-10 mx-auto w-full max-w-2xl space-y-6 sm:space-y-8">
-        <EnvelopeScene
+        <TheatricalRevealScene
+          revealScene={revealScene}
           envelope={envelope}
           motionMood={snapshot.motionMood}
           themeWorldSlug={snapshot.themeWorldSlug}
@@ -275,7 +291,8 @@ export function PostcardRevealClient({
           senderLabel={postcard.content.senderName}
           recipientLabel={postcard.content.recipientName}
           isUnsealed={isUnsealed}
-          onUnseal={handleUnseal}
+          onUnsealStart={handleUnsealStart}
+          onRevealComplete={handleRevealComplete}
         >
           <div
             ref={revealedRegionRef}
@@ -363,7 +380,7 @@ export function PostcardRevealClient({
               )}
             </div>
           </div>
-        </EnvelopeScene>
+        </TheatricalRevealScene>
 
         {/* Theme Audio Player (R2 wax-seal audio control or validated Spotify compact embed) */}
         <motion.div

@@ -75,6 +75,7 @@ catalog/bundles/<slug>/
    - `config.featuredPackSlugs` → `[ "<pack-slug>" ]` from Step 3.4
    - Visual surfaces (`envelope.linerImagePath`, `surface.deskTexturePath`, `layoutConfig.textureOverlayPath`, `envelope.waxSealIconPath`)
    - `ambientEffect.spritePath` → dedicated transparent sprite in `assets/textures/` when `kind === "falling-particles"`.
+   - Optional `config.revealScene` (1-sentence `direction`, `breakEffect`, `cameraMove`, `signatureMoment`, 1–4 supplied/licensed PNG/WebP layers in `assets/scene/`, and optional SFX in `assets/audio/`; omit if scene assets are not yet supplied).
 
 ### Step 4: Validate Offline (Mandatory Gate)
 Run the offline validator and resolve every error (and review any warnings) before finishing:

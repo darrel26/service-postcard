@@ -10,6 +10,62 @@ export type AmbientEffectKind =
   | "twinkling-field"
   | "soft-glow";
 export type ThemeAudioKind = "none" | "spotify" | "uploaded";
+export type RevealBreakEffect =
+  | "frost-spread"
+  | "paw-swat"
+  | "paper-part"
+  | "neon-ignite"
+  | "wax-soften";
+export type RevealCameraMove =
+  | "push-through"
+  | "push-then-pan"
+  | "pan-horizontal"
+  | "forward-glide"
+  | "still-drift";
+export type RevealSignatureMoment =
+  | "window-open"
+  | "wipe-across"
+  | "parallax-glide"
+  | "staggered-glow"
+  | "single-drift";
+export type RevealLayerEnterFrom =
+  | "center"
+  | "left"
+  | "right"
+  | "top"
+  | "bottom";
+
+export interface RevealSceneLayer {
+  id: string;
+  imageUrl: string;
+  depth: number;
+  enterFrom?: RevealLayerEnterFrom;
+  opacity?: number;
+  staggerOrder?: number;
+}
+
+export interface RevealSceneBeatDurations {
+  closeUp: number;
+  break: number;
+  crossing: number;
+  establishing: number;
+  landing: number;
+}
+
+export interface RevealSceneConfig {
+  version: 1;
+  direction: string;
+  durationMs: number;
+  breakEffect: RevealBreakEffect;
+  cameraMove: RevealCameraMove;
+  signatureMoment: RevealSignatureMoment;
+  backdropColor?: string;
+  leakColor?: string;
+  layers: RevealSceneLayer[];
+  sfxAudioUrl?: string;
+  sfxTitle?: string;
+  beatDurationsMs: RevealSceneBeatDurations;
+}
 
 export interface SurfaceConfig {
   deskBg: string;
@@ -96,6 +152,7 @@ export interface ThemeWorldConfig {
   ambientEffect: AmbientEffectConfig;
   audio: ThemeAudioConfig;
   motionMood: MotionMood;
+  revealScene?: RevealSceneConfig;
 }
 
 export interface PostcardThemeSnapshot {
@@ -140,6 +197,47 @@ export const PHOTO_PLACEMENT_OPTIONS: { id: PhotoPlacement; label: string }[] = 
   { id: "split", label: "Split" },
   { id: "full-bleed", label: "Full Bleed" },
 ];
+
+export const REVEAL_BREAK_EFFECT_OPTIONS: {
+  id: RevealBreakEffect;
+  label: string;
+}[] = [
+  { id: "frost-spread", label: "Frost Spread" },
+  { id: "paw-swat", label: "Paw Swat" },
+  { id: "paper-part", label: "Paper Part" },
+  { id: "neon-ignite", label: "Neon Ignite" },
+  { id: "wax-soften", label: "Wax Soften" },
+];
+
+export const REVEAL_CAMERA_MOVE_OPTIONS: {
+  id: RevealCameraMove;
+  label: string;
+}[] = [
+  { id: "push-through", label: "Push Through" },
+  { id: "push-then-pan", label: "Push Then Pan" },
+  { id: "pan-horizontal", label: "Pan Horizontal" },
+  { id: "forward-glide", label: "Forward Glide" },
+  { id: "still-drift", label: "Still Drift" },
+];
+
+export const REVEAL_SIGNATURE_MOMENT_OPTIONS: {
+  id: RevealSignatureMoment;
+  label: string;
+}[] = [
+  { id: "window-open", label: "Window Open" },
+  { id: "wipe-across", label: "Wipe Across" },
+  { id: "parallax-glide", label: "Parallax Glide" },
+  { id: "staggered-glow", label: "Staggered Glow" },
+  { id: "single-drift", label: "Single Drift" },
+];
+
+export const DEFAULT_REVEAL_BEATS_MS: RevealSceneBeatDurations = {
+  closeUp: 600,
+  break: 600,
+  crossing: 800,
+  establishing: 1200,
+  landing: 800,
+};
 
 export const DEFAULT_FONTS: FontConfig[] = [
   {
@@ -612,4 +710,173 @@ export function getAccessibleInk(
   const lightRatio = contrastRatio(bgLum, relativeLuminance(lightRgb));
   const darkRatio = contrastRatio(bgLum, relativeLuminance(darkRgb));
   return darkRatio >= lightRatio ? darkInk : lightInk;
+}
+
+const VALID_BREAK_EFFECTS = new Set<RevealBreakEffect>([
+  "frost-spread",
+  "paw-swat",
+  "paper-part",
+  "neon-ignite",
+  "wax-soften",
+]);
+const VALID_CAMERA_MOVES = new Set<RevealCameraMove>([
+  "push-through",
+  "push-then-pan",
+  "pan-horizontal",
+  "forward-glide",
+  "still-drift",
+]);
+const VALID_SIGNATURE_MOMENTS = new Set<RevealSignatureMoment>([
+  "window-open",
+  "wipe-across",
+  "parallax-glide",
+  "staggered-glow",
+  "single-drift",
+]);
+const VALID_ENTER_FROM = new Set<RevealLayerEnterFrom>([
+  "center",
+  "left",
+  "right",
+  "top",
+  "bottom",
+]);
+
+function isSafeHttpUrl(raw: unknown): raw is string {
+  if (typeof raw !== "string") return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function clampNumber(value: unknown, fallback: number, min: number, max: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+/**
+ * Defensively normalizes an optional Theme World `revealScene` payload.
+ * Returns null if missing, malformed, or lacking valid layers so callers
+ * cleanly fall back to the standard envelope reveal.
+ */
+export function normalizeRevealScene(raw: unknown): RevealSceneConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+
+  if (obj.version !== undefined && obj.version !== 1) return null;
+  const direction = typeof obj.direction === "string" ? obj.direction.trim() : "";
+  if (!direction) return null;
+
+  const breakEffect = obj.breakEffect as RevealBreakEffect;
+  const cameraMove = obj.cameraMove as RevealCameraMove;
+  const signatureMoment = obj.signatureMoment as RevealSignatureMoment;
+  if (
+    !VALID_BREAK_EFFECTS.has(breakEffect) ||
+    !VALID_CAMERA_MOVES.has(cameraMove) ||
+    !VALID_SIGNATURE_MOMENTS.has(signatureMoment)
+  ) {
+    return null;
+  }
+
+  if (!Array.isArray(obj.layers) || obj.layers.length < 1 || obj.layers.length > 4) {
+    return null;
+  }
+
+  const layers: RevealSceneLayer[] = [];
+  for (const item of obj.layers) {
+    if (!item || typeof item !== "object") return null;
+    const rec = item as Record<string, unknown>;
+    const id = typeof rec.id === "string" ? rec.id.trim() : "";
+    if (!id || !isSafeHttpUrl(rec.imageUrl)) return null;
+    const depth = Math.round(clampNumber(rec.depth, 0, 0, 3));
+    const enterFrom = VALID_ENTER_FROM.has(rec.enterFrom as RevealLayerEnterFrom)
+      ? (rec.enterFrom as RevealLayerEnterFrom)
+      : "center";
+    const opacity = clampNumber(rec.opacity, 1, 0, 1);
+    const staggerOrder =
+      typeof rec.staggerOrder === "number" && Number.isFinite(rec.staggerOrder)
+        ? Math.round(clampNumber(rec.staggerOrder, 0, 0, 10))
+        : undefined;
+    layers.push({
+      id,
+      imageUrl: rec.imageUrl.trim(),
+      depth,
+      enterFrom,
+      opacity,
+      ...(staggerOrder !== undefined ? { staggerOrder } : {}),
+    });
+  }
+
+  const rawBeats =
+    obj.beatDurationsMs && typeof obj.beatDurationsMs === "object"
+      ? (obj.beatDurationsMs as Record<string, unknown>)
+      : {};
+  const beatDurationsMs: RevealSceneBeatDurations = {
+    closeUp: Math.round(
+      clampNumber(rawBeats.closeUp, DEFAULT_REVEAL_BEATS_MS.closeUp, 200, 3000)
+    ),
+    break: Math.round(
+      clampNumber(rawBeats.break, DEFAULT_REVEAL_BEATS_MS.break, 200, 3000)
+    ),
+    crossing: Math.round(
+      clampNumber(rawBeats.crossing, DEFAULT_REVEAL_BEATS_MS.crossing, 300, 3000)
+    ),
+    establishing: Math.round(
+      clampNumber(
+        rawBeats.establishing,
+        DEFAULT_REVEAL_BEATS_MS.establishing,
+        800,
+        3000
+      )
+    ),
+    landing: Math.round(
+      clampNumber(rawBeats.landing, DEFAULT_REVEAL_BEATS_MS.landing, 300, 3000)
+    ),
+  };
+
+  const sumBeats =
+    beatDurationsMs.closeUp +
+    beatDurationsMs.break +
+    beatDurationsMs.crossing +
+    beatDurationsMs.establishing +
+    beatDurationsMs.landing;
+
+  const durationMs = Math.round(
+    clampNumber(obj.durationMs, sumBeats, 2400, 4800)
+  );
+
+  const sfxAudioUrl = isSafeHttpUrl(obj.sfxAudioUrl)
+    ? obj.sfxAudioUrl.trim()
+    : undefined;
+  const sfxTitle =
+    typeof obj.sfxTitle === "string" && obj.sfxTitle.trim()
+      ? obj.sfxTitle.trim()
+      : undefined;
+  const backdropColor =
+    typeof obj.backdropColor === "string" && obj.backdropColor.trim()
+      ? obj.backdropColor.trim()
+      : undefined;
+  const leakColor =
+    typeof obj.leakColor === "string" && obj.leakColor.trim()
+      ? obj.leakColor.trim()
+      : undefined;
+
+  return {
+    version: 1,
+    direction,
+    durationMs,
+    breakEffect,
+    cameraMove,
+    signatureMoment,
+    backdropColor,
+    leakColor,
+    layers,
+    sfxAudioUrl,
+    sfxTitle,
+    beatDurationsMs,
+  };
 }

@@ -25,18 +25,28 @@ import {
   type CatalogThemeWorld,
 } from "@/lib/api";
 import {
+  DEFAULT_REVEAL_BEATS_MS,
   FALLBACK_SNAPSHOT,
   FRAME_SHAPE_OPTIONS,
   INNER_BORDER_OPTIONS,
   MOTION_MOOD_OPTIONS,
   PHOTO_PLACEMENT_OPTIONS,
+  REVEAL_BREAK_EFFECT_OPTIONS,
+  REVEAL_CAMERA_MOVE_OPTIONS,
+  REVEAL_SIGNATURE_MOMENT_OPTIONS,
   getAccessibleInk,
+  normalizeRevealScene,
   resolveSnapshotFromThemeWorld,
   type AmbientEffectKind,
   type FrameShape,
   type InnerBorderStyle,
   type MotionMood,
   type PhotoPlacement,
+  type RevealBreakEffect,
+  type RevealCameraMove,
+  type RevealLayerEnterFrom,
+  type RevealSceneConfig,
+  type RevealSignatureMoment,
   type ThemeAudioKind,
   type ThemeWorldConfig,
 } from "@/lib/themes";
@@ -49,7 +59,7 @@ import {
 } from "@/components/stationery/PostcardCardFaces";
 import { ThemeAudioPlayer } from "@/components/stationery/ThemeAudioPlayer";
 
-type FormSectionId = "identity" | "colors" | "typography" | "ambient";
+type FormSectionId = "identity" | "colors" | "typography" | "ambient" | "reveal";
 type PreviewFace = "front" | "back" | "envelope";
 
 const EMPTY_CONFIG: ThemeWorldConfig = {
@@ -140,6 +150,7 @@ export function ThemeWorldsManager() {
     colors: false,
     typography: false,
     ambient: false,
+    reveal: false,
   });
 
   const [previewFace, setPreviewFace] = useState<PreviewFace>("front");
@@ -204,6 +215,7 @@ export function ThemeWorldsManager() {
       },
       audio: { ...EMPTY_CONFIG.audio, ...(raw.audio ?? {}) },
       motionMood: raw.motionMood || "crisp",
+      revealScene: normalizeRevealScene(raw.revealScene) ?? undefined,
     });
   }
 
@@ -291,6 +303,90 @@ export function ThemeWorldsManager() {
         audioUrl: "",
       },
     }));
+  }
+
+  function enableRevealScene() {
+    setConfig((prev) => ({
+      ...prev,
+      revealScene: prev.revealScene ?? {
+        version: 1,
+        direction: "",
+        durationMs: 4000,
+        breakEffect: "paper-part",
+        cameraMove: "push-through",
+        signatureMoment: "parallax-glide",
+        layers: [{ id: "layer-1", imageUrl: "", depth: 0, enterFrom: "center", opacity: 1 }],
+        beatDurationsMs: { ...DEFAULT_REVEAL_BEATS_MS },
+      },
+    }));
+  }
+
+  function disableRevealScene() {
+    setConfig((prev) => {
+      const next = { ...prev };
+      delete next.revealScene;
+      return next;
+    });
+  }
+
+  function updateRevealScene(updater: (rs: RevealSceneConfig) => RevealSceneConfig) {
+    setConfig((prev) => {
+      if (!prev.revealScene) return prev;
+      return { ...prev, revealScene: updater(prev.revealScene) };
+    });
+  }
+
+  async function handleRevealLayerUpload(
+    layerIdx: number,
+    e: ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const fieldKey = `revealLayer-${layerIdx}`;
+    setUploadingField(fieldKey);
+    setError(null);
+    try {
+      const tok = await getToken();
+      const res = await adminUploadImage(file, tok);
+      updateRevealScene((rs) => ({
+        ...rs,
+        layers: rs.layers.map((l, idx) =>
+          idx === layerIdx ? { ...l, imageUrl: res.url } : l
+        ),
+      }));
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "Scene layer image upload failed."
+      );
+    } finally {
+      setUploadingField(null);
+      e.target.value = "";
+    }
+  }
+
+  async function handleRevealSfxUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingField("revealSfxUrl");
+    setError(null);
+    try {
+      const tok = await getToken();
+      const res = await adminUploadAudio(file, tok);
+      updateRevealScene((rs) => ({
+        ...rs,
+        sfxAudioUrl: res.url,
+        sfxTitle: rs.sfxTitle || file.name.replace(/\.[^.]+$/, ""),
+      }));
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Reveal SFX upload failed. Only MP3, OGG, or M4A up to 5 MB are allowed."
+      );
+    } finally {
+      setUploadingField(null);
+      e.target.value = "";
+    }
   }
 
   function toggleFeaturedPack(packSlug: string) {
@@ -991,6 +1087,309 @@ export function ThemeWorldsManager() {
               )}
             </div>
           </div>
+        </AccordionSection>
+
+        {/* Section 5: Theatrical Reveal Scene (Optional) */}
+        <AccordionSection
+          id="reveal"
+          title="5. Theatrical Reveal Scene"
+          summary={
+            config.revealScene
+              ? `${config.revealScene.cameraMove} · ${config.revealScene.layers.length} layer(s)`
+              : "Standard envelope reveal (no custom scene)"
+          }
+          isOpen={openSections.reveal}
+          onToggle={toggleSection}
+        >
+          {!config.revealScene ? (
+            <div className="space-y-2.5 text-xs">
+              <p className="text-[#6c5b4b]">
+                Configure an optional ~4-second directed reveal scene (up to 4
+                parallax art layers and optional SFX) so published postcards in
+                this Theme World pick up the theatrical opening automatically.
+              </p>
+              <button
+                type="button"
+                onClick={enableRevealScene}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-3.5 py-1.5 text-xs font-medium hover:bg-white cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Enable Theatrical Reveal Scene
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
+                  5-Beat Directed Scene
+                </span>
+                <button
+                  type="button"
+                  onClick={disableRevealScene}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Remove Scene
+                </button>
+              </div>
+
+              <label className="block">
+                <span className="text-[#6c5b4b]">
+                  Scene Direction (1 sentence)
+                </span>
+                <input
+                  type="text"
+                  maxLength={240}
+                  value={config.revealScene.direction}
+                  onChange={(e) =>
+                    updateRevealScene((rs) => ({
+                      ...rs,
+                      direction: e.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Frost spreads, then a window opens onto a firelit room."
+                  className="mt-1 w-full rounded-lg border border-[#d9ccb8] px-2.5 py-1.5"
+                />
+              </label>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <label className="block">
+                  <span className="text-[#6c5b4b]">Break Effect</span>
+                  <select
+                    value={config.revealScene.breakEffect}
+                    onChange={(e) =>
+                      updateRevealScene((rs) => ({
+                        ...rs,
+                        breakEffect: e.target.value as RevealBreakEffect,
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2 py-1.5"
+                  >
+                    {REVEAL_BREAK_EFFECT_OPTIONS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[#6c5b4b]">Camera Move</span>
+                  <select
+                    value={config.revealScene.cameraMove}
+                    onChange={(e) =>
+                      updateRevealScene((rs) => ({
+                        ...rs,
+                        cameraMove: e.target.value as RevealCameraMove,
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2 py-1.5"
+                  >
+                    {REVEAL_CAMERA_MOVE_OPTIONS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="block">
+                  <span className="text-[#6c5b4b]">Signature Moment</span>
+                  <select
+                    value={config.revealScene.signatureMoment}
+                    onChange={(e) =>
+                      updateRevealScene((rs) => ({
+                        ...rs,
+                        signatureMoment: e.target
+                          .value as RevealSignatureMoment,
+                      }))
+                    }
+                    className="mt-1 w-full rounded-lg border border-[#d9ccb8] bg-white px-2 py-1.5"
+                  >
+                    {REVEAL_SIGNATURE_MOMENT_OPTIONS.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="space-y-2 border-t border-[#efe7da] pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6c5b4b]">
+                    Parallax Art Layers ({config.revealScene.layers.length}/4)
+                  </span>
+                  {config.revealScene.layers.length < 4 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRevealScene((rs) => ({
+                          ...rs,
+                          layers: [
+                            ...rs.layers,
+                            {
+                              id: `layer-${rs.layers.length + 1}`,
+                              imageUrl: "",
+                              depth: Math.min(3, rs.layers.length),
+                              enterFrom: "center",
+                              opacity: 1,
+                            },
+                          ],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#d9ccb8] bg-[#fcf9f2] px-2.5 py-1 text-[11px] font-medium hover:bg-white cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add Layer
+                    </button>
+                  )}
+                </div>
+
+                {config.revealScene.layers.map((layer, idx) => (
+                  <div
+                    key={`${layer.id}-${idx}`}
+                    className="rounded-lg border border-[#efe7da] bg-[#fcf9f2] p-2.5 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={layer.id}
+                        aria-label={`Layer ${idx + 1} ID`}
+                        onChange={(e) =>
+                          updateRevealScene((rs) => ({
+                            ...rs,
+                            layers: rs.layers.map((l, i) =>
+                              i === idx ? { ...l, id: e.target.value } : l
+                            ),
+                          }))
+                        }
+                        placeholder="layer-id"
+                        className="w-28 rounded border border-[#d9ccb8] bg-white px-2 py-1 font-mono text-[11px]"
+                      />
+                      <select
+                        value={layer.depth}
+                        aria-label={`Layer ${idx + 1} depth`}
+                        onChange={(e) =>
+                          updateRevealScene((rs) => ({
+                            ...rs,
+                            layers: rs.layers.map((l, i) =>
+                              i === idx
+                                ? { ...l, depth: Number(e.target.value) }
+                                : l
+                            ),
+                          }))
+                        }
+                        className="rounded border border-[#d9ccb8] bg-white px-2 py-1 text-[11px]"
+                      >
+                        <option value={0}>Depth 0 (Far)</option>
+                        <option value={1}>Depth 1</option>
+                        <option value={2}>Depth 2</option>
+                        <option value={3}>Depth 3 (Front)</option>
+                      </select>
+                      <select
+                        value={layer.enterFrom || "center"}
+                        aria-label={`Layer ${idx + 1} enter direction`}
+                        onChange={(e) =>
+                          updateRevealScene((rs) => ({
+                            ...rs,
+                            layers: rs.layers.map((l, i) =>
+                              i === idx
+                                ? {
+                                    ...l,
+                                    enterFrom: e.target
+                                      .value as RevealLayerEnterFrom,
+                                  }
+                                : l
+                            ),
+                          }))
+                        }
+                        className="rounded border border-[#d9ccb8] bg-white px-2 py-1 text-[11px]"
+                      >
+                        <option value="center">Center</option>
+                        <option value="left">From Left</option>
+                        <option value="right">From Right</option>
+                        <option value="top">From Top</option>
+                        <option value="bottom">From Bottom</option>
+                      </select>
+                      <label className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#d9ccb8] bg-white px-2.5 py-1 text-[11px] font-medium hover:bg-[#f7f3eb]">
+                        <Upload className="h-3 w-3" />
+                        {uploadingField === `revealLayer-${idx}`
+                          ? "Uploading..."
+                          : layer.imageUrl
+                            ? "Replace Art"
+                            : "Upload PNG/WebP"}
+                        <input
+                          type="file"
+                          accept="image/png,image/webp,image/jpeg"
+                          onChange={(e) => handleRevealLayerUpload(idx, e)}
+                          disabled={uploadingField === `revealLayer-${idx}`}
+                          className="sr-only"
+                        />
+                      </label>
+                      {config.revealScene &&
+                        config.revealScene.layers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateRevealScene((rs) => ({
+                                ...rs,
+                                layers: rs.layers.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            aria-label={`Remove layer ${idx + 1}`}
+                            className="ml-auto inline-flex items-center rounded-full p-1 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                    </div>
+                    {layer.imageUrl && (
+                      <p className="truncate font-mono text-[10px] text-emerald-800">
+                        {layer.imageUrl}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-[#efe7da] pt-3">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#d9ccb8] bg-white px-3 py-1 text-[11px] font-medium hover:bg-[#f7f3eb]">
+                  <Upload className="h-3 w-3" />
+                  {uploadingField === "revealSfxUrl"
+                    ? "Uploading SFX..."
+                    : "Upload Optional Reveal SFX"}
+                  <input
+                    type="file"
+                    accept="audio/mpeg,audio/ogg,audio/mp4,.mp3,.ogg,.m4a"
+                    onChange={handleRevealSfxUpload}
+                    disabled={uploadingField === "revealSfxUrl"}
+                    className="sr-only"
+                  />
+                </label>
+                {config.revealScene.sfxAudioUrl && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800">
+                    SFX Uploaded
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateRevealScene((rs) => ({
+                          ...rs,
+                          sfxAudioUrl: undefined,
+                          sfxTitle: undefined,
+                        }))
+                      }
+                      aria-label="Remove reveal SFX"
+                      className="ml-0.5 inline-flex items-center gap-0.5 rounded-full px-1 py-0.5 text-[10px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                      Remove
+                    </button>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
         </AccordionSection>
 
         {error && (

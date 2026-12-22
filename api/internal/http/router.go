@@ -333,6 +333,16 @@ func (s *server) handleGetPostcard(w http.ResponseWriter, r *http.Request) {
 	// Omit ownerUserId from public unauthenticated postcard reads.
 	publicCard := *card
 	publicCard.OwnerUserID = ""
+
+	// Resolve live Theme World revealScene at read time without mutating stored postcard rows.
+	if themeSlug := extractThemeWorldSlug(card.ThemeJSON); themeSlug != "" {
+		if tw, twErr := s.store.GetThemeWorldBySlug(r.Context(), themeSlug); twErr == nil && tw != nil {
+			if rs := extractRevealSceneFromThemeConfig(tw.Config); len(rs) > 0 {
+				publicCard.RevealScene = rs
+			}
+		}
+	}
+
 	writeJSON(w, http.StatusOK, &publicCard)
 }
 

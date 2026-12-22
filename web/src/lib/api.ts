@@ -23,6 +23,7 @@ export interface PostcardRecord {
   videoUrl?: string;
   videoDownloadUrl?: string;
   livingPhotoMode?: LivingPhotoMode;
+  revealScene?: Record<string, unknown>;
   ownerUserId?: string;
   createdAt: string;
 }

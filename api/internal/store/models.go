@@ -48,6 +48,7 @@ type Postcard struct {
 	VideoURL         string          `json:"videoUrl,omitempty"`
 	VideoDownloadURL string          `json:"videoDownloadUrl,omitempty"`
 	LivingPhotoMode  string          `json:"livingPhotoMode,omitempty"`
+	RevealScene      json.RawMessage `json:"revealScene,omitempty"`
 	OwnerUserID      string          `json:"ownerUserId,omitempty"`
 	HostTokenHash    string          `json:"-"`
 	CreatedAt        time.Time       `json:"createdAt"`

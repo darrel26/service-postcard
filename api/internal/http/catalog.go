@@ -77,8 +77,41 @@ type themeAudioConfig struct {
 	AudioURL   string `json:"audioUrl,omitempty"`
 }
 
+type revealSceneLayerConfig struct {
+	ID           string   `json:"id"`
+	ImageURL     string   `json:"imageUrl"`
+	Depth        int      `json:"depth"`
+	EnterFrom    string   `json:"enterFrom,omitempty"`
+	Opacity      *float64 `json:"opacity,omitempty"`
+	StaggerOrder *int     `json:"staggerOrder,omitempty"`
+}
+
+type revealSceneBeatsConfig struct {
+	CloseUp      int `json:"closeUp,omitempty"`
+	Break        int `json:"break,omitempty"`
+	Crossing     int `json:"crossing,omitempty"`
+	Establishing int `json:"establishing,omitempty"`
+	Landing      int `json:"landing,omitempty"`
+}
+
+type revealSceneConfig struct {
+	Version         int                      `json:"version,omitempty"`
+	Direction       string                   `json:"direction"`
+	DurationMs      int                      `json:"durationMs,omitempty"`
+	BreakEffect     string                   `json:"breakEffect"`
+	CameraMove      string                   `json:"cameraMove"`
+	SignatureMoment string                   `json:"signatureMoment"`
+	BackdropColor   string                   `json:"backdropColor,omitempty"`
+	LeakColor       string                   `json:"leakColor,omitempty"`
+	Layers          []revealSceneLayerConfig `json:"layers"`
+	SFXAudioURL     string                   `json:"sfxAudioUrl,omitempty"`
+	SFXTitle        string                   `json:"sfxTitle,omitempty"`
+	BeatDurationsMs *revealSceneBeatsConfig  `json:"beatDurationsMs,omitempty"`
+}
+
 type themeConfigValidation struct {
-	Audio *themeAudioConfig `json:"audio,omitempty"`
+	Audio       *themeAudioConfig  `json:"audio,omitempty"`
+	RevealScene *revealSceneConfig `json:"revealScene,omitempty"`
 }
 
 type placedStickerValidation struct {
@@ -219,6 +252,111 @@ func validateAudioConfig(audio *themeAudioConfig) error {
 		return errors.New("audio.kind must be 'none', 'spotify', or 'uploaded'")
 	}
 	return nil
+}
+
+func validateRevealSceneConfig(rs *revealSceneConfig) error {
+	if rs == nil {
+		return nil
+	}
+	if rs.Version != 0 && rs.Version != 1 {
+		return errors.New("revealScene.version must be 1")
+	}
+	dir := strings.TrimSpace(rs.Direction)
+	if dir == "" || len(dir) > 240 {
+		return errors.New("revealScene.direction is required (max 240 chars)")
+	}
+	switch rs.BreakEffect {
+	case "frost-spread", "paw-swat", "paper-part", "neon-ignite", "wax-soften":
+	default:
+		return errors.New("revealScene.breakEffect must be one of frost-spread, paw-swat, paper-part, neon-ignite, wax-soften")
+	}
+	switch rs.CameraMove {
+	case "push-through", "push-then-pan", "pan-horizontal", "forward-glide", "still-drift":
+	default:
+		return errors.New("revealScene.cameraMove must be one of push-through, push-then-pan, pan-horizontal, forward-glide, still-drift")
+	}
+	switch rs.SignatureMoment {
+	case "window-open", "wipe-across", "parallax-glide", "staggered-glow", "single-drift":
+	default:
+		return errors.New("revealScene.signatureMoment must be one of window-open, wipe-across, parallax-glide, staggered-glow, single-drift")
+	}
+	if len(rs.Layers) < 1 || len(rs.Layers) > 4 {
+		return errors.New("revealScene.layers must contain between 1 and 4 layers")
+	}
+	for _, layer := range rs.Layers {
+		id := strings.TrimSpace(layer.ID)
+		if id == "" || len(id) > 64 {
+			return errors.New("revealScene layer id is required (max 64 chars)")
+		}
+		if !isSafeCSSURL(layer.ImageURL) {
+			return errors.New("revealScene layer imageUrl must be a valid http(s) URL")
+		}
+		if layer.Depth < 0 || layer.Depth > 3 {
+			return errors.New("revealScene layer depth must be between 0 and 3")
+		}
+		switch layer.EnterFrom {
+		case "", "center", "left", "right", "top", "bottom":
+		default:
+			return errors.New("revealScene layer enterFrom must be center, left, right, top, or bottom")
+		}
+		if layer.Opacity != nil && (*layer.Opacity < 0 || *layer.Opacity > 1) {
+			return errors.New("revealScene layer opacity must be between 0 and 1")
+		}
+		if layer.StaggerOrder != nil && (*layer.StaggerOrder < 0 || *layer.StaggerOrder > 10) {
+			return errors.New("revealScene layer staggerOrder must be between 0 and 10")
+		}
+	}
+	if strings.TrimSpace(rs.SFXAudioURL) != "" && !isValidHTTPURL(rs.SFXAudioURL) {
+		return errors.New("revealScene.sfxAudioUrl must be a valid http(s) URL")
+	}
+	if rs.DurationMs != 0 && (rs.DurationMs < 2400 || rs.DurationMs > 4800) {
+		return errors.New("revealScene.durationMs must be between 2400 and 4800")
+	}
+	if rs.BeatDurationsMs != nil {
+		b := rs.BeatDurationsMs
+		if (b.CloseUp != 0 && (b.CloseUp < 200 || b.CloseUp > 3000)) ||
+			(b.Break != 0 && (b.Break < 200 || b.Break > 3000)) ||
+			(b.Crossing != 0 && (b.Crossing < 300 || b.Crossing > 3000)) ||
+			(b.Establishing != 0 && (b.Establishing < 800 || b.Establishing > 3000)) ||
+			(b.Landing != 0 && (b.Landing < 300 || b.Landing > 3000)) {
+			return errors.New("revealScene.beatDurationsMs values are out of safe pacing bounds")
+		}
+	}
+	return nil
+}
+
+func extractThemeWorldSlug(themeJSON json.RawMessage) string {
+	if len(themeJSON) == 0 {
+		return ""
+	}
+	var meta struct {
+		ThemeWorldSlug string `json:"themeWorldSlug"`
+		PresetID       string `json:"presetId"`
+	}
+	if err := json.Unmarshal(themeJSON, &meta); err != nil {
+		return ""
+	}
+	if slug := normalizeSlug(meta.ThemeWorldSlug); slug != "" {
+		return slug
+	}
+	return normalizeSlug(meta.PresetID)
+}
+
+func extractRevealSceneFromThemeConfig(configJSON json.RawMessage) json.RawMessage {
+	if len(configJSON) == 0 {
+		return nil
+	}
+	var raw struct {
+		RevealScene json.RawMessage `json:"revealScene"`
+	}
+	if err := json.Unmarshal(configJSON, &raw); err != nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(string(raw.RevealScene))
+	if trimmed == "" || trimmed == "null" {
+		return nil
+	}
+	return raw.RevealScene
 }
 
 func isValidHTTPURL(raw string) bool {
@@ -762,6 +900,9 @@ func validateThemeWorldRequest(existingID string, req themeWorldRequest) (*store
 		return nil, "config must be a valid JSON object"
 	}
 	if err := validateAudioConfig(cfgCheck.Audio); err != nil {
+		return nil, err.Error()
+	}
+	if err := validateRevealSceneConfig(cfgCheck.RevealScene); err != nil {
 		return nil, err.Error()
 	}
 

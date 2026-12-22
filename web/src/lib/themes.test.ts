@@ -3,6 +3,7 @@ import {
   DEFAULT_FONTS,
   FALLBACK_SNAPSHOT,
   getAccessibleInk,
+  normalizeRevealScene,
   normalizeThemeSnapshot,
   parseSpotifyEmbedUrl,
   resolveSnapshotFromThemeWorld,
@@ -119,5 +120,69 @@ describe("Theme World snapshot normalization & Spotify validation", () => {
     expect(getAccessibleInk("#25293f", "#fcf9f2", "#29221d")).toBe("#fcf9f2"); // midnight velvet
     expect(getAccessibleInk("#fff")).toBe("#29221d"); // 3-digit hex
     expect(getAccessibleInk("not-a-hex")).toBe("#ffffff"); // fallback
+  });
+
+  test("normalizes valid revealScene configs and rejects invalid ones", () => {
+    const valid = normalizeRevealScene({
+      version: 1,
+      direction: "Signs switch on one by one along a wet street.",
+      breakEffect: "neon-ignite",
+      cameraMove: "forward-glide",
+      signatureMoment: "staggered-glow",
+      layers: [
+        { id: "street", imageUrl: "https://cdn.example/street.webp", depth: 0 },
+        {
+          id: "sign-1",
+          imageUrl: "https://cdn.example/sign-1.webp",
+          depth: 2,
+          enterFrom: "right",
+          staggerOrder: 1,
+        },
+      ],
+      sfxAudioUrl: "https://cdn.example/hum.mp3",
+      beatDurationsMs: { establishing: 100 }, // clamps up to safe 800ms minimum
+    });
+
+    expect(valid).not.toBeNull();
+    expect(valid?.layers.length).toBe(2);
+    expect(valid?.beatDurationsMs.establishing).toBe(800);
+    expect(valid?.durationMs).toBe(3600);
+    expect(valid?.sfxAudioUrl).toBe("https://cdn.example/hum.mp3");
+
+    expect(normalizeRevealScene(null)).toBeNull();
+    expect(
+      normalizeRevealScene({
+        version: 1,
+        direction: "Bad",
+        breakEffect: "explode",
+        cameraMove: "forward-glide",
+        signatureMoment: "staggered-glow",
+        layers: [{ id: "a", imageUrl: "https://cdn.example/a.png", depth: 0 }],
+      })
+    ).toBeNull();
+    expect(
+      normalizeRevealScene({
+        version: 1,
+        direction: "Unsafe URL",
+        breakEffect: "paper-part",
+        cameraMove: "pan-horizontal",
+        signatureMoment: "parallax-glide",
+        layers: [{ id: "a", imageUrl: "javascript:alert(1)", depth: 0 }],
+      })
+    ).toBeNull();
+    expect(
+      normalizeRevealScene({
+        version: 1,
+        direction: "Too many layers",
+        breakEffect: "paper-part",
+        cameraMove: "pan-horizontal",
+        signatureMoment: "parallax-glide",
+        layers: Array.from({ length: 5 }, (_, i) => ({
+          id: `l-${i}`,
+          imageUrl: `https://cdn.example/${i}.png`,
+          depth: 0,
+        })),
+      })
+    ).toBeNull();
   });
 });

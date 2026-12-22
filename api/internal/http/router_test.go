@@ -769,3 +769,127 @@ func TestAdminVideoUploadAndLivingPhotoAttachment(t *testing.T) {
 		t.Fatalf("expected cleared living photo fields, got %+v", clearedCard)
 	}
 }
+
+func TestRevealSceneValidationAndLiveOverlay(t *testing.T) {
+	h, _ := newTestRouter(t, 10)
+
+	// 1. Admin creates a Theme World without a revealScene
+	createThemeReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/admin/themes", strings.NewReader(`{
+		"slug": "harbour-test",
+		"name": "Harbour Test",
+		"tagline": "Paper harbour test",
+		"status": "published",
+		"config": {
+			"surface": {"deskBg":"#101820","cardBg":"#1b2430","cardBorder":"#334455","textPrimary":"#fff","textMuted":"#ccc","accentColor":"#f59e0b"},
+			"audio": {"kind": "none"}
+		}
+	}`)), "admin-1")
+	createThemeRec := httptest.NewRecorder()
+	h.ServeHTTP(createThemeRec, createThemeReq)
+	if createThemeRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating theme world, got %d: %s", createThemeRec.Code, createThemeRec.Body.String())
+	}
+	var tw store.ThemeWorld
+	decodeEnvelopeData(t, createThemeRec.Body.Bytes(), &tw)
+
+	// 2. Partyholder publishes a postcard using that Theme World
+	createCardReq := withBearer(httptest.NewRequest(http.MethodPost, "/api/v1/postcards", strings.NewReader(`{
+		"mode": "personal",
+		"theme": {
+			"version": 2,
+			"themeWorldSlug": "harbour-test",
+			"surface": {"deskBg":"#101820","cardBg":"#1b2430","cardBorder":"#334455","textPrimary":"#fff","textMuted":"#ccc","accentColor":"#f59e0b"}
+		},
+		"content": {
+			"title": "Ferry at Dusk",
+			"message": "Meet at Star Ferry pier.",
+			"senderName": "Mei"
+		}
+	}`)), "party-1")
+	createCardRec := httptest.NewRecorder()
+	h.ServeHTTP(createCardRec, createCardReq)
+	if createCardRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating postcard, got %d: %s", createCardRec.Code, createCardRec.Body.String())
+	}
+	var created createPostcardResponse
+	decodeEnvelopeData(t, createCardRec.Body.Bytes(), &created)
+
+	// Before upgrade, public postcard has no revealScene
+	beforeRec := httptest.NewRecorder()
+	h.ServeHTTP(beforeRec, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug, nil))
+	if beforeRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 reading postcard, got %d", beforeRec.Code)
+	}
+	var beforeCard store.Postcard
+	decodeEnvelopeData(t, beforeRec.Body.Bytes(), &beforeCard)
+	if len(beforeCard.RevealScene) != 0 {
+		t.Fatalf("expected empty revealScene before upgrade, got %s", string(beforeCard.RevealScene))
+	}
+
+	// 3. Invalid revealScene configs must be rejected with 400
+	invalidPayloads := []string{
+		// > 4 layers
+		`{"slug":"harbour-test","name":"Harbour Test","status":"published","config":{"revealScene":{"version":1,"direction":"Too many","breakEffect":"paper-part","cameraMove":"pan-horizontal","signatureMoment":"parallax-glide","layers":[{"id":"1","imageUrl":"https://cdn.example/1.png","depth":0},{"id":"2","imageUrl":"https://cdn.example/2.png","depth":1},{"id":"3","imageUrl":"https://cdn.example/3.png","depth":2},{"id":"4","imageUrl":"https://cdn.example/4.png","depth":3},{"id":"5","imageUrl":"https://cdn.example/5.png","depth":3}]}}}`,
+		// Invalid breakEffect
+		`{"slug":"harbour-test","name":"Harbour Test","status":"published","config":{"revealScene":{"version":1,"direction":"Bad break","breakEffect":"explode","cameraMove":"pan-horizontal","signatureMoment":"parallax-glide","layers":[{"id":"1","imageUrl":"https://cdn.example/1.png","depth":0}]}}}`,
+		// Unsafe URL
+		`{"slug":"harbour-test","name":"Harbour Test","status":"published","config":{"revealScene":{"version":1,"direction":"Bad url","breakEffect":"paper-part","cameraMove":"pan-horizontal","signatureMoment":"parallax-glide","layers":[{"id":"1","imageUrl":"javascript:alert(1)","depth":0}]}}}`,
+		// Out-of-bounds establishing beat (< 800ms)
+		`{"slug":"harbour-test","name":"Harbour Test","status":"published","config":{"revealScene":{"version":1,"direction":"Too fast","breakEffect":"neon-ignite","cameraMove":"forward-glide","signatureMoment":"staggered-glow","beatDurationsMs":{"establishing":200},"layers":[{"id":"1","imageUrl":"https://cdn.example/1.png","depth":0}]}}}`,
+	}
+	for i, body := range invalidPayloads {
+		badRec := httptest.NewRecorder()
+		h.ServeHTTP(badRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/themes/"+tw.ID, strings.NewReader(body)), "admin-1"))
+		if badRec.Code != http.StatusBadRequest {
+			t.Fatalf("case %d: expected 400 for invalid revealScene, got %d: %s", i, badRec.Code, badRec.Body.String())
+		}
+	}
+
+	// 4. Admin updates Theme World with a valid revealScene
+	validUpdate := `{
+		"slug": "harbour-test",
+		"name": "Harbour Test",
+		"tagline": "Paper harbour test",
+		"status": "published",
+		"config": {
+			"surface": {"deskBg":"#101820","cardBg":"#1b2430","cardBorder":"#334455","textPrimary":"#fff","textMuted":"#ccc","accentColor":"#f59e0b"},
+			"audio": {"kind": "none"},
+			"revealScene": {
+				"version": 1,
+				"direction": "Harbour crossing with a paper-layer skyline.",
+				"durationMs": 4000,
+				"breakEffect": "paper-part",
+				"cameraMove": "pan-horizontal",
+				"signatureMoment": "parallax-glide",
+				"layers": [
+					{"id": "sky", "imageUrl": "https://cdn.example/sky.webp", "depth": 0},
+					{"id": "skyline", "imageUrl": "https://cdn.example/skyline.webp", "depth": 1, "enterFrom": "right"}
+				],
+				"sfxAudioUrl": "https://cdn.example/ferry-horn.mp3"
+			}
+		}
+	}`
+	updRec := httptest.NewRecorder()
+	h.ServeHTTP(updRec, withBearer(httptest.NewRequest(http.MethodPut, "/api/v1/admin/themes/"+tw.ID, strings.NewReader(validUpdate)), "admin-1"))
+	if updRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating theme with valid revealScene, got %d: %s", updRec.Code, updRec.Body.String())
+	}
+
+	// 5. Already-published postcard now picks up live revealScene at read time without mutating host fields
+	afterRec := httptest.NewRecorder()
+	h.ServeHTTP(afterRec, httptest.NewRequest(http.MethodGet, "/api/v1/postcards/"+created.Slug, nil))
+	if afterRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 reading upgraded postcard, got %d", afterRec.Code)
+	}
+	var afterCard store.Postcard
+	decodeEnvelopeData(t, afterRec.Body.Bytes(), &afterCard)
+	if len(afterCard.RevealScene) == 0 {
+		t.Fatalf("expected already-published postcard to receive live revealScene")
+	}
+	if string(afterCard.ContentJSON) != string(beforeCard.ContentJSON) {
+		t.Fatalf("host content mutated: before=%s after=%s", string(beforeCard.ContentJSON), string(afterCard.ContentJSON))
+	}
+	if string(afterCard.ThemeJSON) != string(beforeCard.ThemeJSON) {
+		t.Fatalf("frozen theme snapshot mutated: before=%s after=%s", string(beforeCard.ThemeJSON), string(afterCard.ThemeJSON))
+	}
+}

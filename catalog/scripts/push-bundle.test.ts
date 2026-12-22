@@ -442,4 +442,192 @@ describe("pushBundle", () => {
       .pop();
     expect((lastThemePut?.body as { status: string }).status).toBe("draft");
   });
+
+  it("validates and uploads optional revealScene layers and SFX audio", async () => {
+    const dir = makeTempBundle();
+    mkdirSync(join(dir, "assets", "scene"), { recursive: true });
+    mkdirSync(join(dir, "assets", "audio"), { recursive: true });
+    writeFileSync(join(dir, "assets", "scene", "layer-sky.png"), VALID_PNG);
+    writeFileSync(join(dir, "assets", "scene", "layer-skyline.png"), VALID_PNG);
+    writeFileSync(join(dir, "assets", "audio", "ferry-horn.mp3"), VALID_MP3);
+
+    writeFileSync(
+      join(dir, "bundle.json"),
+      JSON.stringify({
+      schemaVersion: 1,
+      themes: [
+        {
+          slug: "harbour-crossing",
+          name: "Harbour Crossing",
+          tagline: "Paper-layer skyline across Victoria Harbour",
+          status: "published",
+          config: {
+            surface: {
+              deskBg: "#111827",
+              cardBg: "#1b2434",
+              cardBorder: "#3b4c6b",
+              textPrimary: "#f8fafc",
+              textMuted: "#cbd5e1",
+              accentColor: "#f59e0b",
+              isDark: true,
+            },
+            envelope: {
+              bodyBg: "#1e293b",
+              flapBg: "#0f172a",
+              borderColor: "#334155",
+              sealBg: "#d97706",
+              sealText: "#fffbeb",
+            },
+            layoutConfig: {
+              frameShape: "editorial",
+              innerBorder: "double",
+              photoPlacement: "center",
+            },
+            labels: {
+              airMail: "STAR FERRY",
+              correspondence: "HARBOUR MAIL",
+              stampLabel: "HKG",
+            },
+            ambientEffect: { kind: "none" },
+            audio: { kind: "none" },
+            motionMood: "crisp",
+            revealScene: {
+              version: 1,
+              direction: "Harbour crossing with a paper-layer skyline.",
+              durationMs: 4000,
+              breakEffect: "paper-part",
+              cameraMove: "pan-horizontal",
+              signatureMoment: "parallax-glide",
+              layers: [
+                { id: "sky", imagePath: "./assets/scene/layer-sky.png", depth: 0 },
+                {
+                  id: "skyline",
+                  imagePath: "./assets/scene/layer-skyline.png",
+                  depth: 1,
+                  enterFrom: "right",
+                },
+              ],
+              sfxAudioPath: "./assets/audio/ferry-horn.mp3",
+            },
+          },
+        },
+      ],
+    })
+    );
+
+    const validRes = await validateBundle(dir);
+    expect(validRes.valid).toBe(true);
+    expect(validRes.errors).toHaveLength(0);
+
+    // Push uploads both layer PNGs + SFX MP3 and injects public URLs
+    let uploadedSeq = 1;
+    let pushedThemeBody: Record<string, unknown> | undefined;
+    const envelope = (data: unknown, status = 200) =>
+      Response.json(
+        {
+          trace_id: "4bf92f3577b34da6a3ce929d0e0e4736",
+          timestamp: "2026-12-22T00:00:00Z",
+          message: "success",
+          data,
+        },
+        { status }
+      );
+    const mockFetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input));
+      const method = init?.method ?? "GET";
+      if (method === "POST" && url.pathname.startsWith("/api/v1/admin/uploads/")) {
+        return envelope(
+          {
+            url: `https://media.example.com/scene/${uploadedSeq++}.asset`,
+            contentType: "application/octet-stream",
+          },
+          201
+        );
+      }
+      if (method === "GET" && url.pathname === "/api/v1/admin/themes") {
+        return envelope({ themes: [] });
+      }
+      if (method === "POST" && url.pathname === "/api/v1/admin/themes") {
+        pushedThemeBody = JSON.parse(String(init?.body));
+        return envelope({ id: "tw-1", slug: "harbour-crossing" }, 201);
+      }
+      return new Response("Not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const pushed = await pushBundle(
+      dir,
+      { apiUrl: "http://localhost:8080", token: "admin-jwt" },
+      mockFetch
+    );
+    expect(pushed.uploads).toBe(3);
+    expect(pushed.themesCreated).toBe(1);
+    const rs = (pushedThemeBody?.config as { revealScene?: { layers: { imageUrl: string }[]; sfxAudioUrl?: string } })?.revealScene;
+    expect(rs?.layers).toHaveLength(2);
+    expect(rs?.layers[0].imageUrl).toContain("https://media.example.com/scene/");
+    expect(rs?.sfxAudioUrl).toContain("https://media.example.com/scene/");
+
+    // Rejects invalid revealScene (>4 layers + unsafe establishing beat)
+    const badDir = makeTempBundle();
+    writeFileSync(
+      join(badDir, "bundle.json"),
+      JSON.stringify({
+      schemaVersion: 1,
+      themes: [
+        {
+          slug: "bad-scene",
+          name: "Bad Scene",
+          tagline: "Too fast",
+          config: {
+            surface: {
+              deskBg: "#111827",
+              cardBg: "#1b2434",
+              cardBorder: "#3b4c6b",
+              textPrimary: "#f8fafc",
+              textMuted: "#cbd5e1",
+              accentColor: "#f59e0b",
+              isDark: true,
+            },
+            envelope: {
+              bodyBg: "#1e293b",
+              flapBg: "#0f172a",
+              borderColor: "#334155",
+              sealBg: "#d97706",
+              sealText: "#fffbeb",
+            },
+            layoutConfig: {
+              frameShape: "rect",
+              innerBorder: "none",
+              photoPlacement: "center",
+            },
+            labels: {
+              airMail: "AIR",
+              correspondence: "POST",
+              stampLabel: "OK",
+            },
+            ambientEffect: { kind: "none" },
+            audio: { kind: "none" },
+            motionMood: "crisp",
+            revealScene: {
+              version: 1,
+              direction: "Too fast",
+              breakEffect: "neon-ignite",
+              cameraMove: "forward-glide",
+              signatureMoment: "staggered-glow",
+              beatDurationsMs: { establishing: 200 },
+              layers: Array.from({ length: 5 }, (_, idx) => ({
+                id: `l-${idx}`,
+                imageUrl: `https://media.example.com/${idx}.png`,
+                depth: 0,
+              })),
+            },
+          },
+        },
+      ],
+    })
+    );
+    const invalidRes = await validateBundle(badDir);
+    expect(invalidRes.valid).toBe(false);
+    expect(invalidRes.errors.some((e) => e.path.includes("revealScene.layers"))).toBe(true);
+    expect(invalidRes.errors.some((e) => e.path.includes("revealScene.beatDurationsMs"))).toBe(true);
+  });
 });

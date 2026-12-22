@@ -24,6 +24,62 @@ export type AmbientEffectKind =
   | "soft-glow";
 export type ThemeAudioKind = "none" | "spotify" | "uploaded";
 export type MotionMood = "gentle" | "crisp" | "playful";
+export type RevealBreakEffect =
+  | "frost-spread"
+  | "paw-swat"
+  | "paper-part"
+  | "neon-ignite"
+  | "wax-soften";
+export type RevealCameraMove =
+  | "push-through"
+  | "push-then-pan"
+  | "pan-horizontal"
+  | "forward-glide"
+  | "still-drift";
+export type RevealSignatureMoment =
+  | "window-open"
+  | "wipe-across"
+  | "parallax-glide"
+  | "staggered-glow"
+  | "single-drift";
+export type RevealLayerEnterFrom =
+  | "center"
+  | "left"
+  | "right"
+  | "top"
+  | "bottom";
+
+export interface BundleRevealSceneLayer {
+  id: string;
+  imagePath?: string;
+  imageUrl?: string;
+  depth: number;
+  enterFrom?: RevealLayerEnterFrom;
+  opacity?: number;
+  staggerOrder?: number;
+}
+
+export interface BundleRevealSceneConfig {
+  version?: 1;
+  direction: string;
+  durationMs?: number;
+  breakEffect: RevealBreakEffect;
+  cameraMove: RevealCameraMove;
+  signatureMoment: RevealSignatureMoment;
+  backdropColor?: string;
+  leakColor?: string;
+  layers: BundleRevealSceneLayer[];
+  sfxAudioPath?: string;
+  sfxAudioUrl?: string;
+  sfxTitle?: string;
+  beatDurationsMs?: {
+    closeUp?: number;
+    break?: number;
+    crossing?: number;
+    establishing?: number;
+    landing?: number;
+  };
+}
 
 export interface BundleFont {
   slug: string;
@@ -129,6 +185,7 @@ export interface BundleThemeConfig {
   ambientEffect: BundleAmbientEffectConfig;
   audio: BundleThemeAudioConfig;
   motionMood: MotionMood;
+  revealScene?: BundleRevealSceneConfig;
 }
 
 export interface BundleThemeWorld {
@@ -1060,6 +1117,195 @@ export async function validateBundle(bundleDir: string): Promise<ValidationResul
       });
     }
 
+    // Optional theatrical revealScene
+    if (cfg.revealScene !== undefined) {
+      const rs = cfg.revealScene;
+      const rsBase = `${base}.config.revealScene`;
+      const validBreaks = new Set([
+        "frost-spread",
+        "paw-swat",
+        "paper-part",
+        "neon-ignite",
+        "wax-soften",
+      ]);
+      const validCameras = new Set([
+        "push-through",
+        "push-then-pan",
+        "pan-horizontal",
+        "forward-glide",
+        "still-drift",
+      ]);
+      const validMoments = new Set([
+        "window-open",
+        "wipe-across",
+        "parallax-glide",
+        "staggered-glow",
+        "single-drift",
+      ]);
+      const validEnter = new Set(["center", "left", "right", "top", "bottom"]);
+
+      if (!rs || typeof rs !== "object") {
+        errors.push({
+          level: "error",
+          path: rsBase,
+          message: "revealScene must be an object",
+        });
+      } else {
+        if (rs.version !== undefined && rs.version !== 1) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.version`,
+            message: "revealScene.version must be 1",
+          });
+        }
+        if (
+          !rs.direction ||
+          typeof rs.direction !== "string" ||
+          rs.direction.trim().length === 0 ||
+          rs.direction.trim().length > 240
+        ) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.direction`,
+            message: "revealScene.direction is required (max 240 chars)",
+          });
+        }
+        if (!validBreaks.has(rs.breakEffect)) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.breakEffect`,
+            message:
+              "breakEffect must be one of frost-spread, paw-swat, paper-part, neon-ignite, wax-soften",
+          });
+        }
+        if (!validCameras.has(rs.cameraMove)) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.cameraMove`,
+            message:
+              "cameraMove must be one of push-through, push-then-pan, pan-horizontal, forward-glide, still-drift",
+          });
+        }
+        if (!validMoments.has(rs.signatureMoment)) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.signatureMoment`,
+            message:
+              "signatureMoment must be one of window-open, wipe-across, parallax-glide, staggered-glow, single-drift",
+          });
+        }
+        if (
+          rs.durationMs !== undefined &&
+          (typeof rs.durationMs !== "number" ||
+            rs.durationMs < 2400 ||
+            rs.durationMs > 4800)
+        ) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.durationMs`,
+            message: "revealScene.durationMs must be between 2400 and 4800",
+          });
+        }
+        if (rs.beatDurationsMs) {
+          const b = rs.beatDurationsMs;
+          if (
+            (b.closeUp !== undefined && (b.closeUp < 200 || b.closeUp > 3000)) ||
+            (b.break !== undefined && (b.break < 200 || b.break > 3000)) ||
+            (b.crossing !== undefined && (b.crossing < 300 || b.crossing > 3000)) ||
+            (b.establishing !== undefined &&
+              (b.establishing < 800 || b.establishing > 3000)) ||
+            (b.landing !== undefined && (b.landing < 300 || b.landing > 3000))
+          ) {
+            errors.push({
+              level: "error",
+              path: `${rsBase}.beatDurationsMs`,
+              message:
+                "beatDurationsMs values are out of safe pacing bounds (establishing >= 800ms)",
+            });
+          }
+        }
+        if (!Array.isArray(rs.layers) || rs.layers.length < 1 || rs.layers.length > 4) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.layers`,
+            message: "revealScene.layers must contain between 1 and 4 layers",
+          });
+        } else {
+          for (let li = 0; li < rs.layers.length; li++) {
+            const layer = rs.layers[li];
+            const lBase = `${rsBase}.layers[${li}]`;
+            if (!layer.id || !layer.id.trim() || layer.id.trim().length > 64) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.id`,
+                message: "layer id is required (max 64 chars)",
+              });
+            }
+            if (typeof layer.depth !== "number" || layer.depth < 0 || layer.depth > 3) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.depth`,
+                message: "layer depth must be between 0 and 3",
+              });
+            }
+            if (layer.enterFrom && !validEnter.has(layer.enterFrom)) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.enterFrom`,
+                message: "layer enterFrom must be center, left, right, top, or bottom",
+              });
+            }
+            if (
+              layer.opacity !== undefined &&
+              (typeof layer.opacity !== "number" || layer.opacity < 0 || layer.opacity > 1)
+            ) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.opacity`,
+                message: "layer opacity must be between 0 and 1",
+              });
+            }
+            if (!layer.imagePath && !layer.imageUrl) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.imagePath`,
+                message: "layer requires imagePath or imageUrl",
+              });
+            } else if (layer.imagePath) {
+              await validateLocalAsset(
+                bundleDir,
+                layer.imagePath,
+                "image",
+                `${lBase}.imagePath`,
+                errors
+              );
+            } else if (layer.imageUrl && !isValidHttpUrl(layer.imageUrl)) {
+              errors.push({
+                level: "error",
+                path: `${lBase}.imageUrl`,
+                message: "layer imageUrl must be a valid http(s) URL",
+              });
+            }
+          }
+        }
+        if (rs.sfxAudioPath) {
+          await validateLocalAsset(
+            bundleDir,
+            rs.sfxAudioPath,
+            "audio",
+            `${rsBase}.sfxAudioPath`,
+            errors
+          );
+        } else if (rs.sfxAudioUrl && !isValidHttpUrl(rs.sfxAudioUrl)) {
+          errors.push({
+            level: "error",
+            path: `${rsBase}.sfxAudioUrl`,
+            message: "sfxAudioUrl must be a valid http(s) URL",
+          });
+        }
+      }
+    }
+
     // Cross-reference advisory warnings
     if (
       cfg.fontSlug &&
@@ -1623,6 +1869,66 @@ export async function pushBundle(
         }
       }
 
+      let revealScene: Record<string, unknown> | undefined;
+      if (cfg.revealScene) {
+        const rs = cfg.revealScene;
+        const uploadedLayers: Record<string, unknown>[] = [];
+        for (const layer of rs.layers) {
+          let imageUrl = layer.imageUrl ?? "";
+          if (layer.imagePath) {
+            const up = await uploadLocalAsset(
+              fetchImpl,
+              apiBase,
+              token,
+              bundleDir,
+              layer.imagePath,
+              "image"
+            );
+            imageUrl = up.url;
+            summary.uploads++;
+          }
+          uploadedLayers.push({
+            id: layer.id.trim(),
+            imageUrl,
+            depth: layer.depth,
+            ...(layer.enterFrom ? { enterFrom: layer.enterFrom } : {}),
+            ...(layer.opacity !== undefined ? { opacity: layer.opacity } : {}),
+            ...(layer.staggerOrder !== undefined
+              ? { staggerOrder: layer.staggerOrder }
+              : {}),
+          });
+        }
+
+        let sfxAudioUrl = rs.sfxAudioUrl;
+        if (rs.sfxAudioPath) {
+          const up = await uploadLocalAsset(
+            fetchImpl,
+            apiBase,
+            token,
+            bundleDir,
+            rs.sfxAudioPath,
+            "audio"
+          );
+          sfxAudioUrl = up.url;
+          summary.uploads++;
+        }
+
+        revealScene = {
+          version: 1,
+          direction: rs.direction.trim(),
+          ...(rs.durationMs !== undefined ? { durationMs: rs.durationMs } : {}),
+          breakEffect: rs.breakEffect,
+          cameraMove: rs.cameraMove,
+          signatureMoment: rs.signatureMoment,
+          ...(rs.backdropColor ? { backdropColor: rs.backdropColor } : {}),
+          ...(rs.leakColor ? { leakColor: rs.leakColor } : {}),
+          layers: uploadedLayers,
+          ...(sfxAudioUrl ? { sfxAudioUrl } : {}),
+          ...(rs.sfxTitle ? { sfxTitle: rs.sfxTitle } : {}),
+          ...(rs.beatDurationsMs ? { beatDurationsMs: rs.beatDurationsMs } : {}),
+        };
+      }
+
       const themePayload = {
         slug: t.slug.trim().toLowerCase(),
         name: t.name.trim(),
@@ -1639,6 +1945,7 @@ export async function pushBundle(
           ambientEffect,
           audio,
           motionMood: cfg.motionMood,
+          ...(revealScene ? { revealScene } : {}),
         },
       };
 

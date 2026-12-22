@@ -509,6 +509,18 @@ func (s *Store) GetThemeWorldByID(ctx context.Context, id string) (*ThemeWorld, 
 	return scanThemeWorldRow(row)
 }
 
+func (s *Store) GetThemeWorldBySlug(ctx context.Context, slug string) (_ *ThemeWorld, retErr error) {
+	ctx, span := startDBSpan(ctx, "GetThemeWorldBySlug")
+	defer func() { endDBSpan(span, retErr) }()
+	row := s.db.QueryRowContext(
+		ctx,
+		`SELECT id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at
+		 FROM theme_worlds WHERE slug = $1`,
+		slug,
+	)
+	return scanThemeWorldRow(row)
+}
+
 func (s *Store) ListThemeWorlds(ctx context.Context, publishedOnly bool) (_ []ThemeWorld, retErr error) {
 	ctx, span := startDBSpan(ctx, "ListThemeWorlds")
 	defer func() { endDBSpan(span, retErr) }()

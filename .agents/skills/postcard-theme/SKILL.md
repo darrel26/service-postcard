@@ -135,12 +135,29 @@ Write `catalog/bundles/<slug>/bundle.json`:
         "audio": {
           "kind": "none"
         },
-        "motionMood": "crisp"
+        "motionMood": "crisp",
+        "revealScene": {
+          "version": 1,
+          "direction": "One-sentence directed scene distinct from existing worlds.",
+          "durationMs": 4000,
+          "breakEffect": "frost-spread | paw-swat | paper-part | neon-ignite | wax-soften",
+          "cameraMove": "push-through | push-then-pan | pan-horizontal | forward-glide | still-drift",
+          "signatureMoment": "window-open | wipe-across | parallax-glide | staggered-glow | single-drift",
+          "layers": [
+            { "id": "backdrop", "imagePath": "./assets/scene/backdrop.webp", "depth": 0, "enterFrom": "center" }
+          ],
+          "sfxAudioPath": "./assets/audio/reveal-sfx.mp3"
+        }
       }
     }
   ]
 }
 ```
+
+> **Theatrical Reveal Rules (optional `config.revealScene`):**
+> - Define one distinct idea in a sentence (`direction`), one `cameraMove`, one `breakEffect`, one `signatureMoment`, 1–4 art layers (`./assets/scene/...`, PNG/WebP <= 5 MB), and an optional reveal SFX (`./assets/audio/...`, MP3/OGG/M4A <= 5 MB).
+> - Never exceed 4 layers or 3 flashes/second (`beatDurationsMs.establishing >= 800`, `durationMs` 2400–4800).
+> - Only include `revealScene` when supplied/licensed art assets exist; omit it to fall back cleanly to the standard envelope reveal rather than inventing placeholders.
 
 ## Validate & Push
 
