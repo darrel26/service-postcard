@@ -36,8 +36,8 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
 
       - name: Vet
         working-directory: api
@@ -75,6 +75,6 @@ jobs:
         working-directory: web
         env:
           NEXT_TELEMETRY_DISABLED: "1"
-          NEXT_PUBLIC_API_BASE_URL: same-origin
+          NEXT_PUBLIC_BACKEND_URL: same-origin
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
         run: bun run build

@@ -1,3 +1,14 @@
+# MANAGED FILE: generated from service-template. Edit service-template/.github/workflows/deploy.yml
+# and run `service-template/scripts/sync.sh <repo>`; do not edit per-repo copies.
+#
+# Config model (see service-template/README.md):
+#   Infisical  -> secrets only, folders /backend and /frontend
+#   GitHub environment `production` variables -> non-secret config ("ConfigMap")
+#       SITE_URL, FRONTEND_ENV, FRONTEND_BUILD_ARGS, BACKEND_ENV, SMOKE_PATHS, *_MEM_LIMIT, *_CPUS,
+#       INFISICAL_IDENTITY_ID, INFISICAL_PROJECT_SLUG, INFISICAL_ENV_SLUG, INFISICAL_DOMAIN
+#   Deploy access -> no stored credential. GitHub OIDC -> Tailscale workload identity federation (per repo)
+#       -> Tailscale SSH as Linux user deploy-<service> -> sudo service-deploy on the VPS.
+#       Variables: TS_CLIENT_ID, TS_AUDIENCE, VPS_HOST. Guide: service-template/docs/deploy-access.md
 name: Build & Deploy to VPS
 
 on:
@@ -14,9 +25,58 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  SERVICE_NAME: ${{ github.event.repository.name }}
+
 jobs:
-  build-api:
-    name: Build & Push API Image (GHCR)
+  build-backend:
+    name: Build & Push Backend Image (GHCR)
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Compute image metadata
+        id: meta
+        env:
+          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          echo "prefix=ghcr.io/${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${DEPLOY_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push backend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.prefix }}/${{ env.SERVICE_NAME }}-backend:${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.prefix }}/${{ env.SERVICE_NAME }}-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+  build-frontend:
+    name: Build & Push Frontend Image (GHCR)
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -51,85 +111,27 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push API image
+      # Build-time public config (e.g. NEXT_PUBLIC_*) comes from the FRONTEND_BUILD_ARGS variable,
+      # one KEY=VALUE per line. SITE_URL is always passed. No secrets belong in build args.
+      - name: Build and push frontend image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
-          context: ./api
-          file: ./api/Dockerfile
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ${{ steps.meta.outputs.prefix }}/service-postcard-api:${{ steps.meta.outputs.sha_tag }}
-            ${{ steps.meta.outputs.prefix }}/service-postcard-api:latest
-          cache-from: type=gha,scope=api
-          cache-to: type=gha,mode=max,scope=api
-
-  build-web:
-    name: Build & Push Web Image (GHCR)
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push')
-    runs-on: ubuntu-latest
-    environment: production
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-
-      - name: Compute image metadata
-        id: meta
-        env:
-          DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-        run: |
-          OWNER_LOWER="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
-          echo "prefix=ghcr.io/${OWNER_LOWER}" >> "$GITHUB_OUTPUT"
-          echo "sha_tag=${DEPLOY_SHA::12}" >> "$GITHUB_OUTPUT"
-
-      - name: Fetch Web build-time config from Infisical
-        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
-        with:
-          method: "oidc"
-          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
-          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
-          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          secret-path: "/web"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          export-type: "env"
-
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build and push Web image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
-        with:
-          context: ./web
-          file: ./web/Dockerfile
+          context: ./frontend
+          file: ./frontend/Dockerfile
           platforms: linux/amd64
           push: true
           build-args: |
-            NEXT_PUBLIC_API_BASE_URL=same-origin
-            NEXT_PUBLIC_SITE_URL=${{ env.NEXT_PUBLIC_SITE_URL }}
-            NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=${{ env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-            NEXT_PUBLIC_CLERK_PROXY_URL=${{ env.NEXT_PUBLIC_CLERK_PROXY_URL }}
+            SITE_URL=${{ vars.SITE_URL }}
+            ${{ vars.FRONTEND_BUILD_ARGS }}
           tags: |
-            ${{ steps.meta.outputs.prefix }}/service-postcard-web:${{ steps.meta.outputs.sha_tag }}
-            ${{ steps.meta.outputs.prefix }}/service-postcard-web:latest
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+            ${{ steps.meta.outputs.prefix }}/${{ env.SERVICE_NAME }}-frontend:${{ steps.meta.outputs.sha_tag }}
+            ${{ steps.meta.outputs.prefix }}/${{ env.SERVICE_NAME }}-frontend:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
 
   deploy:
     name: Deploy to Lighthouse VPS (via Tailscale)
-    needs: [build-api, build-web]
+    needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
     environment: production
     permissions:
@@ -140,131 +142,126 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
 
-      - name: Export API secrets from Infisical
+      - name: Export backend secrets from Infisical
         uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
         with:
           method: "oidc"
           identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          secret-path: "/api"
+          secret-path: "/backend"
           domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
           export-type: "file"
-          file-output-path: "/.env.api"
+          file-output-path: "/.env.backend.secrets"
 
-      - name: Export Web secrets from Infisical
+      - name: Export frontend secrets from Infisical
         uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
         with:
           method: "oidc"
           identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
           project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
           env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          secret-path: "/web"
+          secret-path: "/frontend"
           domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
           export-type: "file"
-          file-output-path: "/.env.web"
+          file-output-path: "/.env.frontend.secrets"
 
-      - name: Connect to Tailscale
-        uses: tailscale/github-action@6cae46e2d796f265265cfcf628b72a32b4d7cade # v3
+      # No stored deploy credential. The job proves its identity with GitHub's OIDC token:
+      #   1. Tailscale workload identity federation -> short-lived node on the tailnet, tagged tag:ci-<service>
+      #   2. Tailscale SSH (ACL-controlled) -> Linux user deploy-<service> on the VPS, no SSH key
+      #   3. sudo -> /usr/local/sbin/service-deploy, which validates the compose file and deploys
+      # Setup: service-template/docs/deploy-access.md
+      - name: Connect to Tailscale (workload identity, no secret)
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
-          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
-          oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
-          tags: tag:ci
-
-      - name: Configure SSH key
-        env:
-          SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_KEY }}
-          SSH_KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
-        run: |
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          if [ -n "$SSH_KNOWN_HOSTS" ]; then
-            printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-            chmod 644 ~/.ssh/known_hosts
-          fi
+          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci-${{ env.SERVICE_NAME }}
 
       - name: Sync compose manifest, runtime env files, and deploy containers
-        id: sync
         env:
-          VPS_HOST: ${{ secrets.VPS_TAILSCALE_HOST }}
-          VPS_USER: ${{ secrets.VPS_SSH_USER }}
+          VPS_HOST: ${{ vars.VPS_HOST }}
+          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
+          TS_AUDIENCE: ${{ vars.TS_AUDIENCE }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GHCR_USER: ${{ github.actor }}
-          IMAGE_TAG: ${{ needs.build-api.outputs.image_tag }}
-          IMAGE_PREFIX: ${{ needs.build-api.outputs.image_prefix }}
+          IMAGE_TAG: ${{ needs.build-frontend.outputs.image_tag }}
+          IMAGE_PREFIX: ${{ needs.build-frontend.outputs.image_prefix }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          FRONTEND_ENV: ${{ vars.FRONTEND_ENV }}
+          BACKEND_ENV: ${{ vars.BACKEND_ENV }}
+          FRONTEND_MEM_LIMIT: ${{ vars.FRONTEND_MEM_LIMIT }}
+          FRONTEND_CPUS: ${{ vars.FRONTEND_CPUS }}
+          BACKEND_MEM_LIMIT: ${{ vars.BACKEND_MEM_LIMIT }}
+          BACKEND_CPUS: ${{ vars.BACKEND_CPUS }}
         run: |
           set -euo pipefail
-          trap 'rm -f .env.api .env.web' EXIT
+          OUT="$(mktemp -d)"
+          trap 'rm -rf "$OUT"; rm -f .env.backend.secrets .env.frontend.secrets' EXIT
 
-          chmod 600 .env.api .env.web
+          [ -n "${SITE_URL}" ] || { echo "SITE_URL variable is not set in the production environment" >&2; exit 1; }
+          [ -n "${VPS_HOST}" ] || { echo "VPS_HOST variable is not set in the production environment" >&2; exit 1; }
+          [ -n "${TS_CLIENT_ID}" ] && [ -n "${TS_AUDIENCE}" ] || { echo "TS_CLIENT_ID / TS_AUDIENCE variables are not set" >&2; exit 1; }
 
-          # Extract public site URL for smoke checks (strip optional surrounding quotes)
-          PUBLIC_URL="$(grep -E '^NEXT_PUBLIC_SITE_URL=' .env.web | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//")"
-          echo "public_url=${PUBLIC_URL%/}" >> "$GITHUB_OUTPUT"
+          # Runtime env per tier = Infisical secrets + GitHub variables (ConfigMap) + SITE_URL.
+          # Later keys win in docker compose env_file.
+          touch .env.frontend.secrets
+          touch .env.backend.secrets
+          { cat .env.frontend.secrets; printf '\n%s\nSITE_URL=%s\n' "${FRONTEND_ENV}" "${SITE_URL%/}"; } > "$OUT/.env.frontend"
+          { cat .env.backend.secrets;  printf '\n%s\nSITE_URL=%s\n' "${BACKEND_ENV}"  "${SITE_URL%/}"; } > "$OUT/.env.backend"
 
-          SSH_OPTS="-i ~/.ssh/deploy_key -o BatchMode=yes"
-          if [ -s ~/.ssh/known_hosts ]; then
-            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=yes"
-          else
-            SSH_OPTS="$SSH_OPTS -o StrictHostKeyChecking=accept-new"
-          fi
+          # Compose interpolation file (non-secret). The VPS wrapper accepts only these keys.
+          {
+            echo "SERVICE_NAME=${SERVICE_NAME}"
+            echo "GHCR_IMAGE_PREFIX=${IMAGE_PREFIX}"
+            echo "IMAGE_TAG=${IMAGE_TAG}"
+            echo "FRONTEND_MEM_LIMIT=${FRONTEND_MEM_LIMIT:-256m}"
+            echo "FRONTEND_CPUS=${FRONTEND_CPUS:-0.50}"
+            echo "BACKEND_MEM_LIMIT=${BACKEND_MEM_LIMIT:-256m}"
+            echo "BACKEND_CPUS=${BACKEND_CPUS:-0.75}"
+          } > "$OUT/.env"
+          cp deploy/compose.prod.yaml "$OUT/compose.prod.yaml"
+          FILES=".env .env.frontend compose.prod.yaml"
+          FILES="$FILES .env.backend"
+          chmod 600 "$OUT"/.env*
 
-          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" "mkdir -p /opt/service-postcard"
-          scp $SSH_OPTS deploy/compose.prod.yaml .env.api .env.web \
-            "${VPS_USER}@${VPS_HOST}:/opt/service-postcard/"
+          # Tailscale SSH authenticates the node by its tailnet identity; no key is offered. The peer is
+          # already authenticated by WireGuard, so the SSH host key is trusted on first use.
+          REMOTE_USER="deploy-${SERVICE_NAME#service-}"
+          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new
+               -o UserKnownHostsFile="$OUT/known_hosts" -o PasswordAuthentication=no "${REMOTE_USER}@${VPS_HOST}")
 
-          printf '%s\n' "$GHCR_TOKEN" | ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
-            "docker login ghcr.io -u '${GHCR_USER}' --password-stdin"
-
-          ssh $SSH_OPTS "${VPS_USER}@${VPS_HOST}" \
-            "IMAGE_PREFIX='${IMAGE_PREFIX}' IMAGE_TAG='${IMAGE_TAG}' bash -s" <<'EOF'
-          set -euo pipefail
-          cd /opt/service-postcard
-          chmod 600 .env.api .env.web
-          docker network inspect edge >/dev/null 2>&1 || docker network create edge
-          GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
-            docker compose -f compose.prod.yaml pull
-          GHCR_IMAGE_PREFIX="$IMAGE_PREFIX" IMAGE_TAG="$IMAGE_TAG" \
-            docker compose -f compose.prod.yaml up -d --remove-orphans
-
-          # Verify internal container readiness (/readyz via Docker HEALTHCHECK)
-          for i in $(seq 1 30); do
-            STATUS="$(docker inspect --format='{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' postcard-api)"
-            if [ "$STATUS" = "healthy" ]; then
-              echo "postcard-api internal readiness probe is healthy"
-              break
-            fi
-            if [ "$STATUS" = "unhealthy" ] || [ "$i" -eq 30 ]; then
-              echo "postcard-api readiness check failed (status: ${STATUS})" >&2
-              docker logs --tail 50 postcard-api >&2 || true
-              exit 1
-            fi
-            sleep 2
+          for i in 1 2 3 4 5; do
+            "${SSH[@]}" true && break
+            [ "$i" -lt 5 ] || { echo "cannot SSH to ${VPS_HOST} as ${REMOTE_USER}; check the Tailscale ACL" >&2; exit 1; }
+            sleep 5
           done
 
-          docker image prune -f
-          EOF
+          # shellcheck disable=SC2086
+          tar -C "$OUT" -cf - $FILES | "${SSH[@]}" "tar -xf - -C /opt/${SERVICE_NAME} --no-same-permissions"
+
+          # The GHCR token goes over stdin (never argv). The wrapper validates, deploys, and waits for health.
+          printf '%s\n' "$GHCR_TOKEN" | "${SSH[@]}" "sudo -n /usr/local/sbin/service-deploy"
 
       - name: Live HTTPS smoke checks
         env:
-          PUBLIC_URL: ${{ steps.sync.outputs.public_url }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          SMOKE_PATHS: ${{ vars.SMOKE_PATHS }}
         run: |
           set -euo pipefail
-          if [ -z "$PUBLIC_URL" ]; then
-            echo "NEXT_PUBLIC_SITE_URL is missing from Infisical /web secrets" >&2
-            exit 1
-          fi
+          PUBLIC_URL="${SITE_URL%/}"
           for i in $(seq 1 15); do
             if curl -fsS "${PUBLIC_URL}/healthz" | grep -q '"status":"ok"'; then
               break
             fi
             if [ "$i" -eq 15 ]; then
-              echo "Healthcheck did not pass after 15 attempts" >&2
+              echo "Healthcheck did not pass after 15 attempts against ${PUBLIC_URL}/healthz" >&2
               exit 1
             fi
             sleep 2
           done
-          curl -fsS "${PUBLIC_URL}/api/v1/catalog" >/dev/null
+          # Optional extra paths (one per line) that must return 2xx, e.g. /api/v1/catalog
+          while IFS= read -r p; do
+            [ -n "$p" ] || continue
+            curl -fsS "${PUBLIC_URL}${p}" >/dev/null
+          done <<< "${SMOKE_PATHS:-}"
           echo "Smoke checks passed against ${PUBLIC_URL}"

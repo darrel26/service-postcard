@@ -31,7 +31,7 @@ type TracerServer struct {
 func InitTracer(ctx context.Context, cfg TracerConfig) (*TracerServer, error) {
 	serviceName := cfg.ServiceName
 	if serviceName == "" {
-		serviceName = "service-postcard-api"
+		serviceName = "service-postcard-backend"
 	}
 
 	res, err := resource.New(ctx,

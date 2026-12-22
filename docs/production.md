@@ -1,6 +1,6 @@
 # Production Deployment Guide
 
-Deploy `service-postcard` (`web/` + `api/`) onto a **single multi-app VPS** (Tencent Cloud Lighthouse, Debian 13.2, 2 vCPU / 2 GB RAM / 40 GB SSD) using **Docker Compose + shared Caddy Ingress + DuckDNS + Tailscale + GitHub Actions (GHCR)**. All container images and routing patterns are **Kubernetes (`k3s`)-ready** for a clean future migration.
+Deploy `service-postcard` (`frontend/` + `backend/`) onto a **single multi-app VPS** (Tencent Cloud Lighthouse, Debian 13.2, 2 vCPU / 2 GB RAM / 40 GB SSD) using **Docker Compose + shared Caddy Ingress + DuckDNS + Tailscale + GitHub Actions (GHCR)**. All container images and routing patterns are **Kubernetes (`k3s`)-ready** for a clean future migration.
 
 Complete the Clerk and Supabase prerequisites in [Setup & Configuration](./setup.md) first.
 
@@ -14,16 +14,16 @@ Complete the Clerk and Supabase prerequisites in [Setup & Configuration](./setup
                                 │         │
                                 │         ▼
                                 │  /opt/infra (Shared Caddy, ~20 MB RAM, net: `edge`)
-                                │    /api/*, /healthz ──▶ postcard-api:8080 (Go 1.26 distroless)
-                                │    /*               ──▶ postcard-web:3000 (Next 15 + Bun distroless)
+                                │    /api/*, /healthz ──▶ service-postcard-backend:8080 (Go 1.26 distroless)
+                                │    /*               ──▶ service-postcard-frontend:3000 (Next 15 + Bun distroless)
                                 │                              │
-                                │                    SSR (internal net: http://api:8080)
+                                │                    SSR (internal net: http://backend:8080)
                                 │                              ▼
                                 │                  Supabase PostgreSQL (:6543) & Storage
 ```
 
 - **Zero exposed app ports**: Only Caddy binds `:80`/`:443`; `api` and `web` stay on private Docker networks.
-- **Same-origin FE + BE**: `web/` is built with `NEXT_PUBLIC_API_BASE_URL=same-origin` (browser calls `/api/v1/...`; SSR calls `http://api:8080`), eliminating CORS overhead. *(For full custom-domain migration steps including Clerk & OAuth cutover, see [Troubleshooting §5A](./troubleshooting.md#5a-duckdns--real-custom-domain-removing-__clerk-proxy).)*
+- **Same-origin FE + BE**: `frontend/` is built with `NEXT_PUBLIC_BACKEND_URL=same-origin` (browser calls `/api/v1/...`; SSR calls `http://backend:8080`), eliminating CORS overhead. *(For full custom-domain migration steps including Clerk & OAuth cutover, see [Troubleshooting §5A](./troubleshooting.md#5a-duckdns--real-custom-domain-removing-__clerk-proxy).)*
 - **Zero on-VPS builds**: GitHub Actions builds and pushes multi-stage distroless images (`~15–20 MB` API, `~80–110 MB` Web) to GHCR.
 
 ---
@@ -37,24 +37,8 @@ Complete the Clerk and Supabase prerequisites in [Setup & Configuration](./setup
    dig +short postcard.<your_name>.duckdns.org
    ```
 
-### B. Tailscale OAuth (for GitHub Actions Deploy)
-1. In [Tailscale Admin → Access Controls](https://login.tailscale.com/admin/acls), define `tag:ci` and save:
-   ```json
-   "tagOwners": {
-     "tag:ci": ["autogroup:admin"]
-   }
-   ```
-2. Open [Settings → Trust credentials → OAuth](https://login.tailscale.com/admin/settings/oauth) → **Generate OAuth client**:
-   - **Scope**: `Keys → Auth Keys: Write` (`auth_keys`)
-   - **Tag**: `tag:ci`
-   - Save **Client ID** (`TS_OAUTH_CLIENT_ID`) and **Client Secret** (`TS_OAUTH_SECRET`).
-
-### C. Deploy SSH Keypair (Run on Local Machine)
-```bash
-ssh-keygen -t ed25519 -C "github-actions-deploy" -f ~/.ssh/lighthouse_deploy -N ""
-```
-- **Public key** (`~/.ssh/lighthouse_deploy.pub`) → goes on the **VPS** (`/home/deploy/.ssh/authorized_keys`).
-- **Private key** (`~/.ssh/lighthouse_deploy`) → goes into **GitHub Secret** `VPS_SSH_KEY`.
+### B. Tailscale access for GitHub Actions (no stored secret)
+Deploys use a per-repo Tailscale **federated identity** (GitHub OIDC) and Tailscale SSH. There is no OAuth secret and no SSH key to create. Follow [`../../service-template/docs/deploy-access.md`](../../service-template/docs/deploy-access.md) steps 1 to 4 for this service (`tag:ci-service-postcard`, user `deploy-postcard`, GitHub variables `TS_CLIENT_ID`, `TS_AUDIENCE`, `VPS_HOST`).
 
 ---
 
@@ -83,26 +67,28 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
 apt-get update && apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 ```
 
-### C. Create `deploy` User & Install Public SSH Key
+### C. Create the admin user and the service deploy user
 ```bash
-useradd -m -s /bin/bash -G docker deploy
-mkdir -p /opt/infra /opt/service-postcard /home/deploy/.ssh
-echo 'PASTE_LIGHTHOUSE_DEPLOY_PUB_KEY_HERE' > /home/deploy/.ssh/authorized_keys
-chmod 700 /home/deploy/.ssh && chmod 600 /home/deploy/.ssh/authorized_keys
-chown -R deploy:deploy /opt/infra /opt/service-postcard /home/deploy/.ssh
+useradd -m -s /bin/bash -G docker admin        # your own admin account (Docker access for /opt/infra only)
+mkdir -p /opt/infra
+chown -R admin:admin /opt/infra
+# Install the wrapper once, then the service's deploy user (copy service-template/vps/ to the VPS first):
+sudo ./bootstrap.sh <github-owner>
+sudo ./add-service.sh service-postcard
 ```
+Add your own SSH public key to `/home/admin/.ssh/authorized_keys` (or rely on Tailscale SSH, see D). `deploy-postcard` has no Docker access; CI deploys through `sudo /usr/local/sbin/service-deploy`.
 
 ### D. Install Tailscale & Close Public Port 22
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
-tailscale up
-tailscale ip -4   # Save this 100.x.y.z IP as VPS_TAILSCALE_HOST
+tailscale up --ssh --advertise-tags=tag:vps
+tailscale ip -4   # Save this 100.x.y.z IP (or the MagicDNS name) as the GitHub variable VPS_HOST
 ```
-> **Note:** Keep Tailscale's built-in SSH off (`tailscale set --ssh=false` if previously enabled) so standard `sshd` authenticates `VPS_SSH_KEY` against `/home/deploy/.ssh/authorized_keys` over the encrypted Tailscale tunnel. Also open **Tailscale Admin → Machines → your VPS → `...` → Disable key expiry** so the VPS doesn't drop off your tailnet after 180 days.
+> **Note:** Tailscale SSH must be **on** (`--ssh`); CI logs in through it. Make sure the ACL has your own admin `ssh` rule first (see `service-template/vps/tailscale-acl.example.hujson`). Tagged nodes do not expire their key by default.
 
 1. From your **local machine** (connected to Tailscale), verify login before touching the firewall:
    ```bash
-   ssh -i ~/.ssh/lighthouse_deploy deploy@<VPS_TAILSCALE_HOST>
+   ssh admin@<VPS_HOST>
    ```
 2. In **Tencent Cloud Lighthouse Console → Firewall**, keep **only** `TCP 80`, `TCP 443`, `UDP 443`, and **delete `TCP 22`**.
 
@@ -110,8 +96,8 @@ tailscale ip -4   # Save this 100.x.y.z IP as VPS_TAILSCALE_HOST
 From your **local machine** (over Tailscale), the fastest and safest way to bootstrap `/opt/infra` on DuckDNS is the automated script [`deploy/infra/setup-clerk-proxy.sh`](../deploy/infra/setup-clerk-proxy.sh). It automatically binds Caddy to the VPS's primary non-Tailscale IPv4 (avoiding port `:443` conflicts with Tailscale Serve), configures `/__clerk*` on both the app subdomain and Clerk Primary domain when they differ, validates the `Caddyfile`, and smoke-checks JWKS:
 
 ```bash
-scp -i ~/.ssh/lighthouse_deploy deploy/infra/setup-clerk-proxy.sh deploy@<VPS_TAILSCALE_HOST>:/tmp/setup-clerk-proxy.sh
-ssh -i ~/.ssh/lighthouse_deploy deploy@<VPS_TAILSCALE_HOST> "bash /tmp/setup-clerk-proxy.sh && rm -f /tmp/setup-clerk-proxy.sh"
+scp deploy/infra/setup-clerk-proxy.sh admin@<VPS_HOST>:/tmp/setup-clerk-proxy.sh
+ssh admin@<VPS_HOST> "bash /tmp/setup-clerk-proxy.sh && rm -f /tmp/setup-clerk-proxy.sh"
 ```
 
 *(Manual alternative: copy `deploy/infra/compose.yaml`, `Caddyfile.example`, and `.env.example` into `/opt/infra`, bind ports to your non-Tailscale IPv4 if Tailscale Serve is enabled, set `chmod 600 /opt/infra/.env`, run `docker network create edge`, and `docker compose up -d`.)*
@@ -124,9 +110,10 @@ DuckDNS does not support `CNAME` records or sub-subdomain `TXT` records, so Cadd
    ```
 2. In **Clerk Dashboard (Production) → Configure → Domains → Frontend API**, choose **Set proxy configuration** and enter:
    `https://<clerk-primary-domain>/__clerk`
-3. In Infisical `prod`:
-   - `/web`: set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (`pk_live_...`), `CLERK_SECRET_KEY` (`sk_live_...`), and `NEXT_PUBLIC_CLERK_PROXY_URL=https://<clerk-primary-domain>/__clerk`. *(Note: `NEXT_PUBLIC_*` values are baked at Docker build time — trigger `deploy.yml` after changing them.)*
-   - `/api`: set `CLERK_JWKS_URL=https://<clerk-primary-domain>/__clerk/.well-known/jwks.json` and `CLERK_ISSUER=https://<clerk-primary-domain>/__clerk`.
+3. Set the Clerk values (see section 4 for where each kind of value lives):
+   - GitHub variable `FRONTEND_BUILD_ARGS` (build-time, public): add `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_live_...` and `NEXT_PUBLIC_CLERK_PROXY_URL=https://<clerk-primary-domain>/__clerk`. *(`NEXT_PUBLIC_*` values are baked at Docker build time, so trigger `deploy.yml` after changing them.)*
+   - Infisical `/frontend` (secret): `CLERK_SECRET_KEY` (`sk_live_...`).
+   - GitHub variable `BACKEND_ENV` (non-secret): `CLERK_JWKS_URL=https://<clerk-primary-domain>/__clerk/.well-known/jwks.json` and `CLERK_ISSUER=https://<clerk-primary-domain>/__clerk`.
 4. **Google OAuth (Production):** Clerk Production requires your own Google OAuth Client ID & Secret (shared dev credentials are disabled). Configure a Web OAuth client in Google Cloud Console with Authorized redirect URI `https://<clerk-primary-domain>/__clerk/v1/oauth_callback` and enable **Use custom credentials** in Clerk → **SSO connections → Google**.
 
 > **Troubleshooting:** Hit a `:443` bind conflict, `Error 400: Missing required parameter: client_id`, or unverified `_dmarc`/`clk*` DNS records? See the [Infrastructure Troubleshooting & Migration Runbook](./troubleshooting.md).
@@ -137,12 +124,22 @@ DuckDNS does not support `CNAME` records or sub-subdomain `TXT` records, so Cadd
 
 Workflows (triggered on **`master`**):
 - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) — Runs `go vet`, `go test -race` (with Postgres service), `bun test`, and `bun run build` on PRs and pushes to `master`. Cancels stale in-progress runs per ref.
-- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — Triggered automatically only after **`CI` succeeds** on a push to `master` (or manually via `workflow_dispatch`). Builds & pushes `api` + `web` images in parallel to GHCR (`<sha>` and `latest`), fetches `/api` and `/web` secrets from **Infisical via GitHub OIDC** (no Infisical credentials stored in GitHub), connects via Tailscale, ensures the `edge` Docker network exists, syncs `compose.prod.yaml` + `.env.api` + `.env.web` (`chmod 600`), restarts containers, verifies `postcard-api` reaches Docker `healthy` status via the internal `/readyz` probe, prunes old images, and smoke-checks public `/healthz` + `/api/v1/catalog`.
+- [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml) — *Managed file, generated from `../service-template` (`service-template/scripts/sync.sh`).* Triggered automatically only after **`CI` succeeds** on a push to `master` (or manually via `workflow_dispatch`). Builds and pushes `service-postcard-backend` and `service-postcard-frontend` images to GHCR (`<sha>` and `latest`), exports secrets from **Infisical via GitHub OIDC** (no Infisical credentials stored in GitHub), merges them with the GitHub-variable config into `.env.backend` / `.env.frontend`, joins the tailnet with a short-lived node (GitHub OIDC, no stored secret), logs in over Tailscale SSH as `deploy-postcard`, uploads `compose.prod.yaml` and the env files (`chmod 600`), then `sudo service-deploy` validates them and restarts containers, waits for each container's Docker `healthy` status, prunes old images, and smoke-checks public `/healthz` plus `SMOKE_PATHS`.
+
+### Where configuration lives
+
+| Kind | Store | Examples |
+| --- | --- | --- |
+| Secrets | Infisical `prod`, folders `/backend` and `/frontend` | `DATABASE_URL`, `SUPABASE_SECRET_KEY`, `CLERK_SECRET_KEY` |
+| Non-secret config (the "ConfigMap") | GitHub `production` environment **variables** | `SITE_URL`, `BACKEND_ENV`, `FRONTEND_ENV`, `FRONTEND_BUILD_ARGS`, `SMOKE_PATHS` |
+| Deploy access | nothing stored: Tailscale federated identity + Tailscale SSH | GitHub variables `TS_CLIENT_ID`, `TS_AUDIENCE`, `VPS_HOST`; see [`../../service-template/docs/deploy-access.md`](../../service-template/docs/deploy-access.md). No GitHub secrets. |
+
+`BACKEND_ENV`, `FRONTEND_ENV` and `FRONTEND_BUILD_ARGS` hold dotenv text (one `KEY=VALUE` per line).
 
 ### A. Infisical Setup (One-Time)
 1. Create a project in [Infisical](https://app.infisical.com) with a **`prod`** environment and two folders:
-   - **`/api`** — `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), plus optional observability vars (`LOG_LEVEL`, `OTEL_ENABLED`, `OTEL_LOG_ENABLED`, `OTEL_EXPORTER_OTLP_ENDPOINT`). All values are interpolated into `/app/etc/conf.yaml` via `${VAR}` / `${VAR:-default}` placeholders.
-   - **`/web`** — `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `NEXT_PUBLIC_CLERK_PROXY_URL` *(when proxying Clerk via Caddy `/__clerk`)*, plus any future frontend secrets.
+   - **`/backend`** — `DATABASE_URL`, `SUPABASE_SECRET_KEY`.
+   - **`/frontend`** — `CLERK_SECRET_KEY`, plus any future frontend secrets.
 2. Under **Access Control → Machine Identities**, create an identity (e.g., `service-postcard-deploy`):
    - Add **OIDC Auth** with:
      - **OIDC Discovery URL / Issuer:** `https://token.actions.githubusercontent.com`
@@ -153,22 +150,22 @@ Workflows (triggered on **`master`**):
 3. Copy the **Machine Identity ID** and **Project Slug** (both are public identifiers, not secrets).
 
 ### B. GitHub `production` Environment Variables & Secrets
-Configure only CI/VPS plumbing in **Settings → Environments → `production`** — all application runtime secrets live in Infisical:
+Configure in **Settings → Environments → `production`**:
 
 | Name | Secret / Var | Value |
 | --- | --- | --- |
+| `SITE_URL` | Var | Public HTTPS origin, no trailing slash (`https://postcard.<your_name>.duckdns.org`) |
+| `BACKEND_ENV` | Var | `SUPABASE_URL`, `SUPABASE_STORAGE_BUCKET`, `SUPABASE_PUBLIC_BASE_URL` *(optional)*, `CLERK_JWKS_URL`, `CLERK_ISSUER`, `CORS_ALLOWED_ORIGINS`, `CLERK_AUTHORIZED_PARTIES`, `TRUSTED_PROXIES` (`172.16.0.0/12`), `UPLOAD_RATE_LIMIT_PER_MIN` (`10`), `RSVP_RATE_LIMIT_PER_MIN` (`20`), and optional `LOG_LEVEL`, `OTEL_*`. All values are interpolated into `/app/etc/conf.yaml` via `${VAR}` / `${VAR:-default}`. |
+| `FRONTEND_ENV` *(optional)* | Var | Non-secret runtime config for the frontend container |
+| `FRONTEND_BUILD_ARGS` | Var | `NEXT_PUBLIC_BACKEND_URL=same-origin`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=...`, `NEXT_PUBLIC_CLERK_PROXY_URL=...` *(one per line; `NEXT_PUBLIC_SITE_URL` is derived from `SITE_URL`)* |
+| `SMOKE_PATHS` | Var | `/api/v1/catalog` |
+| `FRONTEND_MEM_LIMIT`, `FRONTEND_CPUS`, `BACKEND_MEM_LIMIT`, `BACKEND_CPUS` *(optional)* | Var | Override container limits (defaults `256m`/`0.50`, `256m`/`0.75`; postcard previously ran frontend at `512m`/`1.00`, set those here) |
 | `INFISICAL_IDENTITY_ID` | Var | Machine Identity ID from Infisical |
 | `INFISICAL_PROJECT_SLUG` | Var | Project slug from Infisical |
 | `INFISICAL_ENV_SLUG` *(optional)* | Var | Defaults to `prod` |
 | `INFISICAL_DOMAIN` *(optional)* | Var | Defaults to `https://app.infisical.com` (set `https://eu.infisical.com` for EU Cloud or your self-hosted URL) |
-| `TS_OAUTH_CLIENT_ID` | Secret | Tailscale OAuth client ID (`auth_keys: write`, `tag:ci`) |
-| `TS_OAUTH_SECRET` | Secret | Tailscale OAuth client secret |
-| `VPS_TAILSCALE_HOST` | Secret | VPS Tailscale IP (`100.x.y.z`) |
-| `VPS_SSH_USER` | Secret | `deploy` |
-| `VPS_SSH_KEY` | Secret | Contents of private key `~/.ssh/lighthouse_deploy` |
-| `VPS_SSH_KNOWN_HOSTS` *(optional)* | Secret | Output of `ssh-keyscan <VPS_TAILSCALE_HOST>` |
 
-> **Fail-fast guard:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go API aborts startup if Supabase Storage, Clerk JWKS/Issuer, or a non-localhost `CORS_ALLOWED_ORIGINS` are missing.
+> **Fail-fast guard:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go backend aborts startup if Supabase Storage, Clerk JWKS/Issuer, or a non-localhost `CORS_ALLOWED_ORIGINS` are missing.
 
 **Triggering a deploy:** Push to `master` (auto-deploys after `CI` passes), or open **Actions → Build & Deploy to VPS → Run workflow**.
 
@@ -181,16 +178,16 @@ Configure only CI/VPS plumbing in **Settings → Environments → `production`**
   - `GET /readyz` is the **internal readiness** probe (verifies Postgres connectivity and non-draining state; used by Docker `HEALTHCHECK` via `/app/server -healthcheck` and verified by `deploy.yml`, never exposed through Caddy).
   - On `SIGTERM`, `grace` flips `/readyz` to `503`, drains in-flight HTTP requests, closes Postgres, and flushes OTel providers last.
 - **Structured Audit Logs & Fluent Bit**:
-  - `postcard-api` writes single-line JSON logs to `stdout` (`event: "http.audit"`, `trace_id`, `span_id`, `method`, `pattern`, `status`, `duration_ms`, `client_ip`, `user_id`, bounded `req_body`/`res_body`), ready for Docker `json-file` + Fluent Bit ingestion.
+  - `service-postcard-backend` writes single-line JSON logs to `stdout` (`event: "http.audit"`, `trace_id`, `span_id`, `method`, `pattern`, `status`, `duration_ms`, `client_ip`, `user_id`, bounded `req_body`/`res_body`), ready for Docker `json-file` + Fluent Bit ingestion.
   - At `LOG_LEVEL=info` (production default), sensitive headers (`Authorization`, `Cookie`, `X-Host-Token`, `X-Api-Key`) and configured JSON fields (`hostToken`, `token`, `secret`, `password`, `apiKey`) are redacted to `"[REDACTED]"`. Binary/multipart uploads are always omitted.
 - **OpenTelemetry (Local-First, OTLP-Ready)**:
   - W3C `trace_id`/`span_id` generation and `X-Trace-Id` response headers work out of the box with `OTEL_ENABLED=false` (zero network overhead).
-  - To ship traces/logs to an OTLP collector later, set `OTEL_ENABLED=true` (and optionally `OTEL_LOG_ENABLED=true`) plus standard `OTEL_EXPORTER_OTLP_ENDPOINT` in Infisical `/api`.
-- **Rollback to a previous commit SHA** *(if GHCR packages are private, run `docker login ghcr.io` first; `<github-owner>` must be lowercase)*:
+  - To ship traces/logs to an OTLP collector later, set `OTEL_ENABLED=true` (and optionally `OTEL_LOG_ENABLED=true`) plus standard `OTEL_EXPORTER_OTLP_ENDPOINT` in the `BACKEND_ENV` GitHub variable.
+- **Rollback to a previous commit SHA:** preferred is **Actions → Build & Deploy to VPS → Run workflow** on the previous commit (or revert on `master`). Manually, as an admin (`/opt/service-postcard` is owned by `deploy-postcard`, mode 750, so use `sudo`; if GHCR packages are private, run `docker login ghcr.io` first; `<github-owner>` must be lowercase):
   ```bash
-  cd /opt/service-postcard
-  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml pull
-  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -f compose.prod.yaml up -d
+  sudo -i; cd /opt/service-postcard
+  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -p service-postcard -f compose.prod.yaml pull
+  GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -p service-postcard -f compose.prod.yaml up -d
   ```
 - **Add another app on the same VPS:** Attach its container to the external `edge` network, add a site block (`app2.<your_name>.duckdns.org { reverse_proxy app2:8080 }`) to `/opt/infra/Caddyfile`, and reload without downtime:
   ```bash
@@ -203,9 +200,9 @@ Configure only CI/VPS plumbing in **Settings → Environments → `production`**
 ## 6. Pre-Launch Checklist
 
 - [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/healthz` returns `{"trace_id":"...","timestamp":"...","message":"success","data":{"status":"ok"}}`
-- [ ] `docker inspect --format='{{.State.Health.Status}}' postcard-api` reports `healthy` (backed by internal `/readyz`)
+- [ ] `docker inspect --format='{{.State.Health.Status}}' service-postcard-backend` reports `healthy` (backed by internal `/readyz`)
 - [ ] `curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog` returns starter Theme Worlds and Fonts
-- [ ] `docker logs postcard-api` shows `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
+- [ ] `docker logs service-postcard-backend` shows `configured Supabase Storage media store` and `configured Clerk JWKS verifier`
 - [ ] Tencent Lighthouse Firewall exposes only `80`/`443` (`22`, `3000`, `8080` closed)
 - [ ] Unauthenticated `/create`, `/dashboard`, `/admin` redirect to sign-in; non-admin gets `403` on `/admin`
 - [ ] Photo upload in `/create` returns a Supabase Storage URL with zero EXIF metadata; copy-link works over HTTPS

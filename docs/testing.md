@@ -18,7 +18,7 @@ make lint   # go vet ./... && bun run lint
 make build  # go build ./cmd/server && bun run build
 ```
 
-## 2. Automated Backend Tests (`api/`)
+## 2. Automated Backend Tests (`backend/`)
 
 Go backend tests run against a real PostgreSQL instance configured via `TEST_DATABASE_URL` (defaulting to local Supabase Postgres at `postgres://postgres:postgres@127.0.0.1:54322/postgres?sslmode=disable`), using an isolated temporary schema per test that is dropped automatically on cleanup. No external Clerk or Supabase Storage services are required.
 
@@ -39,7 +39,7 @@ go test -race -v ./...
 | `internal/media` | 5 MB image cap, JPEG/PNG/WebP magic-byte checks, alpha preservation for PNG/WebP, SVG/HTML/PDF/GIF rejection, 4096px bomb guard, EXIF stripping, `.woff2` (2 MB) and `MP3/OGG/M4A` (5 MB) validation |
 | `internal/http` | `router.go` endpoints, Clerk JWKS verification & role extraction (`401`/`403`), `personal` & `group` modes, hybrid owner/admin/legacy-token management auth, Spotify URL validation, admin catalog CRUD, `429` upload rate limiting |
 
-## 3. Automated Frontend Tests & Checks (`web/`)
+## 3. Automated Frontend Tests & Checks (`frontend/`)
 
 Frontend tests run with Bun (`happy-dom` + `@testing-library/react`).
 

@@ -97,7 +97,7 @@ type ClerkConfig struct {
 	AuthorizedParties string `mapstructure:"authorized_parties"`
 }
 
-// moduleRoot resolves the api/ module root from this source file's location so
+// moduleRoot resolves the backend/ module root from this source file's location so
 // local `go run` / `go test` invocations do not depend on the working directory.
 func moduleRoot() (string, error) {
 	_, thisFile, _, ok := runtime.Caller(0)
@@ -245,7 +245,7 @@ func (c *Config) normalize() {
 	}
 	c.App.ServiceName = strings.TrimSpace(c.App.ServiceName)
 	if c.App.ServiceName == "" {
-		c.App.ServiceName = "service-postcard-api"
+		c.App.ServiceName = "service-postcard-backend"
 	}
 	c.Server.Address = strings.TrimSpace(c.Server.Address)
 	c.Server.Port = strings.TrimSpace(c.Server.Port)

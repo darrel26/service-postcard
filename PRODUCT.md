@@ -42,7 +42,7 @@ Unlike generic e-vite platforms built around event logistics or ticketing, Postc
 
 ## Evidence on Hand
 
-- Working full-stack application (`web/` Next.js 15 App Router, `api/` Go 1.26 HTTP API, `openspec/specs/` authoritative capability specs).
+- Working full-stack application (`frontend/` Next.js 15 App Router, `backend/` Go 1.26 HTTP API, `openspec/specs/` authoritative capability specs).
 - Five authored catalog bundles in `catalog/bundles/`: `cozy-christmas`, `cozy-christmas-cats`, `hong-kong`, `hong-kong-neon`, and `stillness-and-warmth`.
 - **Absences (do not fabricate):** No customer testimonials, press quotes, usage metrics, benchmarks, or pricing tiers exist yet.
 

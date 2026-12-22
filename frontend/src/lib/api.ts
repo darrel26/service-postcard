@@ -159,12 +159,12 @@ export class ApiError extends Error {
 const SAME_ORIGIN_SENTINEL = "same-origin";
 
 export function getApiBaseUrl(): string {
-  const publicBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const publicBase = process.env.NEXT_PUBLIC_BACKEND_URL?.trim();
   const isSameOrigin =
     publicBase?.toLowerCase() === SAME_ORIGIN_SENTINEL;
 
   if (typeof window === "undefined") {
-    const serverBase = process.env.API_BASE_URL?.trim();
+    const serverBase = process.env.BACKEND_URL?.trim();
     if (serverBase) {
       return serverBase.replace(/\/+$/, "");
     }

@@ -1,0 +1,13 @@
+# Copy to backend/.dockerignore and frontend/.dockerignore (build context is the tier directory).
+node_modules/
+.next/
+.svelte-kit/
+build/
+bin/
+data/
+.env
+.env.*
+!.env.example
+.git/
+.DS_Store
+*.log

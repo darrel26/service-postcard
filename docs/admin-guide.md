@@ -4,7 +4,7 @@ The `/admin` backoffice lets users with the `admin` role manage reusable **Fonts
 
 ## 1. Prerequisites & Granting Admin Access
 
-Access to `/admin` and `/api/v1/admin/*` is enforced in both Next.js middleware (`web/src/middleware.ts`) and the Go API (`api/internal/http/auth.go`):
+Access to `/admin` and `/api/v1/admin/*` is enforced in both Next.js middleware (`frontend/src/middleware.ts`) and the Go API (`backend/internal/http/auth.go`):
 
 1. Configure your Clerk session token to include `public_metadata` (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)).
 2. In the Clerk Dashboard, set the user's **Public metadata** to:

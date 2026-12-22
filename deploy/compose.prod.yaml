@@ -1,25 +1,28 @@
-# Production Docker Compose stack for service-postcard.
-# Deployed to /opt/service-postcard/compose.prod.yaml on the VPS.
-# Neither service publishes host ports; all external traffic enters via /opt/infra (Caddy)
-# over the shared external `edge` network.
+# MANAGED FILE: generated from service-template. Edit service-template/deploy/compose.prod.yaml
+# and run `service-template/scripts/sync.sh <repo>`.
+#
+# Deployed to /opt/${SERVICE_NAME}/compose.prod.yaml on the VPS. No host ports are published;
+# all external traffic enters through /opt/infra (Caddy) over the shared external `edge` network.
+# Variables come from /opt/${SERVICE_NAME}/.env (written by deploy.yml, non-secret).
+# Healthchecks are defined in each Dockerfile (HEALTHCHECK) so this file stays language-agnostic.
 
 services:
-  api:
-    image: ${GHCR_IMAGE_PREFIX}/service-postcard-api:${IMAGE_TAG:-latest}
-    container_name: postcard-api
+  backend:
+    image: ${GHCR_IMAGE_PREFIX}/${SERVICE_NAME}-backend:${IMAGE_TAG:-latest}
+    container_name: ${SERVICE_NAME}-backend
     restart: unless-stopped
     env_file:
-      - .env.api
+      - .env.backend
     environment:
       APP_ENV: production
       PORT: "8080"
     networks:
       edge:
         aliases:
-          - postcard-api
+          - ${SERVICE_NAME}-backend
       internal:
         aliases:
-          - api
+          - backend
     read_only: true
     tmpfs:
       - /tmp:noexec,nosuid,size=64m
@@ -27,39 +30,33 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 256m
-    cpus: 0.75
-    healthcheck:
-      test: ["CMD", "/app/server", "-healthcheck"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
+    mem_limit: ${BACKEND_MEM_LIMIT:-256m}
+    cpus: ${BACKEND_CPUS:-0.75}
+    pids_limit: 256
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
 
-  web:
-    image: ${GHCR_IMAGE_PREFIX}/service-postcard-web:${IMAGE_TAG:-latest}
-    container_name: postcard-web
+  frontend:
+    image: ${GHCR_IMAGE_PREFIX}/${SERVICE_NAME}-frontend:${IMAGE_TAG:-latest}
+    container_name: ${SERVICE_NAME}-frontend
     restart: unless-stopped
     env_file:
-      - .env.web
+      - .env.frontend
     environment:
-      NODE_ENV: production
+      APP_ENV: production
       PORT: "3000"
-      HOSTNAME: "0.0.0.0"
-      # SSR talks directly to the Go API over the private internal Docker network
-      API_BASE_URL: http://api:8080
+      # SSR talks to the backend over the private internal Docker network
+      BACKEND_URL: http://backend:8080
     depends_on:
-      api:
+      backend:
         condition: service_healthy
     networks:
       edge:
         aliases:
-          - postcard-web
+          - ${SERVICE_NAME}-frontend
       internal:
     read_only: true
     tmpfs:
@@ -68,20 +65,10 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    mem_limit: 512m
-    cpus: 1.00
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "/usr/local/bin/bun",
-          "-e",
-          "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))",
-        ]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 15s
+    mem_limit: ${FRONTEND_MEM_LIMIT:-256m}
+    memswap_limit: ${FRONTEND_MEM_LIMIT:-256m}
+    cpus: ${FRONTEND_CPUS:-0.50}
+    pids_limit: 128
     logging:
       driver: json-file
       options:

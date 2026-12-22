@@ -10,7 +10,7 @@ Defines structured YAML-plus-environment configuration management, ordered grace
 The backend service SHALL load non-secret defaults from a YAML configuration file (`conf.yaml`) resolved via `CONFIG_PATH` (or local `etc/` directory when running from source), load optional local `.env` files without overwriting existing process environment variables, and allow environment variables to override any setting while preserving existing production environment variable names (`APP_ENV`, `PORT`, `DATABASE_URL`, `CORS_ALLOWED_ORIGINS`, `TRUSTED_PROXIES`, `SUPABASE_*`, `CLERK_*`, `UPLOAD_RATE_LIMIT_PER_MIN`, `RSVP_RATE_LIMIT_PER_MIN`).
 
 #### Scenario: Container startup with CONFIG_PATH and Infisical env file
-- **WHEN** the container starts in production with `CONFIG_PATH=/app/etc` and secrets supplied via `.env.api`
+- **WHEN** the container starts in production with `CONFIG_PATH=/app/etc` and secrets supplied via `.env.backend`
 - **THEN** the service loads defaults from `/app/etc/conf.yaml`, applies all existing environment variable overrides, and passes production config validation
 
 #### Scenario: Missing required production settings fail fast
@@ -40,8 +40,8 @@ The backend service SHALL expose `GET /healthz` as a lightweight liveness probe 
 - **THEN** the backend returns `503 Service Unavailable` with a standardized error envelope
 
 ### Requirement: Container healthcheck and CI/CD readiness verification
-The container healthcheck binary flag (`-healthcheck`) SHALL probe the internal `/readyz` endpoint, and the VPS deployment workflow SHALL verify that the `postcard-api` container reaches Docker `healthy` status (backed by `/readyz`) on the VPS in addition to public HTTPS smoke checks against `/healthz` and `/api/v1/catalog`, without exposing `/readyz` publicly through Caddy.
+The container healthcheck binary flag (`-healthcheck`) SHALL probe the internal `/readyz` endpoint, and the VPS deployment workflow SHALL verify that the `service-postcard-backend` container reaches Docker `healthy` status (backed by `/readyz`) on the VPS in addition to public HTTPS smoke checks against `/healthz` and `/api/v1/catalog`, without exposing `/readyz` publicly through Caddy.
 
 #### Scenario: Deployment workflow verifies internal readiness and public liveness
 - **WHEN** `.github/workflows/deploy.yml` deploys updated containers to the VPS
-- **THEN** the deployment waits for `postcard-api` to report Docker `healthy` status via internal `/readyz` before succeeding, and verifies public HTTPS `/healthz` and `/api/v1/catalog` return valid enveloped responses
+- **THEN** the deployment waits for `service-postcard-backend` to report Docker `healthy` status via internal `/readyz` before succeeding, and verifies public HTTPS `/healthz` and `/api/v1/catalog` return valid enveloped responses

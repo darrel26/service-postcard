@@ -3,8 +3,8 @@ import { ApiError, getApiBaseUrl, getCatalog } from "./api";
 
 const originalWindow = globalThis.window;
 const originalFetch = globalThis.fetch;
-const originalApiBase = process.env.API_BASE_URL;
-const originalPublicApiBase = process.env.NEXT_PUBLIC_API_BASE_URL;
+const originalApiBase = process.env.BACKEND_URL;
+const originalPublicApiBase = process.env.NEXT_PUBLIC_BACKEND_URL;
 
 function setWindow(value: unknown) {
   Object.defineProperty(globalThis, "window", {
@@ -18,47 +18,47 @@ afterEach(() => {
   setWindow(originalWindow);
   globalThis.fetch = originalFetch;
   if (originalApiBase === undefined) {
-    delete process.env.API_BASE_URL;
+    delete process.env.BACKEND_URL;
   } else {
-    process.env.API_BASE_URL = originalApiBase;
+    process.env.BACKEND_URL = originalApiBase;
   }
   if (originalPublicApiBase === undefined) {
-    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    delete process.env.NEXT_PUBLIC_BACKEND_URL;
   } else {
-    process.env.NEXT_PUBLIC_API_BASE_URL = originalPublicApiBase;
+    process.env.NEXT_PUBLIC_BACKEND_URL = originalPublicApiBase;
   }
 });
 
 describe("getApiBaseUrl", () => {
-  test("returns empty string in browser when NEXT_PUBLIC_API_BASE_URL=same-origin", () => {
+  test("returns empty string in browser when NEXT_PUBLIC_BACKEND_URL=same-origin", () => {
     setWindow({});
-    process.env.NEXT_PUBLIC_API_BASE_URL = "same-origin";
+    process.env.NEXT_PUBLIC_BACKEND_URL = "same-origin";
     expect(getApiBaseUrl()).toBe("");
   });
 
-  test("returns API_BASE_URL in SSR when NEXT_PUBLIC_API_BASE_URL=same-origin", () => {
+  test("returns BACKEND_URL in SSR when NEXT_PUBLIC_BACKEND_URL=same-origin", () => {
     setWindow(undefined);
-    process.env.API_BASE_URL = "http://api:8080/";
-    process.env.NEXT_PUBLIC_API_BASE_URL = "same-origin";
-    expect(getApiBaseUrl()).toBe("http://api:8080");
+    process.env.BACKEND_URL = "http://backend:8080/";
+    process.env.NEXT_PUBLIC_BACKEND_URL = "same-origin";
+    expect(getApiBaseUrl()).toBe("http://backend:8080");
   });
 
-  test("falls back to localhost in SSR when same-origin is set without API_BASE_URL", () => {
+  test("falls back to localhost in SSR when same-origin is set without BACKEND_URL", () => {
     setWindow(undefined);
-    delete process.env.API_BASE_URL;
-    process.env.NEXT_PUBLIC_API_BASE_URL = "same-origin";
+    delete process.env.BACKEND_URL;
+    process.env.NEXT_PUBLIC_BACKEND_URL = "same-origin";
     expect(getApiBaseUrl()).toBe("http://localhost:8080");
   });
 
   test("supports explicit external API URLs and trims trailing slashes", () => {
     setWindow({});
-    process.env.NEXT_PUBLIC_API_BASE_URL = "https://api.example.com///";
+    process.env.NEXT_PUBLIC_BACKEND_URL = "https://api.example.com///";
     expect(getApiBaseUrl()).toBe("https://api.example.com");
   });
 
   test("defaults to localhost:8080 when unset", () => {
     setWindow({});
-    delete process.env.NEXT_PUBLIC_API_BASE_URL;
+    delete process.env.NEXT_PUBLIC_BACKEND_URL;
     expect(getApiBaseUrl()).toBe("http://localhost:8080");
   });
 });

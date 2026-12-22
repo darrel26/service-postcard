@@ -171,15 +171,15 @@ ${POSTCARD_DOMAIN} {
 	}
 
 	handle /healthz {
-		reverse_proxy postcard-api:8080
+		reverse_proxy service-postcard-backend:8080
 	}
 
 	handle /api/* {
-		reverse_proxy postcard-api:8080
+		reverse_proxy service-postcard-backend:8080
 	}
 
 	handle {
-		reverse_proxy postcard-web:3000
+		reverse_proxy service-postcard-frontend:3000
 	}
 }
 EOF

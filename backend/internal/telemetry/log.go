@@ -79,7 +79,7 @@ func InitLog(ctx context.Context, cfg LogConfig) (*LogServer, error) {
 
 	serviceName := cfg.ServiceName
 	if serviceName == "" {
-		serviceName = "service-postcard-api"
+		serviceName = "service-postcard-backend"
 	}
 	res, err := resource.New(ctx,
 		resource.WithFromEnv(),

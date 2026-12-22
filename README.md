@@ -18,11 +18,11 @@ A configurable digital postcard and invitation platform combining tactile statio
   Browser
      │
      ├── Pages (/, /create, /dashboard, /admin, /p/[slug], /manage/[slug])
-     │         └──> web/ (Next.js 15 App Router, Bun, Clerk, motion/react)
+     │         └──> frontend/ (Next.js 15 App Router, Bun, Clerk, motion/react)
      │                   │
-     │        SSR fetch  │ (API_BASE_URL)
+     │        SSR fetch  │ (BACKEND_URL)
      │                   v
-     └── JSON API & Media Uploads ──> api/ (Go 1.26, net/http, Clerk JWKS, sanitizer)
+     └── JSON API & Media Uploads ──> backend/ (Go 1.26, net/http, Clerk JWKS, sanitizer)
                                            ├── Database: Supabase PostgreSQL (auto-migrated, RLS-locked, seeded catalog)
                                            └── Media: Supabase Storage (prod)
                                                       or ./data/uploads (dev)
@@ -34,11 +34,11 @@ A configurable digital postcard and invitation platform combining tactile statio
 .
 ├── .github/    # CI verification (ci.yml) and GHCR + Tailscale VPS deploy (deploy.yml)
 ├── Makefile    # Unified local dev, test, lint, build, verify, and clean workflows
-├── api/        # Go 1.26 HTTP API + multi-stage distroless Dockerfile
+├── backend/        # Go 1.26 HTTP API + multi-stage distroless Dockerfile
 ├── deploy/     # Shared Caddy edge proxy (infra/) and hardened prod Compose stack
 ├── docs/       # Setup, local development, admin operations, testing, and production guides
 ├── openspec/   # Authoritative capability specs and change history
-└── web/        # Next.js 15 App Router frontend + multi-stage Bun distroless Dockerfile
+└── frontend/        # Next.js 15 App Router frontend + multi-stage Bun distroless Dockerfile
 ```
 
 ## Quickstart (Local Development)
@@ -48,21 +48,21 @@ Requires **Go 1.26+**, **Bun 1.3+**, and a free **Clerk** development instance (
 ```bash
 # 1. Create env files and install frontend dependencies
 make setup
-cp api/.env.example api/.env
+cp backend/.env.example backend/.env
 
-# 2. Start local Postgres (`supabase start`), then add DATABASE_URL & Clerk keys to api/.env and web/.env.local
+# 2. Start local Postgres (`supabase start`), then add DATABASE_URL & Clerk keys to backend/.env and frontend/.env.local
 
 # 3. Launch both Go API (:8080) and Next.js frontend (:3000)
 make dev
 ```
 
-Run `make help` to see all available commands (`make dev`, `make api`, `make web`, `make test`, `make lint`, `make build`, `make verify`, `make clean-data`).
+Run `make help` to see all available commands (`make dev`, `make backend`, `make frontend`, `make test`, `make lint`, `make build`, `make verify`, `make clean-data`).
 
 ## Documentation
 
 | Guide | What It Covers |
 | --- | --- |
-| [Setup & Configuration](docs/setup.md) | Prerequisites (Go, Bun), Clerk auth & `admin` role claim setup, Supabase Storage setup, and full `api/` + `web/` env tables |
+| [Setup & Configuration](docs/setup.md) | Prerequisites (Go, Bun), Clerk auth & `admin` role claim setup, Supabase Storage setup, and full `backend/` + `frontend/` env tables |
 | [Local Development](docs/development.md) | `Makefile` workflows, local request flow, and end-to-end smoke tests |
 | [Admin Backoffice Guide](docs/admin-guide.md) | Granting `admin` access, managing Fonts, Sticker Packs, and Theme Worlds in `/admin`, upload constraints, and `/api/v1/admin/*` reference |
 | [Testing & Verification](docs/testing.md) | `make test` / `make lint` / `make build` / `make verify`, package coverage, and manual RBAC & upload security checklists |

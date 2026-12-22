@@ -1,123 +1,93 @@
+# MANAGED FILE: generated from service-template (scripts/sync.sh). Per-repo settings live in service.mk.
+#
+# Contract targets every service-* repo exposes:
+#   setup hooks dev backend frontend test lint build verify clean deploy-check
+#   migrate-new migrate-up migrate-down migrate-status   (delegate to ../supabase-db)
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
-API_DIR := api
-WEB_DIR := web
-API_BIN := $(API_DIR)/bin/server
+SERVICE      := $(notdir $(CURDIR))
+BACKEND_DIR  := backend
+FRONTEND_DIR := frontend
+SUPABASE_DB  := ../supabase-db
+TEMPLATE     := ../service-template
 
-.PHONY: help setup hooks dev up run api web test lint build verify clean clean-data bundle-validate bundle-push
+# Defaults, overridden in service.mk
+BACKEND_PORT  ?= 8080
+FRONTEND_PORT ?= 3000
+include service.mk
+
+HAS_BACKEND := $(wildcard $(BACKEND_DIR))
+
+.PHONY: help setup hooks dev backend frontend test lint build verify clean deploy-check \
+        migrate-new migrate-up migrate-down migrate-status
 
 help: ## Show available commands
-	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: hooks ## First-time local setup (git hooks + web/.env.local + web dependencies)
-	@if [ ! -f "$(WEB_DIR)/.env.local" ]; then \
-		cp "$(WEB_DIR)/.env.example" "$(WEB_DIR)/.env.local"; \
-		echo "Created $(WEB_DIR)/.env.local from .env.example"; \
-	fi
-	@if [ ! -d "$(WEB_DIR)/node_modules" ]; then \
-		echo "Installing frontend dependencies..."; \
-		cd "$(WEB_DIR)" && bun install; \
-	fi
+setup: hooks ## First-time setup: git hooks, env files from .env.example, dependencies
+	@for d in $(BACKEND_DIR) $(FRONTEND_DIR); do \
+		[ -d "$$d" ] || continue; \
+		if [ -f "$$d/.env.example" ] && [ ! -f "$$d/.env.local" ] && [ ! -f "$$d/.env" ]; then \
+			cp "$$d/.env.example" "$$d/.env.local"; echo "Created $$d/.env.local from .env.example"; \
+		fi; \
+	done
+	@$(if $(FRONTEND_SETUP),cd $(FRONTEND_DIR) && $(FRONTEND_SETUP),true)
+	@$(if $(and $(HAS_BACKEND),$(BACKEND_SETUP)),cd $(BACKEND_DIR) && $(BACKEND_SETUP),true)
 
-hooks: ## Configure Git to use tracked .githooks/ (pre-commit test verification)
+hooks: ## Use tracked .githooks/ for git hooks
 	@git config core.hooksPath .githooks
 	@chmod +x .githooks/pre-commit
 	@echo "Git hooks enabled (.githooks)"
 
-dev: setup ## Launch both Go API (:8080) and Next.js frontend (:3000)
+backend: ## Run only the backend service
+	@cd $(BACKEND_DIR) && set -a && { [ ! -f .env ] || . ./.env; [ ! -f .env.local ] || . ./.env.local; } && set +a && exec $(BACKEND_DEV)
+
+frontend: setup ## Run only the frontend service
+	@cd $(FRONTEND_DIR) && exec $(FRONTEND_DEV)
+
+dev: setup ## Run backend (if present) and frontend together
 	@set -euo pipefail; \
-	command -v go >/dev/null 2>&1 || { echo "Error: 'go' is required (Go 1.26+)." >&2; exit 1; }; \
-	command -v bun >/dev/null 2>&1 || { echo "Error: 'bun' is required (Bun 1.3+)." >&2; exit 1; }; \
-	echo "Building Go API..."; \
-	(cd "$(API_DIR)" && go build -o bin/server ./cmd/server); \
-	API_PID=""; \
-	WEB_PID=""; \
-	cleanup() { \
-		trap - INT TERM EXIT; \
-		echo ""; \
-		echo "Stopping service-postcard..."; \
-		for pid in "$$WEB_PID" "$$API_PID"; do \
-			if [ -n "$$pid" ] && kill -0 "$$pid" 2>/dev/null; then \
-				pkill -TERM -P "$$pid" 2>/dev/null || true; \
-				kill -TERM "$$pid" 2>/dev/null || true; \
-			fi; \
-		done; \
-		wait "$$API_PID" "$$WEB_PID" 2>/dev/null || true; \
-	}; \
+	BPID=""; \
+	cleanup() { trap - INT TERM EXIT; [ -z "$$BPID" ] || { pkill -TERM -P "$$BPID" 2>/dev/null || true; kill -TERM "$$BPID" 2>/dev/null || true; }; }; \
 	trap cleanup INT TERM EXIT; \
-	API_PORT="$$(if [ -f "$(API_DIR)/.env" ]; then (set -a; source "$(API_DIR)/.env"; echo "$${PORT:-8080}"); else echo "$${PORT:-8080}"; fi)"; \
-	( \
-		cd "$(API_DIR)"; \
-		if [ -f .env ]; then set -a; source .env; set +a; fi; \
-		exec ./bin/server \
-	) & \
-	API_PID=$$!; \
-	ready=0; \
-	for _ in $$(seq 1 50); do \
-		if ! kill -0 "$$API_PID" 2>/dev/null; then \
-			echo "Error: Go API exited during startup." >&2; \
-			exit 1; \
-		fi; \
-		if curl --noproxy '*' -fsS "http://localhost:$${API_PORT}/healthz" >/dev/null 2>&1; then \
-			ready=1; \
-			break; \
-		fi; \
-		sleep 0.2; \
-	done; \
-	if [ "$$ready" -ne 1 ]; then \
-		echo "Error: Go API did not become healthy on http://localhost:$${API_PORT}/healthz" >&2; \
-		exit 1; \
+	if [ -d "$(BACKEND_DIR)" ]; then \
+		$(MAKE) --no-print-directory backend & BPID=$$!; \
+		for _ in $$(seq 1 100); do \
+			kill -0 "$$BPID" 2>/dev/null || { echo "backend exited during startup" >&2; exit 1; }; \
+			curl --noproxy '*' -fsS "http://localhost:$(BACKEND_PORT)/healthz" >/dev/null 2>&1 && break; \
+			sleep 0.3; \
+		done; \
+		echo "backend ready on :$(BACKEND_PORT)"; \
 	fi; \
-	echo "Go API ready at http://localhost:$${API_PORT}"; \
-	echo "Starting Next.js frontend at http://localhost:3000 ..."; \
-	( \
-		cd "$(WEB_DIR)"; \
-		exec bun run dev \
-	) & \
-	WEB_PID=$$!; \
-	wait -n "$$API_PID" "$$WEB_PID"
+	cd $(FRONTEND_DIR) && $(FRONTEND_DEV)
 
-up: dev ## Alias for dev
+test: ## Run backend and frontend tests
+	@$(if $(and $(HAS_BACKEND),$(BACKEND_TEST)),cd $(BACKEND_DIR) && $(BACKEND_TEST),true)
+	@$(if $(FRONTEND_TEST),cd $(FRONTEND_DIR) && $(FRONTEND_TEST),true)
 
-run: dev ## Alias for dev
+lint: ## Run linters / type checks
+	@$(if $(and $(HAS_BACKEND),$(BACKEND_LINT)),cd $(BACKEND_DIR) && $(BACKEND_LINT),true)
+	@$(if $(FRONTEND_LINT),cd $(FRONTEND_DIR) && $(FRONTEND_LINT),true)
 
-api: ## Run only the Go API (:8080), loading api/.env if present
-	@set -euo pipefail; \
-	cd "$(API_DIR)"; \
-	go build -o bin/server ./cmd/server; \
-	if [ -f .env ]; then set -a; source .env; set +a; fi; \
-	exec ./bin/server
+build: ## Production builds
+	@$(if $(and $(HAS_BACKEND),$(BACKEND_BUILD)),cd $(BACKEND_DIR) && $(BACKEND_BUILD),true)
+	@$(if $(FRONTEND_BUILD),cd $(FRONTEND_DIR) && $(FRONTEND_BUILD),true)
 
-web: setup ## Run only the Next.js frontend (:3000)
-	@cd "$(WEB_DIR)" && exec bun run dev
+verify: deploy-check lint test build ## Everything CI runs
 
-test: ## Run backend and frontend automated tests
-	@cd "$(API_DIR)" && go test -race ./...
-	@cd "$(WEB_DIR)" && bun test
+clean: ## Remove build artifacts
+	@$(if $(and $(HAS_BACKEND),$(BACKEND_CLEAN)),cd $(BACKEND_DIR) && $(BACKEND_CLEAN),true)
+	@$(if $(FRONTEND_CLEAN),cd $(FRONTEND_DIR) && $(FRONTEND_CLEAN),true)
 
-lint: ## Run Go vet and Next.js ESLint
-	@cd "$(API_DIR)" && go vet ./...
-	@cd "$(WEB_DIR)" && bun run lint
+deploy-check: ## Fail if managed deploy files drifted from service-template
+	@$(TEMPLATE)/scripts/sync.sh . --check
 
-build: ## Build production Go API binary and Next.js bundle
-	@cd "$(API_DIR)" && go build -o bin/server ./cmd/server
-	@cd "$(WEB_DIR)" && bun run build
-
-verify: test lint build ## Run all tests, linters, and production builds
-
-clean-data: ## Delete local uploaded media directory (api/data)
-	@rm -rf "$(API_DIR)/data"
-	@echo "Removed $(API_DIR)/data"
-
-clean: ## Remove build artifacts (api/bin, web/.next)
-	@rm -rf "$(API_DIR)/bin" "$(WEB_DIR)/.next"
-	@echo "Removed build artifacts"
-
-bundle-validate: ## Validate a catalog bundle offline (BUNDLE=catalog/bundles/<slug>)
-	@test -n "$(BUNDLE)" || { echo "Usage: make bundle-validate BUNDLE=catalog/bundles/<slug>" >&2; exit 1; }
-	@bun catalog/scripts/push-bundle.ts "$(BUNDLE)" --validate
-
-bundle-push: ## Push a catalog bundle to Admin API (BUNDLE=... API_URL=... POSTCARD_ADMIN_TOKEN=...)
-	@test -n "$(BUNDLE)" || { echo "Usage: POSTCARD_ADMIN_TOKEN=... make bundle-push BUNDLE=catalog/bundles/<slug> [API_URL=http://localhost:8080]" >&2; exit 1; }
-	@bun catalog/scripts/push-bundle.ts "$(BUNDLE)" --api-url "$(or $(API_URL),http://localhost:8080)"
+migrate-new: ## Create migration (NAME=snake_case) in ../supabase-db
+	@$(MAKE) -C $(SUPABASE_DB) migrate-new PROJECT=$(SERVICE) NAME=$(NAME)
+migrate-up: ## Apply migrations (VERSION=NNNN TARGET=local|remote)
+	@$(MAKE) -C $(SUPABASE_DB) migrate-up PROJECT=$(SERVICE) VERSION=$(VERSION) TARGET=$(or $(TARGET),local)
+migrate-down: ## Revert migrations (VERSION=NNNN TARGET=... CONFIRM=1)
+	@$(MAKE) -C $(SUPABASE_DB) migrate-down PROJECT=$(SERVICE) VERSION=$(VERSION) TARGET=$(or $(TARGET),local) CONFIRM=$(CONFIRM)
+migrate-status: ## Show applied vs pending migrations
+	@$(MAKE) -C $(SUPABASE_DB) migrate-status PROJECT=$(SERVICE) TARGET=$(or $(TARGET),local)

@@ -11,7 +11,7 @@ For initial setup and architecture, see [Production Deployment](./production.md)
 When something breaks in production, run these checks on the VPS (as `deploy` over Tailscale SSH) or from your local machine to narrow the layer in under 30 seconds:
 
 ```bash
-# 1. Container status & healthchecks (expect edge-caddy, postcard-api healthy, postcard-web healthy)
+# 1. Container status & healthchecks (expect edge-caddy, service-postcard-backend healthy, service-postcard-frontend healthy)
 docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
 
 # 2. Check which processes own :80 and :443 (use sudo for process names like tailscaled vs docker-proxy)
@@ -30,8 +30,8 @@ curl -fsS https://postcard.<your_name>.duckdns.org/api/v1/catalog >/dev/null && 
 curl -fsS https://<your_name>.duckdns.org/__clerk/.well-known/jwks.json | head -c 120; echo ""
 
 # 6. Check API & Web startup logs
-docker logs --tail 50 postcard-api
-docker logs --tail 50 postcard-web
+docker logs --tail 50 service-postcard-backend
+docker logs --tail 50 service-postcard-frontend
 ```
 
 ---
@@ -64,12 +64,12 @@ docker logs --tail 50 postcard-web
 - **Root Cause:** Docker Compose checks multiple filenames (`compose.yaml`, `compose.yml`, `docker-compose.yml`). A leftover `compose.yml` from an earlier bootstrap can shadow or conflict with `compose.yaml`.
 - **Fix:** Remove `/opt/infra/compose.yml` (`rm -f /opt/infra/compose.yml`) and keep `/opt/infra/compose.yaml` as the single source of truth.
 
-### 2.3 Caddy `502 Bad Gateway` to `postcard-api` or `postcard-web`
+### 2.3 Caddy `502 Bad Gateway` to `service-postcard-backend` or `service-postcard-frontend`
 
 - **Symptom:** HTTPS works, but `/` or `/api/*` returns `502 Bad Gateway`.
-- **Root Cause:** Either (a) `postcard-api` / `postcard-web` is not attached to the external `edge` Docker network, (b) the container crashed on startup, or (c) `edge` was recreated without reattaching containers.
+- **Root Cause:** Either (a) `service-postcard-backend` / `service-postcard-frontend` is not attached to the external `edge` Docker network, (b) the container crashed on startup, or (c) `edge` was recreated without reattaching containers.
 - **Fix:**
-  1. Check container health and logs: `docker ps -a` and `docker logs --tail 50 postcard-api` / `postcard-web`.
+  1. Check container health and logs: `docker ps -a` and `docker logs --tail 50 service-postcard-backend` / `service-postcard-frontend`.
   2. Confirm both containers and `edge-caddy` appear in `docker network inspect edge`.
   3. If missing, re-apply the app stack (pass `GHCR_IMAGE_PREFIX` explicitly, or re-run `deploy.yml`):
      ```bash
@@ -80,10 +80,10 @@ docker logs --tail 50 postcard-web
 ### 2.4 Client IP Rate Limiting Uses Caddy's Docker IP Instead of Real Client IP
 
 - **Symptom:** All users share a single rate-limit bucket (e.g., `429 Too Many Requests` on `/api/v1/uploads` or `/rsvps` across different visitors).
-- **Root Cause:** `TRUSTED_PROXIES` in Infisical `/api` does not cover the Docker `edge` bridge subnet, so the Go API ignores `X-Forwarded-For` from Caddy.
+- **Root Cause:** `TRUSTED_PROXIES` in the `BACKEND_ENV` GitHub variable does not cover the Docker `edge` bridge subnet, so the Go API ignores `X-Forwarded-For` from Caddy.
 - **Fix:**
   1. Inspect the `edge` subnet: `docker network inspect edge --format '{{(index .IPAM.Config 0).Subnet}}'` (typically `172.18.0.0/16` or similar inside `172.16.0.0/12`).
-  2. Set `TRUSTED_PROXIES=172.16.0.0/12` in Infisical `prod` → `/api` and redeploy.
+  2. Set `TRUSTED_PROXIES=172.16.0.0/12` in the `BACKEND_ENV` GitHub variable (or Infisical `prod` → `/backend` if it is a secret) and redeploy.
   3. Do **not** override `header_up X-Forwarded-For` in Caddy unless needed; Caddy automatically appends the client IP to `X-Forwarded-For` on `reverse_proxy`.
 
 ### 2.5 Let's Encrypt TLS Certificate Issuance Fails
@@ -100,8 +100,8 @@ docker logs --tail 50 postcard-web
 ### 2.6 Next.js SSR Fails to Reach Go API (`ECONNREFUSED` / Fetch Error)
 
 - **Symptom:** Browser `/api/v1/*` works, but server-rendered pages (`/p/[slug]`, `/dashboard`) fail to load data.
-- **Root Cause:** `postcard-web` talks to `postcard-api` over the private `internal` Docker network (`internal: true`) using `API_BASE_URL=http://api:8080` (defined in [`deploy/compose.prod.yaml`](../deploy/compose.prod.yaml)). Overriding `API_BASE_URL` in Infisical `/web` to `localhost:8080` or an external URL breaks internal SSR routing.
-- **Fix:** Keep `API_BASE_URL` unset in Infisical `/web` so `compose.prod.yaml`'s `API_BASE_URL: http://api:8080` takes effect.
+- **Root Cause:** `service-postcard-frontend` talks to `service-postcard-backend` over the private `internal` Docker network (`internal: true`) using `BACKEND_URL=http://backend:8080` (defined in [`deploy/compose.prod.yaml`](../deploy/compose.prod.yaml)). Overriding `BACKEND_URL` in Infisical `/frontend` to `localhost:8080` or an external URL breaks internal SSR routing.
+- **Fix:** Keep `BACKEND_URL` unset in Infisical `/frontend` so `compose.prod.yaml`'s `BACKEND_URL: http://backend:8080` takes effect.
 
 ---
 
@@ -119,23 +119,23 @@ docker logs --tail 50 postcard-web
      # Expect JSON containing {"keys":[...]}
      ```
   3. Confirm `/opt/infra/.env` contains the **Production** `CLERK_SECRET_KEY=sk_live_...` (not `sk_test_...`) and has `chmod 600`.
-  4. Verify `CLERK_ISSUER`, `CLERK_JWKS_URL` (in Infisical `/api`), and `NEXT_PUBLIC_CLERK_PROXY_URL` (in Infisical `/web`) all use the **exact same** `https://<clerk-primary-domain>/__clerk` base URL (no trailing slash).
+  4. Verify `CLERK_ISSUER`, `CLERK_JWKS_URL` (in the `BACKEND_ENV` GitHub variable), and `NEXT_PUBLIC_CLERK_PROXY_URL` (in the `FRONTEND_BUILD_ARGS` GitHub variable) all use the **exact same** `https://<clerk-primary-domain>/__clerk` base URL (no trailing slash).
 
 ### 3.2 `NEXT_PUBLIC_CLERK_PROXY_URL` or `NEXT_PUBLIC_SITE_URL` Change Not Taking Effect
 
-- **Symptom:** You updated `NEXT_PUBLIC_CLERK_PROXY_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, or `NEXT_PUBLIC_SITE_URL` in Infisical `/web` and restarted `postcard-web`, but the browser still calls the old URL or Clerk's default domain.
+- **Symptom:** You updated `NEXT_PUBLIC_CLERK_PROXY_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, or `NEXT_PUBLIC_SITE_URL` in Infisical `/frontend` and restarted `service-postcard-frontend`, but the browser still calls the old URL or Clerk's default domain.
 - **Root Cause:** Next.js inlines `NEXT_PUBLIC_*` variables into the client JS bundle at **image build time** (passed as `build-args` in [`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)). Restarting the container does not change compiled client bundles.
-- **Fix:** Trigger **GitHub Actions → Build & Deploy to VPS → Run workflow** so `build-web` fetches the updated Infisical `/web` values and rebuilds the `service-postcard-web` image.
+- **Fix:** Trigger **GitHub Actions → Build & Deploy to VPS → Run workflow** so `build-web` fetches the updated Infisical `/frontend` values and rebuilds the `service-postcard-frontend` image.
 
 ### 3.3 Next.js Middleware Intercepts `/__clerk/*` Requests
 
 - **Symptom:** Redirect loop or `404` when Clerk hits `/__clerk/*` on the app domain.
-- **Root Cause:** `clerkMiddleware` in [`web/src/middleware.ts`](../web/src/middleware.ts) must never intercept `/__clerk`.
-- **Fix:** Ensure `config.matcher` in `web/src/middleware.ts` retains `__clerk` in its negative lookahead:
+- **Root Cause:** `clerkMiddleware` in [`frontend/src/middleware.ts`](../frontend/src/middleware.ts) must never intercept `/__clerk`.
+- **Fix:** Ensure `config.matcher` in `frontend/src/middleware.ts` retains `__clerk` in its negative lookahead:
   ```ts
   "/((?!_next|__clerk|[^?]*\\.(?:html?|css|js(?!on)|...)).*)"
   ```
-  And ensure Caddy's `handle_path /__clerk*` block appears **before** the catch-all `handle { reverse_proxy postcard-web:3000 }` block.
+  And ensure Caddy's `handle_path /__clerk*` block appears **before** the catch-all `handle { reverse_proxy service-postcard-frontend:3000 }` block.
 
 ### 3.4 Google Sign-In Fails with `Error 400: invalid_request` — `Missing required parameter: client_id`
 
@@ -169,26 +169,26 @@ docker logs --tail 50 postcard-web
 
 - **Symptom:** Sign-in succeeds on the frontend, but API calls return `401 Unauthorized` or `/admin` returns `403 Forbidden`.
 - **Root Cause & Fix:**
-  - **`401 Unauthorized`:** Check `docker logs postcard-api` for JWT verification errors. Confirm `CLERK_JWKS_URL`, `CLERK_ISSUER`, and `CLERK_AUTHORIZED_PARTIES` in Infisical `/api` match your Production Clerk proxy/domain and frontend origin (`https://postcard.<your_name>.duckdns.org`, no trailing slash).
+  - **`401 Unauthorized`:** Check `docker logs service-postcard-backend` for JWT verification errors. Confirm `CLERK_JWKS_URL`, `CLERK_ISSUER`, and `CLERK_AUTHORIZED_PARTIES` in the `BACKEND_ENV` GitHub variable match your Production Clerk proxy/domain and frontend origin (`https://postcard.<your_name>.duckdns.org`, no trailing slash).
   - **`403 Forbidden` on `/admin`:** Ensure Clerk **Sessions → Customize session token** includes `{"public_metadata": "{{user.public_metadata}}"}` and the user has `{"role": "admin"}` in Public metadata (see [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin)), then sign out and sign back in to mint a fresh JWT.
 
 ### 3.7 Page Hangs Forever After Google Sign-In or Clerk Handshake (`__clerk_handshake`)
 
-- **Symptom:** Unauthenticated pages load immediately (`curl -I` returns `200 OK`), and Clerk Dashboard logs `sign_in.completed`, but opening `/` or `/create` in Firefox/Chrome after signing in hangs indefinitely (`Waiting for postcard.<your_name>.duckdns.org...`). In DevTools → **Network**, `GET /` → `307` → `/__clerk/v1/client/handshake` → `307` → the final `GET /` (carrying the `__clerk_handshake` cookie) stays stuck pending with `0 B` transferred and no errors in `postcard-web` logs.
+- **Symptom:** Unauthenticated pages load immediately (`curl -I` returns `200 OK`), and Clerk Dashboard logs `sign_in.completed`, but opening `/` or `/create` in Firefox/Chrome after signing in hangs indefinitely (`Waiting for postcard.<your_name>.duckdns.org...`). In DevTools → **Network**, `GET /` → `307` → `/__clerk/v1/client/handshake` → `307` → the final `GET /` (carrying the `__clerk_handshake` cookie) stays stuck pending with `0 B` transferred and no errors in `service-postcard-frontend` logs.
 - **Root Cause:** Older Bun runtime images (`oven/bun:1.3-distroless`) can hang inside Next.js standalone `server.js` when `@clerk/nextjs` `clerkMiddleware()` resolves `__clerk_handshake` (JWKS fetch + multi-`Set-Cookie` response headers).
 - **Fix:**
-  1. Keep [`web/Dockerfile`](../web/Dockerfile) on the latest Bun 1.x images (`oven/bun:1-alpine` for build stages, `oven/bun:1-distroless` for runtime) — or fall back to `gcr.io/distroless/nodejs22-debian12:nonroot` if a future Bun regression appears.
-  2. Enable **networkless JWT verification** in `clerkMiddleware()` by adding `CLERK_JWT_KEY` to Infisical **`prod` → `/web`**:
+  1. Keep [`frontend/Dockerfile`](../frontend/Dockerfile) on the latest Bun 1.x images (`oven/bun:1-alpine` for build stages, `oven/bun:1-distroless` for runtime) — or fall back to `gcr.io/distroless/nodejs22-debian12:nonroot` if a future Bun regression appears.
+  2. Enable **networkless JWT verification** in `clerkMiddleware()` by adding `CLERK_JWT_KEY` to Infisical **`prod` → `/frontend`**:
      - Copy **Clerk Dashboard (Production) → Configure → API keys → Show JWT public key → PEM Public Key**.
-     - Format it as a **single line** with literal `\n` (no raw line breaks, so Docker Compose `env_file` parses `.env.web` cleanly):
+     - Format it as a **single line** with literal `\n` (no raw line breaks, so Docker Compose `env_file` parses `.env.frontend` cleanly):
        ```text
        -----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A...\n-----END PUBLIC KEY-----
        ```
-     - Trigger **GitHub Actions → Build & Deploy to VPS → Run workflow** to sync `.env.web` and rebuild/recreate `postcard-web`.
+     - Trigger **GitHub Actions → Build & Deploy to VPS → Run workflow** to sync `.env.frontend` and rebuild/recreate `service-postcard-frontend`.
   3. **Verify on VPS:**
      ```bash
-     docker exec postcard-web /usr/local/bin/bun --version
-     docker exec postcard-web /usr/local/bin/bun -e "console.log('CLERK_JWT_KEY set:', Boolean(process.env.CLERK_JWT_KEY))"
+     docker exec service-postcard-frontend /usr/local/bin/bun --version
+     docker exec service-postcard-frontend /usr/local/bin/bun -e "console.log('CLERK_JWT_KEY set:', Boolean(process.env.CLERK_JWT_KEY))"
      # Expect: CLERK_JWT_KEY set: true
      ```
 
@@ -203,13 +203,13 @@ docker logs --tail 50 postcard-web
 
 ### 4.1 Production API Fails to Start (`APP_ENV=production` Fail-Fast Guard)
 
-- **Symptom:** `postcard-api` exits immediately on startup; `compose.prod.yaml` reports `dependency failed to start: container postcard-api is unhealthy`.
-- **Root Cause:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go API intentionally aborts startup if any of these are missing or invalid in `/opt/service-postcard/.env.api`:
+- **Symptom:** `service-postcard-backend` exits immediately on startup; `compose.prod.yaml` reports `dependency failed to start: container service-postcard-backend is unhealthy`.
+- **Root Cause:** `compose.prod.yaml` enforces `APP_ENV=production`. The Go API intentionally aborts startup if any of these are missing or invalid in `/opt/service-postcard/.env.backend`:
   - `DATABASE_URL`
   - `SUPABASE_URL` and `SUPABASE_SECRET_KEY` (both must be set together)
   - `CLERK_JWKS_URL` and `CLERK_ISSUER`
   - Non-localhost `CORS_ALLOWED_ORIGINS`
-- **Fix:** Check `docker logs postcard-api` for the exact missing variable, add it to Infisical `prod` → `/api`, and re-run `deploy.yml`.
+- **Fix:** Check `docker logs service-postcard-backend` for the exact missing variable, add it to the `BACKEND_ENV` GitHub variable (Infisical `prod` → `/backend` if secret), and re-run `deploy.yml`.
 
 ### 4.2 Infisical OIDC Fails in GitHub Actions
 
@@ -219,7 +219,7 @@ docker logs --tail 50 postcard-web
   - Issuer: `https://token.actions.githubusercontent.com`
   - Audience: `https://github.com/<your-github-owner>`
   - Subject: `repo:<owner>/<repo>:environment:production` (check `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` for repos created after July 15, 2026)
-  - Identity has read access to the `prod` environment and both `/api` and `/web` folders.
+  - Identity has read access to the `prod` environment and both `/backend` and `/frontend` folders.
 
 ### 4.3 GHCR Pull Denied During Manual Rollback
 
@@ -237,13 +237,13 @@ docker logs --tail 50 postcard-web
 
 | Symptom | Likely Cause | Fix |
 | --- | --- | --- |
-| `401 Unauthorized` on `/create` publish or uploads | `CLERK_JWKS_URL` missing/wrong in `api/.env`, or `CLERK_ISSUER` mismatch | Verify `CLERK_JWKS_URL` in `api/.env` matches your Clerk dev instance and restart `make dev`. |
+| `401 Unauthorized` on `/create` publish or uploads | `CLERK_JWKS_URL` missing/wrong in `backend/.env`, or `CLERK_ISSUER` mismatch | Verify `CLERK_JWKS_URL` in `backend/.env` matches your Clerk dev instance and restart `make dev`. |
 | `403 Forbidden` on `/admin` | Clerk user lacks `public_metadata.role = "admin"` or session token doesn't include `public_metadata` | Follow [Setup §2B](./setup.md#b-expose-the-role-claim-in-session-tokens-required-for-admin), then sign out and sign back in. |
-| Changes in `api/.env` have no effect | Running `go run ./cmd/server` directly instead of `make dev` / `make api` | Use `make dev` or `make api`, or run `set -a; source api/.env; set +a` before `go run`. |
+| Changes in `backend/.env` have no effect | Running `go run ./cmd/server` directly instead of `make dev` / `make backend` | Use `make dev` or `make backend`, or run `set -a; source backend/.env; set +a` before `go run`. |
 | Browser shows CORS error calling `:8080` | Frontend origin differs from `CORS_ALLOWED_ORIGINS` (e.g. `127.0.0.1` vs `localhost`) | Open `http://localhost:3000` or add your origin to `CORS_ALLOWED_ORIGINS`. |
 | `failed to initialize Supabase Storage store: incomplete Supabase Storage configuration` | Only one of `SUPABASE_URL` or `SUPABASE_SECRET_KEY` is set | Set both `SUPABASE_URL` and `SUPABASE_SECRET_KEY`, or unset both to use local disk fallback. |
-| `address already in use` on `:8080` or `:3000` | Another local process is bound to the port | Stop the conflicting process, or override `PORT` in `api/.env` (and `NEXT_PUBLIC_API_BASE_URL` in `web/.env.local`). For `:3000`, run `cd web && bun run dev -- -p 3001` and update `CORS_ALLOWED_ORIGINS` + `NEXT_PUBLIC_SITE_URL`. |
-| `DATABASE_URL is required` on startup | `DATABASE_URL` is unset or not a `postgres://` URL in `api/.env` | Start local Postgres (`supabase start` or Docker `postgres:16`) and set `DATABASE_URL` in `api/.env`. |
+| `address already in use` on `:8080` or `:3000` | Another local process is bound to the port | Stop the conflicting process, or override `PORT` in `backend/.env` (and `NEXT_PUBLIC_BACKEND_URL` in `frontend/.env.local`). For `:3000`, run `cd web && bun run dev -- -p 3001` and update `CORS_ALLOWED_ORIGINS` + `NEXT_PUBLIC_SITE_URL`. |
+| `DATABASE_URL is required` on startup | `DATABASE_URL` is unset or not a `postgres://` URL in `backend/.env` | Start local Postgres (`supabase start` or Docker `postgres:16`) and set `DATABASE_URL` in `backend/.env`. |
 | Want a fresh local uploads directory | Stale local uploaded files | Stop the server and run `make clean-data`. |
 
 ---
@@ -274,7 +274,7 @@ Migrating to a domain hosted on a full DNS provider (e.g. Cloudflare, Porkbun, N
    - *(Keep the old DuckDNS redirect URI until cutover is verified, then remove it.)*
 
 3. **Update `/opt/infra/Caddyfile` on the VPS:**
-   - Replace the DuckDNS site block(s) with `postcard.example.com { ... }` (keeping `/healthz`, `/api/*`, and catch-all `postcard-web:3000`).
+   - Replace the DuckDNS site block(s) with `postcard.example.com { ... }` (keeping `/healthz`, `/api/*`, and catch-all `service-postcard-frontend:3000`).
    - Remove the `handle_path /__clerk*` block and the separate `<your_name>.duckdns.org` block.
    - You can also remove `CLERK_SECRET_KEY` from `/opt/infra/.env` once `/__clerk*` is gone.
    - Validate and reload:
@@ -304,10 +304,10 @@ Migrating to a domain hosted on a full DNS provider (e.g. Cloudflare, Porkbun, N
 
 Because PostgreSQL and media storage live externally in **Supabase** and images live in **GHCR**, the VPS is stateless (only `/opt/infra` Caddy config + Let's Encrypt certs live on disk).
 
-1. **Bootstrap the new VPS** following [Production §3](./production.md#3-one-time-vps-bootstrap-debian-132-lighthouse) (2 GB swap, Docker, `deploy` user + SSH public key, Tailscale + disable key expiry, firewall `80`/`443` only, `/opt/infra` via `setup-clerk-proxy.sh` or custom-domain `Caddyfile`).
-2. **Update GitHub `production` environment secret:**
-   - Update `VPS_TAILSCALE_HOST` to the new VPS's `100.x.y.z` Tailscale IP (and `VPS_SSH_KNOWN_HOSTS` if configured).
-3. **Run `Build & Deploy to VPS`** — this deploys `compose.prod.yaml`, `.env.api`, and `.env.web` to the new VPS.
+1. **Bootstrap the new VPS** following [Production §3](./production.md#3-one-time-vps-bootstrap-debian-132-lighthouse) (2 GB swap, Docker, admin user, `bootstrap.sh`/`add-service.sh`, Tailscale with `--ssh --advertise-tags=tag:vps`, firewall `80`/`443` only, `/opt/infra` via `setup-clerk-proxy.sh` or custom-domain `Caddyfile`).
+2. **Update the GitHub `production` environment variable:**
+   - Set `VPS_HOST` to the new VPS's Tailscale name or `100.x.y.z`. On the new VPS run `service-template/vps/bootstrap.sh` and `add-service.sh service-postcard` (see [`deploy-access.md`](../../service-template/docs/deploy-access.md)). No keys to move.
+3. **Run `Build & Deploy to VPS`** — this deploys `compose.prod.yaml`, `.env.backend`, and `.env.frontend` to the new VPS.
 4. **Switch DNS:** Update DuckDNS (or your custom domain `A` record) to the new VPS public IPv4.
 5. **Verify** `/healthz`, `/api/v1/catalog`, TLS certificate issuance, and sign-in, then decommission the old VPS and remove it from Tailscale Admin.
 
@@ -315,7 +315,7 @@ Because PostgreSQL and media storage live externally in **Supabase** and images 
 
 ### 5C. Docker Compose → `k3s` / Kubernetes Migration
 
-Both container images (`ghcr.io/<owner>/service-postcard-api` and `ghcr.io/<owner>/service-postcard-web`) are already stateless, read-only, non-root, and `k3s`-ready.
+Both container images (`ghcr.io/<owner>/service-postcard-backend` and `ghcr.io/<owner>/service-postcard-frontend`) are already stateless, read-only, non-root, and `k3s`-ready.
 
 #### Resource Sizing Warning (Current 2 vCPU / 2 GB RAM VPS)
 
@@ -325,8 +325,8 @@ Before installing `k3s` on the existing **2 vCPU / 2 GB RAM** Lighthouse VPS, bu
 | --- | --- | --- |
 | Debian OS + containerd | ~250–350 MB | Base system |
 | `k3s` server + CoreDNS + Traefik + metrics-server | ~550–750 MB | Control plane overhead |
-| `postcard-api` (Go distroless) | ~30–80 MB | Limit `256Mi` |
-| `postcard-web` (Next 15 + Bun) | ~150–350 MB | Limit `512Mi` |
+| `service-postcard-backend` (Go distroless) | ~30–80 MB | Limit `256Mi` |
+| `service-postcard-frontend` (Next 15 + Bun) | ~150–350 MB | Limit `512Mi` |
 | **Total** | **~1.0–1.5 GB** | Tight headroom on 2 GB RAM (relies on 2 GB swap during rollouts/image pulls) |
 
 - **2 GB RAM VPS:** Viable only for a single lightweight app with `--disable=servicelb` and tight pod limits; rolling updates (`maxSurge: 1`) can briefly spike memory into swap.
@@ -337,11 +337,11 @@ Before installing `k3s` on the existing **2 vCPU / 2 GB RAM** Lighthouse VPS, bu
 | Current Compose Setup | `k3s` Equivalent |
 | --- | --- |
 | `/opt/infra` (`edge-caddy`) | `k3s` bundled **Traefik `Ingress`** (or `IngressRoute`) + **cert-manager** (Let's Encrypt) |
-| Caddy `handle /healthz` + `/api/*` → `postcard-api:8080` | `Ingress` path rules `/healthz` and `/api` → `Service/postcard-api:8080` |
-| Caddy catch-all `/` → `postcard-web:3000` | `Ingress` path `/` → `Service/postcard-web:3000` |
+| Caddy `handle /healthz` + `/api/*` → `service-postcard-backend:8080` | `Ingress` path rules `/healthz` and `/api` → `Service/service-postcard-backend:8080` |
+| Caddy catch-all `/` → `service-postcard-frontend:3000` | `Ingress` path `/` → `Service/service-postcard-frontend:3000` |
 | Caddy `handle_path /__clerk*` (DuckDNS only) | Prefer migrating to a custom domain first ([§5A](#5a-duckdns--real-custom-domain-removing-__clerk-proxy)) so Traefik doesn't need custom Clerk proxy headers; otherwise use Traefik `Middleware` (`StripPrefix` + `Headers`) |
-| `.env.api` + `.env.web` (synced by `deploy.yml`) | Two K8s Secrets (`postcard-api-secret`, `postcard-web-secret`) via **Infisical Kubernetes Operator** or CI `kubectl apply` |
-| `internal` Docker network (`API_BASE_URL=http://api:8080`) | ClusterIP DNS (`API_BASE_URL=http://postcard-api.<namespace>.svc.cluster.local:8080`) |
+| `.env.backend` + `.env.frontend` (synced by `deploy.yml`) | Two K8s Secrets (`service-postcard-backend-secret`, `service-postcard-frontend-secret`) via **Infisical Kubernetes Operator** or CI `kubectl apply` |
+| `internal` Docker network (`BACKEND_URL=http://backend:8080`) | ClusterIP DNS (`BACKEND_URL=http://service-postcard-backend.<namespace>.svc.cluster.local:8080`) |
 | `TRUSTED_PROXIES=172.16.0.0/12` | Pod/Service CIDR of `k3s` (default `10.42.0.0/16` for pods — verify with `kubectl cluster-info dump \| grep cluster-cidr`) |
 | Compose `healthcheck` | `livenessProbe` / `readinessProbe` (`HTTP GET /healthz` on API `:8080`, `HTTP GET /` on Web `:3000`) |
 | `deploy/compose.prod.yaml` security flags | Pod `securityContext`: `readOnlyRootFilesystem: true`, `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`, `emptyDir` mounted at `/tmp` |

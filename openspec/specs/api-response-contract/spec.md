@@ -36,14 +36,14 @@ The backend service SHALL recover from unexpected panics inside any HTTP handler
 - **THEN** the server process remains alive, logs an `ERROR` record containing the panic value, stack trace, and `trace_id`, and responds with HTTP `500` and a JSON envelope with `message: "internal server error"`
 
 ### Requirement: Frontend and CLI clients unwrap standardized envelope
-Both the Next.js API client (`web/src/lib/api.ts`) and the catalog bundle CLI (`catalog/scripts/push-bundle.ts`) SHALL unwrap `data` from successful standardized responses and extract `message` and `trace_id` from error responses.
+Both the Next.js API client (`frontend/src/lib/api.ts`) and the catalog bundle CLI (`catalog/scripts/push-bundle.ts`) SHALL unwrap `data` from successful standardized responses and extract `message` and `trace_id` from error responses.
 
 #### Scenario: Frontend receives successful enveloped response
-- **WHEN** `web/src/lib/api.ts` receives a `200 OK` JSON envelope with `data`
+- **WHEN** `frontend/src/lib/api.ts` receives a `200 OK` JSON envelope with `data`
 - **THEN** `parseResponse` returns the unwrapped `data` payload matching existing TypeScript domain types
 
 #### Scenario: Frontend receives enveloped error response
-- **WHEN** `web/src/lib/api.ts` receives a 4xx or 5xx JSON envelope with `message` and `trace_id`
+- **WHEN** `frontend/src/lib/api.ts` receives a 4xx or 5xx JSON envelope with `message` and `trace_id`
 - **THEN** `parseResponse` throws an `ApiError` containing the HTTP status, `message`, and `traceId`
 
 #### Scenario: Catalog bundle CLI parses enveloped admin responses

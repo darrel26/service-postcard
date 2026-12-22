@@ -1,20 +1,26 @@
 # Dependencies & build artifacts
-web/node_modules/
-web/.next/
-web/out/
-api/bin/
-api/data/
+frontend/node_modules/
+frontend/.next/
+frontend/.svelte-kit/
+frontend/build/
+frontend/out/
+backend/bin/
+backend/data/
 
-# Environment secrets
+# Environment secrets (only *.example files are committed)
 .env
 .env.*
 !.env.example
-api/.env
-api/.env.*
-!api/.env.example
-web/.env
-web/.env.*
-!web/.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Local tooling state
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/review/
+.impeccable/mocks/
+scratch/
 
 # OS / editor noise
 .DS_Store

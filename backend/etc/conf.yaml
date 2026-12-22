@@ -1,6 +1,6 @@
 app:
   env: ${APP_ENV:-development}
-  service_name: ${APP_SERVICE_NAME:-service-postcard-api}
+  service_name: ${APP_SERVICE_NAME:-service-postcard-backend}
 
 server:
   address: ${SERVER_ADDRESS}

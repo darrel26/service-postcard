@@ -37,29 +37,29 @@ The backend API binary SHALL support a `-healthcheck` CLI flag that probes the l
 - **THEN** the probe exits with a non-zero status
 
 ### Requirement: Hostname-Agnostic Same-Origin Frontend API Routing
-The frontend API client SHALL support a same-origin mode (`NEXT_PUBLIC_API_BASE_URL=same-origin`) in which browser requests resolve to relative `/api/v1/...` paths on the current origin while server-side rendering (SSR) requests continue to resolve against `API_BASE_URL`.
+The frontend API client SHALL support a same-origin mode (`NEXT_PUBLIC_BACKEND_URL=same-origin`) in which browser requests resolve to relative `/api/v1/...` paths on the current origin while server-side rendering (SSR) requests continue to resolve against `BACKEND_URL`.
 
 #### Scenario: Browser uses relative API paths in same-origin mode
-- **WHEN** `NEXT_PUBLIC_API_BASE_URL` is set to `same-origin` and the API client runs in a browser context
+- **WHEN** `NEXT_PUBLIC_BACKEND_URL` is set to `same-origin` and the API client runs in a browser context
 - **THEN** `getApiBaseUrl()` returns `""` so requests target `/api/v1/...` on the current HTTPS origin
 
 #### Scenario: SSR uses internal service URL in same-origin mode
-- **WHEN** `NEXT_PUBLIC_API_BASE_URL` is set to `same-origin` and `API_BASE_URL` is set to `http://api:8080` in a server rendering context
-- **THEN** `getApiBaseUrl()` returns `http://api:8080` so SSR communicates directly with the backend over the private network
+- **WHEN** `NEXT_PUBLIC_BACKEND_URL` is set to `same-origin` and `BACKEND_URL` is set to `http://backend:8080` in a server rendering context
+- **THEN** `getApiBaseUrl()` returns `http://backend:8080` so SSR communicates directly with the backend over the private network
 
 #### Scenario: Explicit external API URL remains supported
-- **WHEN** `NEXT_PUBLIC_API_BASE_URL` is set to an explicit URL such as `https://api.example.com`
+- **WHEN** `NEXT_PUBLIC_BACKEND_URL` is set to an explicit URL such as `https://api.example.com`
 - **THEN** `getApiBaseUrl()` returns `https://api.example.com` with any trailing slashes stripped
 
 ### Requirement: Multi-Stage Minimal Non-Root Container Images
-Both `api/` and `web/` SHALL build via multi-stage Dockerfiles that exclude development artifacts, run as non-root users, and minimize final runtime image size for resource-constrained hosts and Kubernetes clusters.
+Both `backend/` and `frontend/` SHALL build via multi-stage Dockerfiles that exclude development artifacts, run as non-root users, and minimize final runtime image size for resource-constrained hosts and Kubernetes clusters.
 
 #### Scenario: Backend container builds as a static distroless image
-- **WHEN** `api/Dockerfile` is built
+- **WHEN** `backend/Dockerfile` is built
 - **THEN** it compiles a static `CGO_ENABLED=0` Go binary in the builder stage and copies only the binary into a non-root distroless runtime image without a shell or local dev data
 
 #### Scenario: Frontend container builds using Next.js standalone output on Bun
-- **WHEN** `web/Dockerfile` is built
+- **WHEN** `frontend/Dockerfile` is built
 - **THEN** it compiles Next.js with `output: "standalone"` using Bun and copies only the standalone server trace and static assets into a minimal non-root distroless Bun runtime image
 
 ### Requirement: Hardened Multi-App Single-VPS Reverse-Proxy Topology
