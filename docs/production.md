@@ -74,7 +74,8 @@ mkdir -p /opt/infra
 chown -R admin:admin /opt/infra
 # Install the wrapper once, then the service's deploy user (copy service-template/vps/ to the VPS first):
 sudo ./bootstrap.sh <github-owner>
-sudo ./add-service.sh service-postcard
+sudo ./add-service.sh service-postcard postcard.luminoid.duckdns.org
+sudo ./edge-setup.sh   # once per VPS: Caddy imports generated per-service routes
 ```
 Add your own SSH public key to `/home/admin/.ssh/authorized_keys` (or rely on Tailscale SSH, see D). `deploy-postcard` has no Docker access; CI deploys through `sudo /usr/local/sbin/service-deploy`.
 
@@ -189,10 +190,7 @@ Configure in **Settings → Environments → `production`**:
   GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -p service-postcard -f compose.prod.yaml pull
   GHCR_IMAGE_PREFIX=ghcr.io/<github-owner> IMAGE_TAG=<previous-12-char-sha> docker compose -p service-postcard -f compose.prod.yaml up -d
   ```
-- **Add another app on the same VPS:** Attach its container to the external `edge` network, add a site block (`app2.<your_name>.duckdns.org { reverse_proxy app2:8080 }`) to `/opt/infra/Caddyfile`, and reload without downtime:
-  ```bash
-  docker exec edge-caddy caddy reload --config /etc/caddy/Caddyfile
-  ```
+- **Add another `service-*` app on the same VPS:** run `sudo ./add-service.sh service-foo foo.<your_name>.duckdns.org` once. Its deploy workflow then publishes the Caddy route itself (see `service-template/docs/deploy-access.md`, "Routing"). Only non-service hosts (such as the Clerk proxy) stay in `/opt/infra/Caddyfile`.
 - **Migrations & Troubleshooting:** For step-by-step **DuckDNS → Custom Domain**, **VPS → VPS**, and **Docker Compose → `k3s`/Kubernetes** migration guides (including 2 GB vs 4 GB RAM sizing) plus Caddy/Clerk/network diagnostics, see [Troubleshooting & Migration Runbook](./troubleshooting.md).
 
 ---

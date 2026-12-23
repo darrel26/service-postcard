@@ -5,6 +5,7 @@
 #   Infisical  -> secrets only, folders /backend and /frontend
 #   GitHub environment `production` variables -> non-secret config ("ConfigMap")
 #       SITE_URL, FRONTEND_ENV, FRONTEND_BUILD_ARGS, BACKEND_ENV, SMOKE_PATHS, *_MEM_LIMIT, *_CPUS,
+#       BACKEND_PATHS (default "/healthz /api/*"), REQUEST_MAX_BODY (default 10MB)  -> become the Caddy route,
 #       INFISICAL_IDENTITY_ID, INFISICAL_PROJECT_SLUG, INFISICAL_ENV_SLUG, INFISICAL_DOMAIN
 #   Deploy access -> no stored credential. GitHub OIDC -> Tailscale workload identity federation (per repo)
 #       -> Tailscale SSH as Linux user deploy-<service> -> sudo service-deploy on the VPS.
@@ -189,6 +190,8 @@ jobs:
           SITE_URL: ${{ vars.SITE_URL }}
           FRONTEND_ENV: ${{ vars.FRONTEND_ENV }}
           BACKEND_ENV: ${{ vars.BACKEND_ENV }}
+          REQUEST_MAX_BODY: ${{ vars.REQUEST_MAX_BODY }}
+          BACKEND_PATHS: ${{ vars.BACKEND_PATHS }}
           FRONTEND_MEM_LIMIT: ${{ vars.FRONTEND_MEM_LIMIT }}
           FRONTEND_CPUS: ${{ vars.FRONTEND_CPUS }}
           BACKEND_MEM_LIMIT: ${{ vars.BACKEND_MEM_LIMIT }}
@@ -220,7 +223,16 @@ jobs:
             echo "BACKEND_CPUS=${BACKEND_CPUS:-0.75}"
           } > "$OUT/.env"
           cp deploy/compose.prod.yaml "$OUT/compose.prod.yaml"
-          FILES=".env .env.frontend compose.prod.yaml"
+
+          # Route request. The VPS wrapper checks the host against the one registered for this service
+          # (add-service.sh) and renders the Caddy site block itself; there is no Caddyfile to edit by hand.
+          SITE_HOST="${SITE_URL#*://}"; SITE_HOST="${SITE_HOST%%/*}"
+          {
+            echo "SITE_HOST=${SITE_HOST}"
+            echo "BACKEND_PATHS=${BACKEND_PATHS:-/healthz /api/*}"
+            echo "MAX_BODY=${REQUEST_MAX_BODY:-10MB}"
+          } > "$OUT/route.env"
+          FILES=".env .env.frontend compose.prod.yaml route.env"
           FILES="$FILES .env.backend"
           chmod 600 "$OUT"/.env*
 
