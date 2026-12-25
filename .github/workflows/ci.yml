@@ -17,20 +17,6 @@ jobs:
   api:
     name: Backend (Go)
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -43,10 +29,10 @@ jobs:
         working-directory: backend
         run: go vet ./...
 
+      # DB integration tests apply supabase-db/service-postcard/migrations/ against Supabase
+      # (run locally with `supabase start` or in CI once supabase-db is checked out alongside).
       - name: Test
         working-directory: backend
-        env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres?sslmode=disable
         run: go test -race ./...
 
       - name: Build static binary
