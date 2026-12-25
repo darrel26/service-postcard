@@ -2,7 +2,7 @@
 
 ## Context
 
-See [proposal.md](file:///Users/dionisiusdarrel/Documents/Portfolio/service-postcard/openspec/changes/add-living-photo-reveal/proposal.md) for product motivation and scope, and the delta specs under `specs/` for behavioral requirements.
+See [proposal.md](proposal.md) for product motivation and scope, and the delta specs under `specs/` for behavioral requirements.
 
 Current architecture constraints that shape this design:
 - **Minimal Go API image**: `api/Dockerfile` builds a static `CGO_ENABLED=0` Go 1.26 binary on `gcr.io/distroless/static-debian13:nonroot` (~15–20 MB) with no shell or `ffmpeg` binary.

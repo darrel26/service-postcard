@@ -1,7 +1,7 @@
 # MANAGED FILE: generated from service-template (scripts/sync.sh). Per-repo settings live in service.mk.
 #
 # Contract targets every service-* repo exposes:
-#   setup hooks dev backend frontend test lint build verify clean deploy-check
+#   setup hooks harness dev backend frontend test lint build verify clean deploy-check
 #   migrate-new migrate-up migrate-down migrate-status   (delegate to ../supabase-db)
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
@@ -11,6 +11,7 @@ BACKEND_DIR  := backend
 FRONTEND_DIR := frontend
 SUPABASE_DB  := ../supabase-db
 TEMPLATE     := ../service-template
+META_HARNESS := ../meta-harness
 
 # Defaults, overridden in service.mk
 BACKEND_PORT  ?= 8080
@@ -19,13 +20,13 @@ include service.mk
 
 HAS_BACKEND := $(wildcard $(BACKEND_DIR))
 
-.PHONY: help setup hooks dev backend frontend test lint build verify clean deploy-check \
+.PHONY: help setup hooks harness dev backend frontend test lint build verify clean deploy-check \
         migrate-new migrate-up migrate-down migrate-status
 
 help: ## Show available commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-setup: hooks ## First-time setup: git hooks, env files from .env.example, dependencies
+setup: hooks harness ## First-time setup: git hooks, agent harness, env files from .env.example, dependencies
 	@for d in $(BACKEND_DIR) $(FRONTEND_DIR); do \
 		[ -d "$$d" ] || continue; \
 		if [ -f "$$d/.env.example" ] && [ ! -f "$$d/.env.local" ] && [ ! -f "$$d/.env" ]; then \
@@ -39,6 +40,9 @@ hooks: ## Use tracked .githooks/ for git hooks
 	@git config core.hooksPath .githooks
 	@chmod +x .githooks/pre-commit
 	@echo "Git hooks enabled (.githooks)"
+
+harness: ## Link centralized .agents/ harness from ../meta-harness
+	@[ ! -x "$(META_HARNESS)/scripts/link.sh" ] || "$(META_HARNESS)/scripts/link.sh" .
 
 backend: ## Run only the backend service
 	@cd $(BACKEND_DIR) && set -a && { [ ! -f .env ] || . ./.env; [ ! -f .env.local ] || . ./.env.local; } && set +a && exec $(BACKEND_DEV)

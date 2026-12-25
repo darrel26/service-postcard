@@ -16,11 +16,20 @@ backend/data/
 !**/.env.example
 
 # Local tooling state
+.agents/
+/AGENTS.md
+.firecrawl/
+*.tsbuildinfo
+**/.impeccable/config.local.json
+**/.impeccable/hook.cache.json
+**/.impeccable/live/
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 .impeccable/review/
 .impeccable/mocks/
 scratch/
+_harness_telemetry/
+_sandbox/
 
 # OS / editor noise
 .DS_Store
