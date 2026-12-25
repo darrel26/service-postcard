@@ -1,3 +1,5 @@
+// Package config loads structured non-secret YAML configuration and overlays
+// environment-variable overrides and secrets (ADR-0002).
 package config
 
 import (
@@ -6,236 +8,264 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"reflect"
-	"regexp"
-	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/go-viper/mapstructure/v2"
 	"github.com/joho/godotenv"
-	"github.com/spf13/viper"
+	"gopkg.in/yaml.v3"
 )
 
 type Config struct {
-	App       AppConfig       `mapstructure:"app"`
-	Server    ServerConfig    `mapstructure:"server"`
-	Grace     GraceConfig     `mapstructure:"grace"`
-	Log       LogConfig       `mapstructure:"log"`
-	Otel      OtelConfig      `mapstructure:"otel"`
-	Database  DatabaseConfig  `mapstructure:"database"`
-	CORS      CORSConfig      `mapstructure:"cors"`
-	RateLimit RateLimitConfig `mapstructure:"rate_limit"`
-	Media     MediaConfig     `mapstructure:"media"`
-	Clerk     ClerkConfig     `mapstructure:"clerk"`
+	App       AppConfig       `yaml:"app"`
+	Server    ServerConfig    `yaml:"server"`
+	Grace     GraceConfig     `yaml:"grace"`
+	Log       LogConfig       `yaml:"log"`
+	Otel      OtelConfig      `yaml:"otel"`
+	Database  DatabaseConfig  `yaml:"-"`
+	CORS      CORSConfig      `yaml:"cors"`
+	RateLimit RateLimitConfig `yaml:"rate_limit"`
+	Media     MediaConfig     `yaml:"media"`
+	Clerk     ClerkConfig     `yaml:"-"`
 }
 
 type AppConfig struct {
-	Env         string `mapstructure:"env"`
-	ServiceName string `mapstructure:"service_name"`
+	Env         string `yaml:"env"`
+	ServiceName string `yaml:"service_name"`
 }
 
 type ServerConfig struct {
-	Address           string        `mapstructure:"address"`
-	Port              string        `mapstructure:"port"`
-	ReadHeaderTimeout time.Duration `mapstructure:"read_header_timeout"`
-	ReadTimeout       time.Duration `mapstructure:"read_timeout"`
-	WriteTimeout      time.Duration `mapstructure:"write_timeout"`
-	IdleTimeout       time.Duration `mapstructure:"idle_timeout"`
+	Address           string        `yaml:"address"`
+	Port              string        `yaml:"port"`
+	ReadHeaderTimeout time.Duration `yaml:"read_header_timeout"`
+	ReadTimeout       time.Duration `yaml:"read_timeout"`
+	WriteTimeout      time.Duration `yaml:"write_timeout"`
+	IdleTimeout       time.Duration `yaml:"idle_timeout"`
 }
 
 type GraceConfig struct {
-	ShutdownTimeout time.Duration `mapstructure:"shutdown_timeout"`
+	ShutdownTimeout time.Duration `yaml:"shutdown_timeout"`
 }
 
 type LogConfig struct {
-	Level           string         `mapstructure:"level"`
-	Instrumentation string         `mapstructure:"instrumentation"`
-	Otel            LogOtelConfig  `mapstructure:"otel"`
-	Audit           LogAuditConfig `mapstructure:"audit"`
+	Level           string         `yaml:"level"`
+	Instrumentation string         `yaml:"instrumentation"`
+	Otel            LogOtelConfig  `yaml:"otel"`
+	Audit           LogAuditConfig `yaml:"audit"`
 }
 
 type LogOtelConfig struct {
-	Enabled bool `mapstructure:"enabled"`
+	Enabled bool `yaml:"enabled"`
 }
 
 type LogAuditConfig struct {
-	MaxBodyBytes int      `mapstructure:"max_body_bytes"`
-	RedactFields []string `mapstructure:"redact_fields"`
+	MaxBodyBytes   int      `yaml:"max_body_bytes"`
+	RedactPayloads bool     `yaml:"redact_payloads"`
+	RedactFields   []string `yaml:"redact_fields"`
 }
 
 type OtelConfig struct {
-	Enabled bool `mapstructure:"enabled"`
+	Enabled bool `yaml:"enabled"`
 }
 
 type DatabaseConfig struct {
-	URL string `mapstructure:"url"`
+	URL string
 }
 
 type CORSConfig struct {
-	AllowedOrigins string `mapstructure:"allowed_origins"`
-	TrustedProxies string `mapstructure:"trusted_proxies"`
+	AllowedOrigins string `yaml:"allowed_origins"`
+	TrustedProxies string `yaml:"trusted_proxies"`
 }
 
 type RateLimitConfig struct {
-	UploadPerMin int `mapstructure:"upload_per_min"`
-	RSVPPerMin   int `mapstructure:"rsvp_per_min"`
+	UploadPerMin int `yaml:"upload_per_min"`
+	RSVPPerMin   int `yaml:"rsvp_per_min"`
 }
 
 type MediaConfig struct {
-	SupabaseURL           string `mapstructure:"supabase_url"`
-	SupabaseSecretKey     string `mapstructure:"supabase_secret_key"`
-	SupabaseStorageBucket string `mapstructure:"supabase_storage_bucket"`
-	SupabasePublicBaseURL string `mapstructure:"supabase_public_base_url"`
-	LocalDir              string `mapstructure:"local_dir"`
-	LocalBaseURL          string `mapstructure:"local_base_url"`
+	SupabaseURL           string `yaml:"-"`
+	SupabaseSecretKey     string `yaml:"-"`
+	SupabaseStorageBucket string `yaml:"supabase_storage_bucket"`
+	SupabasePublicBaseURL string `yaml:"-"`
+	LocalDir              string `yaml:"local_dir"`
+	LocalBaseURL          string `yaml:"local_base_url"`
 }
 
 type ClerkConfig struct {
-	JWKSURL           string `mapstructure:"jwks_url"`
-	Issuer            string `mapstructure:"issuer"`
-	AuthorizedParties string `mapstructure:"authorized_parties"`
+	JWKSURL           string
+	Issuer            string
+	AuthorizedParties string
 }
 
-// moduleRoot resolves the backend/ module root from this source file's location so
-// local `go run` / `go test` invocations do not depend on the working directory.
-func moduleRoot() (string, error) {
-	_, thisFile, _, ok := runtime.Caller(0)
-	if !ok {
-		return "", fmt.Errorf("cannot determine source file path")
-	}
-
-	dir := filepath.Dir(thisFile)
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return "", fmt.Errorf("go.mod not found above %s", thisFile)
-		}
-		dir = parent
+// Defaults returns safe baseline defaults applied before YAML and env overrides.
+func Defaults() *Config {
+	return &Config{
+		App: AppConfig{
+			Env:         "development",
+			ServiceName: "service-postcard-backend",
+		},
+		Server: ServerConfig{
+			Port:              "8080",
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		},
+		Grace: GraceConfig{
+			ShutdownTimeout: 10 * time.Second,
+		},
+		Log: LogConfig{
+			Level:           "info",
+			Instrumentation: "github.com/service-postcard/api",
+			Audit: LogAuditConfig{
+				MaxBodyBytes:   4096,
+				RedactPayloads: true,
+				RedactFields:   []string{"hostToken", "host_token", "token", "secret", "password", "apiKey", "api_key"},
+			},
+		},
+		RateLimit: RateLimitConfig{
+			UploadPerMin: 10,
+			RSVPPerMin:   20,
+		},
+		Media: MediaConfig{
+			SupabaseStorageBucket: "service-postcard-media",
+			LocalDir:              "./data/uploads",
+		},
 	}
 }
 
-// InitConfig loads configuration from conf.yaml (resolved via CONFIG_PATH or
-// local etc/), optional .env files, and process environment variables.
+// InitConfig loads optional .env in development, reads conf.yaml, and overlays
+// process environment variables.
 func InitConfig() (*Config, error) {
-	root, rootErr := moduleRoot()
+	if err := godotenv.Load(".env"); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("load .env: %w", err)
+	}
+	return Load("", os.Getenv)
+}
 
-	if rootErr == nil {
-		// Load optional .env without overwriting existing process environment variables.
-		if err := godotenv.Load(filepath.Join(root, ".env")); err != nil && !os.IsNotExist(err) {
-			return nil, fmt.Errorf("load .env: %w", err)
+// Load reads non-secret structured YAML from configPath (or CONFIG_PATH / ./etc/conf.yaml)
+// and applies environment overrides via getenv.
+func Load(configPath string, getenv func(string) string) (*Config, error) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	cfg := Defaults()
+
+	path := strings.TrimSpace(configPath)
+	explicit := path != ""
+	if path == "" {
+		if envPath := strings.TrimSpace(getenv("CONFIG_PATH")); envPath != "" {
+			path = envPath
+			explicit = true
+		} else {
+			path = filepath.Join("etc", "conf.yaml")
 		}
 	}
 
-	v := viper.New()
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		path = filepath.Join(path, "conf.yaml")
+	}
 
-	configPath := strings.TrimSpace(os.Getenv("CONFIG_PATH"))
-	if configPath == "" {
-		if rootErr != nil {
-			return nil, fmt.Errorf("CONFIG_PATH is not set and %w", rootErr)
+	if data, err := os.ReadFile(path); err == nil {
+		if err := yaml.Unmarshal(data, cfg); err != nil {
+			return nil, fmt.Errorf("parse config yaml %q: %w", path, err)
 		}
-		configPath = filepath.Join(root, "etc")
+	} else if !errors.Is(err, os.ErrNotExist) || explicit {
+		return nil, fmt.Errorf("read config from %s: %w", path, err)
 	}
 
-	v.AddConfigPath(configPath)
-	v.SetConfigName("conf")
-	v.SetConfigType("yaml")
-
-	if err := v.ReadInConfig(); err != nil {
-		return nil, fmt.Errorf("read config from %s: %w", configPath, err)
+	if err := applyEnv(cfg, getenv); err != nil {
+		return nil, err
 	}
-
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-	v.AutomaticEnv()
-
-	// Bind existing flat Infisical / Docker Compose env vars alongside nested keys.
-	envBindings := map[string][]string{
-		"app.env":                       {"APP_ENV"},
-		"app.service_name":              {"APP_SERVICE_NAME", "OTEL_SERVICE_NAME"},
-		"server.address":                {"SERVER_ADDRESS"},
-		"server.port":                   {"PORT", "SERVER_PORT"},
-		"grace.shutdown_timeout":        {"GRACE_SHUTDOWN_TIMEOUT"},
-		"log.level":                     {"LOG_LEVEL"},
-		"log.otel.enabled":              {"OTEL_LOG_ENABLED", "LOG_OTEL_ENABLED"},
-		"log.audit.max_body_bytes":      {"LOG_AUDIT_MAX_BODY_BYTES"},
-		"otel.enabled":                  {"OTEL_ENABLED"},
-		"database.url":                  {"DATABASE_URL"},
-		"cors.allowed_origins":          {"CORS_ALLOWED_ORIGINS"},
-		"cors.trusted_proxies":          {"TRUSTED_PROXIES", "CORS_TRUSTED_PROXIES"},
-		"rate_limit.upload_per_min":     {"UPLOAD_RATE_LIMIT_PER_MIN"},
-		"rate_limit.rsvp_per_min":       {"RSVP_RATE_LIMIT_PER_MIN"},
-		"media.supabase_url":            {"SUPABASE_URL"},
-		"media.supabase_secret_key":     {"SUPABASE_SECRET_KEY"},
-		"media.supabase_storage_bucket": {"SUPABASE_STORAGE_BUCKET"},
-		"media.supabase_public_base_url": {"SUPABASE_PUBLIC_BASE_URL"},
-		"media.local_dir":               {"LOCAL_MEDIA_DIR"},
-		"media.local_base_url":          {"LOCAL_MEDIA_BASE_URL"},
-		"clerk.jwks_url":                {"CLERK_JWKS_URL"},
-		"clerk.issuer":                  {"CLERK_ISSUER"},
-		"clerk.authorized_parties":      {"CLERK_AUTHORIZED_PARTIES"},
-	}
-	for key, envNames := range envBindings {
-		args := append([]string{key}, envNames...)
-		if err := v.BindEnv(args...); err != nil {
-			return nil, fmt.Errorf("bind env for %s: %w", key, err)
-		}
-	}
-
-	cfg := &Config{}
-	decodeHook := viper.DecodeHook(mapstructure.ComposeDecodeHookFunc(
-		expandEnvDecodeHook(),
-		mapstructure.StringToTimeDurationHookFunc(),
-		mapstructure.StringToSliceHookFunc(","),
-	))
-	if err := v.Unmarshal(cfg, decodeHook); err != nil {
-		return nil, fmt.Errorf("decode config: %w", err)
-	}
-
 	cfg.normalize()
 	return cfg, nil
 }
 
-var envPlaceholderPattern = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-(.*?))?\}`)
-
-// expandEnvString resolves ${VAR} and ${VAR:-default} placeholders from the
-// process environment (which includes values loaded from .env and Infisical).
-func expandEnvString(raw string) string {
-	if !strings.Contains(raw, "${") {
-		return raw
+func applyEnv(c *Config, getenv func(string) string) error {
+	setStr := func(dst *string, keys ...string) {
+		for _, k := range keys {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				*dst = v
+				return
+			}
+		}
 	}
-	return envPlaceholderPattern.ReplaceAllStringFunc(raw, func(match string) string {
-		parts := envPlaceholderPattern.FindStringSubmatch(match)
-		if len(parts) < 2 {
-			return match
+	setInt := func(dst *int, keys ...string) error {
+		for _, k := range keys {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				n, err := strconv.Atoi(v)
+				if err != nil {
+					return fmt.Errorf("invalid %s=%q: %w", k, v, err)
+				}
+				*dst = n
+				return nil
+			}
 		}
-		key := parts[1]
-		if val, ok := os.LookupEnv(key); ok && val != "" {
-			return val
-		}
-		if len(parts) >= 3 {
-			return parts[2]
-		}
-		return ""
-	})
-}
-
-// expandEnvDecodeHook expands ${VAR} and ${VAR:-default} in YAML string values
-// after YAML parsing so secrets containing ':', '#', or quotes cannot break
-// YAML syntax, while still allowing downstream hooks to parse bool/int/duration.
-func expandEnvDecodeHook() mapstructure.DecodeHookFunc {
-	return func(from reflect.Type, _ reflect.Type, data any) (any, error) {
-		if from.Kind() != reflect.String {
-			return data, nil
-		}
-		s, ok := data.(string)
-		if !ok {
-			return data, nil
-		}
-		return expandEnvString(s), nil
+		return nil
 	}
+	setBool := func(dst *bool, keys ...string) error {
+		for _, k := range keys {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				b, err := strconv.ParseBool(v)
+				if err != nil {
+					return fmt.Errorf("invalid %s=%q: %w", k, v, err)
+				}
+				*dst = b
+				return nil
+			}
+		}
+		return nil
+	}
+	setDur := func(dst *time.Duration, keys ...string) error {
+		for _, k := range keys {
+			if v := strings.TrimSpace(getenv(k)); v != "" {
+				d, err := time.ParseDuration(v)
+				if err != nil {
+					return fmt.Errorf("invalid %s=%q: %w", k, v, err)
+				}
+				*dst = d
+				return nil
+			}
+		}
+		return nil
+	}
+
+	setStr(&c.App.Env, "APP_ENV")
+	setStr(&c.App.ServiceName, "APP_SERVICE_NAME", "OTEL_SERVICE_NAME")
+	setStr(&c.Server.Address, "SERVER_ADDRESS")
+	setStr(&c.Server.Port, "PORT", "SERVER_PORT")
+	setStr(&c.Log.Level, "LOG_LEVEL")
+	setStr(&c.Database.URL, "DATABASE_URL")
+	setStr(&c.CORS.AllowedOrigins, "CORS_ALLOWED_ORIGINS")
+	setStr(&c.CORS.TrustedProxies, "TRUSTED_PROXIES", "CORS_TRUSTED_PROXIES")
+	setStr(&c.Media.SupabaseURL, "SUPABASE_URL")
+	setStr(&c.Media.SupabaseSecretKey, "SUPABASE_SECRET_KEY")
+	setStr(&c.Media.SupabaseStorageBucket, "SUPABASE_STORAGE_BUCKET")
+	setStr(&c.Media.SupabasePublicBaseURL, "SUPABASE_PUBLIC_BASE_URL")
+	setStr(&c.Media.LocalDir, "LOCAL_MEDIA_DIR")
+	setStr(&c.Media.LocalBaseURL, "LOCAL_MEDIA_BASE_URL")
+	setStr(&c.Clerk.JWKSURL, "CLERK_JWKS_URL")
+	setStr(&c.Clerk.Issuer, "CLERK_ISSUER")
+	setStr(&c.Clerk.AuthorizedParties, "CLERK_AUTHORIZED_PARTIES")
+
+	for _, err := range []error{
+		setDur(&c.Server.ReadHeaderTimeout, "SERVER_READ_HEADER_TIMEOUT"),
+		setDur(&c.Server.ReadTimeout, "SERVER_READ_TIMEOUT"),
+		setDur(&c.Server.WriteTimeout, "SERVER_WRITE_TIMEOUT"),
+		setDur(&c.Server.IdleTimeout, "SERVER_IDLE_TIMEOUT"),
+		setDur(&c.Grace.ShutdownTimeout, "GRACE_SHUTDOWN_TIMEOUT"),
+		setInt(&c.Log.Audit.MaxBodyBytes, "LOG_AUDIT_MAX_BODY_BYTES"),
+		setInt(&c.RateLimit.UploadPerMin, "UPLOAD_RATE_LIMIT_PER_MIN"),
+		setInt(&c.RateLimit.RSVPPerMin, "RSVP_RATE_LIMIT_PER_MIN"),
+		setBool(&c.Log.Otel.Enabled, "OTEL_LOG_ENABLED", "LOG_OTEL_ENABLED"),
+		setBool(&c.Log.Audit.RedactPayloads, "LOG_AUDIT_REDACT_PAYLOADS"),
+		setBool(&c.Otel.Enabled, "OTEL_ENABLED"),
+	} {
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Config) normalize() {
@@ -247,53 +277,16 @@ func (c *Config) normalize() {
 	if c.App.ServiceName == "" {
 		c.App.ServiceName = "service-postcard-backend"
 	}
-	c.Server.Address = strings.TrimSpace(c.Server.Address)
 	c.Server.Port = strings.TrimSpace(c.Server.Port)
 	if c.Server.Port == "" {
 		c.Server.Port = "8080"
 	}
-	if c.Server.ReadHeaderTimeout <= 0 {
-		c.Server.ReadHeaderTimeout = 10 * time.Second
-	}
-	if c.Server.ReadTimeout <= 0 {
-		c.Server.ReadTimeout = 30 * time.Second
-	}
-	if c.Server.WriteTimeout <= 0 {
-		c.Server.WriteTimeout = 30 * time.Second
-	}
-	if c.Server.IdleTimeout <= 0 {
-		c.Server.IdleTimeout = 60 * time.Second
-	}
-	if c.Grace.ShutdownTimeout <= 0 {
-		c.Grace.ShutdownTimeout = 10 * time.Second
-	}
-	if c.Log.Audit.MaxBodyBytes <= 0 {
-		c.Log.Audit.MaxBodyBytes = 4096
-	}
-	if c.RateLimit.UploadPerMin <= 0 {
-		c.RateLimit.UploadPerMin = 10
-	}
-	if c.RateLimit.RSVPPerMin <= 0 {
-		c.RateLimit.RSVPPerMin = 20
-	}
-	c.Database.URL = strings.TrimSpace(c.Database.URL)
-	c.CORS.AllowedOrigins = strings.TrimSpace(c.CORS.AllowedOrigins)
-	c.CORS.TrustedProxies = strings.TrimSpace(c.CORS.TrustedProxies)
-	c.Media.SupabaseURL = strings.TrimSpace(c.Media.SupabaseURL)
-	c.Media.SupabaseSecretKey = strings.TrimSpace(c.Media.SupabaseSecretKey)
-	c.Media.SupabaseStorageBucket = strings.TrimSpace(c.Media.SupabaseStorageBucket)
 	if c.Media.SupabaseStorageBucket == "" {
 		c.Media.SupabaseStorageBucket = "service-postcard-media"
 	}
-	c.Media.SupabasePublicBaseURL = strings.TrimSpace(c.Media.SupabasePublicBaseURL)
-	c.Media.LocalDir = strings.TrimSpace(c.Media.LocalDir)
 	if c.Media.LocalDir == "" {
 		c.Media.LocalDir = "./data/uploads"
 	}
-	c.Media.LocalBaseURL = strings.TrimSpace(c.Media.LocalBaseURL)
-	c.Clerk.JWKSURL = strings.TrimSpace(c.Clerk.JWKSURL)
-	c.Clerk.Issuer = strings.TrimSpace(c.Clerk.Issuer)
-	c.Clerk.AuthorizedParties = strings.TrimSpace(c.Clerk.AuthorizedParties)
 }
 
 func (c *Config) IsProduction() bool {
@@ -331,6 +324,9 @@ func (c *Config) ValidateProduction() error {
 	}
 
 	var errs []string
+	if strings.TrimSpace(c.Database.URL) == "" {
+		errs = append(errs, "DATABASE_URL is required in production")
+	}
 	if strings.TrimSpace(c.Media.SupabaseURL) == "" || strings.TrimSpace(c.Media.SupabaseSecretKey) == "" {
 		errs = append(errs, "SUPABASE_URL and SUPABASE_SECRET_KEY are required in production (local disk media fallback is disabled)")
 	}

@@ -95,7 +95,7 @@ func main() {
 
 	ctx := context.Background()
 
-	logServer, err := telemetry.InitLog(ctx, telemetry.LogConfig{
+	shutdownLog, err := telemetry.InitLog(ctx, telemetry.LogConfig{
 		Level:           cfg.Log.Level,
 		Instrumentation: cfg.Log.Instrumentation,
 		ServiceName:     cfg.App.ServiceName,
@@ -106,12 +106,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	if cfg.IsProduction() && telemetry.IsDebugEnabled() {
-		slog.Warn("DEBUG logging is enabled in production; HTTP audit logs will not redact payloads")
+	if cfg.IsProduction() && !cfg.Log.Audit.RedactPayloads {
+		slog.Warn("LOG_AUDIT_REDACT_PAYLOADS=false in production; HTTP audit logs will not redact payloads")
 	}
 
 	if cfg.Database.URL == "" {
-		slog.Error("DATABASE_URL is required (set a Supabase or local PostgreSQL connection URL)")
+		slog.Error("DATABASE_URL is required (set a Supabase connection URL)")
 		os.Exit(1)
 	}
 	if err := cfg.ValidateProduction(); err != nil {
@@ -119,7 +119,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	tracerServer, err := telemetry.InitTracer(ctx, telemetry.TracerConfig{
+	shutdownTracer, err := telemetry.InitTracer(ctx, telemetry.TracerConfig{
 		ServiceName: cfg.App.ServiceName,
 		Enabled:     cfg.Otel.Enabled,
 	})
@@ -179,21 +179,23 @@ func main() {
 		slog.Warn("CLERK_JWKS_URL not set; protected endpoints will reject bearer tokens")
 	}
 
+	redactPayloads := cfg.Log.Audit.RedactPayloads
 	var draining atomic.Bool
 	router := httpapi.NewRouter(httpapi.Config{
-		Store:             st,
-		MediaStore:        mediaStore,
-		TokenVerifier:     tokenVerifier,
-		LocalMediaDir:     localMediaDir,
-		AllowedOrigins:    cfg.AllowedOriginsList(),
-		TrustedProxies:    cfg.TrustedProxiesList(),
-		UploadRateLimit:   cfg.RateLimit.UploadPerMin,
-		UploadWindow:      time.Minute,
-		RSVPRateLimit:     cfg.RateLimit.RSVPPerMin,
-		RSVPWindow:        time.Minute,
-		AuditMaxBodyBytes: cfg.Log.Audit.MaxBodyBytes,
-		AuditRedactFields: cfg.Log.Audit.RedactFields,
-		Draining:          &draining,
+		Store:               st,
+		MediaStore:          mediaStore,
+		TokenVerifier:       tokenVerifier,
+		LocalMediaDir:       localMediaDir,
+		AllowedOrigins:      cfg.AllowedOriginsList(),
+		TrustedProxies:      cfg.TrustedProxiesList(),
+		UploadRateLimit:     cfg.RateLimit.UploadPerMin,
+		UploadWindow:        time.Minute,
+		RSVPRateLimit:       cfg.RateLimit.RSVPPerMin,
+		RSVPWindow:          time.Minute,
+		AuditMaxBodyBytes:   cfg.Log.Audit.MaxBodyBytes,
+		AuditRedactFields:   cfg.Log.Audit.RedactFields,
+		RedactAuditPayloads: &redactPayloads,
+		Draining:            &draining,
 	})
 
 	httpSrv := &httpGraceServer{
@@ -207,21 +209,17 @@ func main() {
 		},
 	}
 
-	dbCloser := grace.NewCloser("postgres", func(context.Context) error {
-		slog.Info("closing postgres connection pool")
-		return st.Close()
-	})
-
 	// Ordered shutdown: drain /readyz -> HTTP -> Postgres -> OTel Tracer -> OTel Logger
-	app := grace.New(
-		cfg.Grace.ShutdownTimeout,
-		httpSrv,
-		dbCloser,
-		tracerServer,
-		logServer,
-	).WithOnShutdown(func() {
-		draining.Store(true)
-	})
+	app := grace.New(cfg.Grace.ShutdownTimeout, httpSrv).
+		WithOnShutdown(func() {
+			draining.Store(true)
+		}).
+		AddShutdown("postgres", func(context.Context) error {
+			slog.Info("closing postgres connection pool")
+			return st.Close()
+		}).
+		AddShutdown("otel-tracer", shutdownTracer).
+		AddShutdown("otel-log", shutdownLog)
 
 	if err := app.Run(); err != nil {
 		slog.Error("server exited with errors", "error", err)

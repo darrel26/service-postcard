@@ -36,17 +36,17 @@ func decodeEnvelopeData(t *testing.T, raw []byte, dst any) {
 
 func setupTestTelemetry(t *testing.T, level string) *bytes.Buffer {
 	t.Helper()
-	ts, err := telemetry.InitTracer(context.Background(), telemetry.TracerConfig{
+	shutdownTracer, err := telemetry.InitTracer(context.Background(), telemetry.TracerConfig{
 		ServiceName: "test-api",
 		Enabled:     false,
 	})
 	if err != nil {
 		t.Fatalf("InitTracer: %v", err)
 	}
-	t.Cleanup(func() { _ = ts.Shutdown(context.Background()) })
+	t.Cleanup(func() { _ = shutdownTracer(context.Background()) })
 
 	var buf bytes.Buffer
-	ls, err := telemetry.InitLog(context.Background(), telemetry.LogConfig{
+	shutdownLog, err := telemetry.InitLog(context.Background(), telemetry.LogConfig{
 		Level:       level,
 		ServiceName: "test-api",
 		OtelEnabled: false,
@@ -55,7 +55,11 @@ func setupTestTelemetry(t *testing.T, level string) *bytes.Buffer {
 	if err != nil {
 		t.Fatalf("InitLog: %v", err)
 	}
-	t.Cleanup(func() { _ = ls.Shutdown(context.Background()) })
+	t.Cleanup(func() {
+		if shutdownLog != nil {
+			_ = shutdownLog(context.Background())
+		}
+	})
 	return &buf
 }
 
@@ -149,11 +153,12 @@ func TestPanicRecoveryReturnsStandardized500(t *testing.T) {
 	}
 }
 
-func TestAuditLogging_RedactionAtInfoVsUnredactedAtDebug(t *testing.T) {
+func TestAuditLogging_ExplicitRedactionDecoupledFromLogLevel(t *testing.T) {
 	s := &server{
-		allowedOrigins:    map[string]bool{"http://localhost:3000": true},
-		auditMaxBodyBytes: 64,
-		auditRedactFields: buildRedactFieldSet(nil),
+		allowedOrigins:      map[string]bool{"http://localhost:3000": true},
+		auditMaxBodyBytes:   64,
+		auditRedactFields:   buildRedactFieldSet(nil),
+		redactAuditPayloads: true,
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /echo", func(w http.ResponseWriter, r *http.Request) {
@@ -188,9 +193,24 @@ func TestAuditLogging_RedactionAtInfoVsUnredactedAtDebug(t *testing.T) {
 		t.Fatalf("expected [REDACTED] placeholder in INFO audit log: %s", infoLogs)
 	}
 
-	// 2. At DEBUG level: JSON payload is unredacted
-	debugBuf := setupTestTelemetry(t, "debug")
+	// 2. At DEBUG level with redactAuditPayloads=true: secrets STILL stay redacted!
+	debugRedactedBuf := setupTestTelemetry(t, "debug")
 	s.auditMaxBodyBytes = 4096
+	reqDebugSafe := httptest.NewRequest(http.MethodPost, "/echo", strings.NewReader(`{"token":"abc123","title":"hi"}`))
+	reqDebugSafe.Header.Set("Content-Type", "application/json")
+	reqDebugSafe.Header.Set("Authorization", "Bearer jwt-secret-value")
+	recDebugSafe := httptest.NewRecorder()
+	h.ServeHTTP(recDebugSafe, reqDebugSafe)
+
+	for _, secret := range []string{"jwt-secret-value", "abc123", "super-secret-host-token"} {
+		if strings.Contains(debugRedactedBuf.String(), secret) {
+			t.Fatalf("DEBUG log leaked secret %q while redactAuditPayloads=true: %s", secret, debugRedactedBuf.String())
+		}
+	}
+
+	// 3. Only when redactAuditPayloads=false is explicitly configured are payloads unredacted
+	debugBuf := setupTestTelemetry(t, "debug")
+	s.redactAuditPayloads = false
 	req2 := httptest.NewRequest(http.MethodPost, "/echo", strings.NewReader(`{"token":"abc123","title":"hi"}`))
 	req2.Header.Set("Content-Type", "application/json")
 	req2.Header.Set("Authorization", "Bearer jwt-secret-value")
@@ -199,8 +219,9 @@ func TestAuditLogging_RedactionAtInfoVsUnredactedAtDebug(t *testing.T) {
 
 	debugLogs := debugBuf.String()
 	if !strings.Contains(debugLogs, "abc123") || !strings.Contains(debugLogs, "super-secret-host-token") {
-		t.Fatalf("expected unredacted payload at DEBUG level, got: %s", debugLogs)
+		t.Fatalf("expected unredacted payload when redactAuditPayloads=false, got: %s", debugLogs)
 	}
+	s.redactAuditPayloads = true
 
 	// 3. Multipart upload body is omitted even at DEBUG level
 	debugBuf.Reset()

@@ -12,7 +12,7 @@ import (
 )
 
 func TestInitTracer_LocalFirstGeneratesValidTraceIDs(t *testing.T) {
-	ts, err := InitTracer(context.Background(), TracerConfig{
+	shutdownTracer, err := InitTracer(context.Background(), TracerConfig{
 		ServiceName: "test-api",
 		Enabled:     false,
 	})
@@ -20,7 +20,7 @@ func TestInitTracer_LocalFirstGeneratesValidTraceIDs(t *testing.T) {
 		t.Fatalf("InitTracer failed: %v", err)
 	}
 	defer func() {
-		if err := ts.Shutdown(context.Background()); err != nil {
+		if err := shutdownTracer(context.Background()); err != nil {
 			t.Fatalf("tracer shutdown failed: %v", err)
 		}
 	}()
@@ -41,17 +41,17 @@ func TestInitTracer_LocalFirstGeneratesValidTraceIDs(t *testing.T) {
 }
 
 func TestInitLog_CorrelatesTraceIDAndRespectsLevel(t *testing.T) {
-	ts, err := InitTracer(context.Background(), TracerConfig{
+	shutdownTracer, err := InitTracer(context.Background(), TracerConfig{
 		ServiceName: "test-api",
 		Enabled:     false,
 	})
 	if err != nil {
 		t.Fatalf("InitTracer failed: %v", err)
 	}
-	defer func() { _ = ts.Shutdown(context.Background()) }()
+	defer func() { _ = shutdownTracer(context.Background()) }()
 
 	var buf bytes.Buffer
-	ls, err := InitLog(context.Background(), LogConfig{
+	shutdownLog, err := InitLog(context.Background(), LogConfig{
 		Level:       "info",
 		ServiceName: "test-api",
 		OtelEnabled: false,
@@ -60,7 +60,11 @@ func TestInitLog_CorrelatesTraceIDAndRespectsLevel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("InitLog failed: %v", err)
 	}
-	defer func() { _ = ls.Shutdown(context.Background()) }()
+	defer func() {
+		if shutdownLog != nil {
+			_ = shutdownLog(context.Background())
+		}
+	}()
 
 	if IsDebugEnabled() {
 		t.Fatalf("expected IsDebugEnabled=false at info level")

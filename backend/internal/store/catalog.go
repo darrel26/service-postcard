@@ -107,9 +107,7 @@ func (s *Store) GetFontByID(ctx context.Context, id string) (*Font, error) {
 	return scanFontRow(row)
 }
 
-func (s *Store) ListFonts(ctx context.Context, publishedOnly bool) (_ []Font, retErr error) {
-	ctx, span := startDBSpan(ctx, "ListFonts")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) ListFonts(ctx context.Context, publishedOnly bool) ([]Font, error) {
 	query := `SELECT id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at FROM fonts`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`
@@ -261,9 +259,7 @@ func (s *Store) GetStickerPackByID(ctx context.Context, id string) (*StickerPack
 	return pack, nil
 }
 
-func (s *Store) ListStickerPacks(ctx context.Context, publishedOnly bool) (_ []StickerPack, retErr error) {
-	ctx, span := startDBSpan(ctx, "ListStickerPacks")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) ListStickerPacks(ctx context.Context, publishedOnly bool) ([]StickerPack, error) {
 	query := `SELECT id, slug, name, description, cover_url, status, sort_order, created_at, updated_at FROM sticker_packs`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`
@@ -509,9 +505,7 @@ func (s *Store) GetThemeWorldByID(ctx context.Context, id string) (*ThemeWorld, 
 	return scanThemeWorldRow(row)
 }
 
-func (s *Store) GetThemeWorldBySlug(ctx context.Context, slug string) (_ *ThemeWorld, retErr error) {
-	ctx, span := startDBSpan(ctx, "GetThemeWorldBySlug")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) GetThemeWorldBySlug(ctx context.Context, slug string) (*ThemeWorld, error) {
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at
@@ -521,9 +515,7 @@ func (s *Store) GetThemeWorldBySlug(ctx context.Context, slug string) (_ *ThemeW
 	return scanThemeWorldRow(row)
 }
 
-func (s *Store) ListThemeWorlds(ctx context.Context, publishedOnly bool) (_ []ThemeWorld, retErr error) {
-	ctx, span := startDBSpan(ctx, "ListThemeWorlds")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) ListThemeWorlds(ctx context.Context, publishedOnly bool) ([]ThemeWorld, error) {
 	query := `SELECT id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at FROM theme_worlds`
 	if publishedOnly {
 		query += ` WHERE status = 'published'`
@@ -578,206 +570,4 @@ func scanThemeWorldRow(row rowScanner) (*ThemeWorld, error) {
 
 // --- Idempotent Default Seeding ---
 
-func (s *Store) seedDefaultCatalog(ctx context.Context) error {
-	now := time.Now().UTC().Format(time.RFC3339Nano)
 
-	var fontCount int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM fonts`).Scan(&fontCount); err != nil {
-		return fmt.Errorf("count fonts: %w", err)
-	}
-	if fontCount == 0 {
-		defaultFonts := []Font{
-			{
-				ID:            "font-serif-editorial",
-				Slug:          "serif-editorial",
-				Name:          "Editorial Serif",
-				Source:        FontSourceGoogle,
-				CSSFamily:     "Playfair Display",
-				GoogleWeights: json.RawMessage(`[400,600,700]`),
-				Status:        StatusPublished,
-				SortOrder:     1,
-			},
-			{
-				ID:            "font-handwritten-note",
-				Slug:          "handwritten-note",
-				Name:          "Handwritten Note",
-				Source:        FontSourceGoogle,
-				CSSFamily:     "Caveat",
-				GoogleWeights: json.RawMessage(`[400,600,700]`),
-				Status:        StatusPublished,
-				SortOrder:     2,
-			},
-			{
-				ID:            "font-typewriter-postal",
-				Slug:          "typewriter-postal",
-				Name:          "Postal Typewriter",
-				Source:        FontSourceGoogle,
-				CSSFamily:     "Special Elite",
-				GoogleWeights: json.RawMessage(`[400]`),
-				Status:        StatusPublished,
-				SortOrder:     3,
-			},
-			{
-				ID:            "font-modern-clean",
-				Slug:          "modern-clean",
-				Name:          "Modern Clean",
-				Source:        FontSourceGoogle,
-				CSSFamily:     "Plus Jakarta Sans",
-				GoogleWeights: json.RawMessage(`[400,500,600,700]`),
-				Status:        StatusPublished,
-				SortOrder:     4,
-			},
-		}
-		for _, f := range defaultFonts {
-			if _, err := s.db.ExecContext(
-				ctx,
-				`INSERT INTO fonts (id, slug, name, source, css_family, google_weights_json, file_url, status, sort_order, created_at, updated_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, '', $7, $8, $9, $10)
-				 ON CONFLICT DO NOTHING`,
-				f.ID, f.Slug, f.Name, f.Source, f.CSSFamily, string(f.GoogleWeights), f.Status, f.SortOrder, now, now,
-			); err != nil {
-				return fmt.Errorf("seed font %s: %w", f.Slug, err)
-			}
-		}
-	}
-
-	var themeCount int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM theme_worlds`).Scan(&themeCount); err != nil {
-		return fmt.Errorf("count theme worlds: %w", err)
-	}
-	if themeCount == 0 {
-		starterThemes := defaultStarterThemeWorlds()
-		for _, tw := range starterThemes {
-			if _, err := s.db.ExecContext(
-				ctx,
-				`INSERT INTO theme_worlds (id, slug, name, tagline, status, sort_order, config_json, created_at, updated_at)
-				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-				 ON CONFLICT DO NOTHING`,
-				tw.ID, tw.Slug, tw.Name, tw.Tagline, tw.Status, tw.SortOrder, string(tw.Config), now, now,
-			); err != nil {
-				return fmt.Errorf("seed theme world %s: %w", tw.Slug, err)
-			}
-		}
-	}
-
-	return nil
-}
-
-func defaultStarterThemeWorlds() []ThemeWorld {
-	return []ThemeWorld{
-		{
-			ID:        "theme-vintage-air-mail",
-			Slug:      "vintage-air-mail",
-			Name:      "Vintage Air Mail",
-			Tagline:   "Striped postal edges, typewriter notes, and crisp stamps",
-			Status:    StatusPublished,
-			SortOrder: 1,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#efe7da","cardBg":"#fcf9f2","cardBorder":"#d9ccb8","textPrimary":"#2b2119","textMuted":"#6c5b4b","accentColor":"#a8382b","isDark":false},
-				"envelope":{"bodyBg":"#f8f4ea","flapBg":"#efe7d6","borderColor":"#c8baa0","sealBg":"#a8382b","sealText":"#fdf7ef","stripeBorder":true},
-				"layoutConfig":{"frameShape":"rect","innerBorder":"dashed","photoPlacement":"center","textureOpacity":0.12},
-				"fontSlug":"typewriter-postal",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"PAR AVION","correspondence":"POST CARD","stampLabel":"STAMP","frontBadge":"AIR MAIL"},
-				"ambientEffect":{"kind":"none"},
-				"audio":{"kind":"none"},
-				"motionMood":"crisp"
-			}`),
-		},
-		{
-			ID:        "theme-scrapbook-washi",
-			Slug:      "scrapbook-washi",
-			Name:      "Scrapbook Washi",
-			Tagline:   "Warm kraft stationery taped together with playful keepsakes",
-			Status:    StatusPublished,
-			SortOrder: 2,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#e8dcc9","cardBg":"#f5ead6","cardBorder":"#c8b08e","textPrimary":"#2f2419","textMuted":"#6d5841","accentColor":"#b85d38","isDark":false},
-				"envelope":{"bodyBg":"#d6b88d","flapBg":"#c9a777","borderColor":"#a8875a","sealBg":"#8a4227","sealText":"#fff5ea","stripeBorder":false},
-				"layoutConfig":{"frameShape":"rect","innerBorder":"dashed","photoPlacement":"split","textureOpacity":0.14},
-				"fontSlug":"handwritten-note",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"KEEPSAKE","correspondence":"SCRAPBOOK NOTE","stampLabel":"TAPE","frontBadge":"HANDMADE"},
-				"ambientEffect":{"kind":"none"},
-				"audio":{"kind":"none"},
-				"motionMood":"playful"
-			}`),
-		},
-		{
-			ID:        "theme-midnight-candlelight",
-			Slug:      "midnight-candlelight",
-			Name:      "Midnight Candlelight",
-			Tagline:   "Deep velvet evening stock with gilded wax and gentle motion",
-			Status:    StatusPublished,
-			SortOrder: 3,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#151722","cardBg":"#1f2233","cardBorder":"#453d56","textPrimary":"#f7efe0","textMuted":"#c3b7a6","accentColor":"#d9a95c","isDark":true},
-				"envelope":{"bodyBg":"#25293f","flapBg":"#1d2033","borderColor":"#5b4f6e","sealBg":"#c99643","sealText":"#1b1610","stripeBorder":false},
-				"layoutConfig":{"frameShape":"arch","innerBorder":"double","photoPlacement":"center","textureOpacity":0.15},
-				"fontSlug":"serif-editorial",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"SOIRÉE","correspondence":"EVENING INVITATION","stampLabel":"RSVP","frontBadge":"AFTER DARK"},
-				"ambientEffect":{"kind":"soft-glow","color":"#d9a95c","intensity":0.35},
-				"audio":{"kind":"none"},
-				"motionMood":"gentle"
-			}`),
-		},
-		{
-			ID:        "theme-window-seat-polaroid",
-			Slug:      "window-seat-polaroid",
-			Name:      "Window Seat Polaroid",
-			Tagline:   "Snapshot matte framing with sky linen and bouncy stickers",
-			Status:    StatusPublished,
-			SortOrder: 4,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#e4ebf0","cardBg":"#ffffff","cardBorder":"#d4dce2","textPrimary":"#1f2933","textMuted":"#5c6b78","accentColor":"#2f6b8a","isDark":false},
-				"envelope":{"bodyBg":"#dce7ef","flapBg":"#cddbe6","borderColor":"#acc2d3","sealBg":"#2f6b8a","sealText":"#f5fbff","stripeBorder":false},
-				"layoutConfig":{"frameShape":"polaroid","innerBorder":"none","photoPlacement":"center","textureOpacity":0.08},
-				"fontSlug":"handwritten-note",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"SNAPSHOT","correspondence":"POSTCARD NOTE","stampLabel":"STAMP","frontBadge":"WINDOW SEAT"},
-				"ambientEffect":{"kind":"none"},
-				"audio":{"kind":"none"},
-				"motionMood":"playful"
-			}`),
-		},
-		{
-			ID:        "theme-botanical-pressed",
-			Slug:      "botanical-pressed",
-			Name:      "Botanical Pressed",
-			Tagline:   "Cotton rag paper, sage deckle envelope, and pressed foliage",
-			Status:    StatusPublished,
-			SortOrder: 5,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#e6ece4","cardBg":"#fafbf8","cardBorder":"#c4d1bf","textPrimary":"#223026","textMuted":"#566a5c","accentColor":"#486b4e","isDark":false},
-				"envelope":{"bodyBg":"#d5e0d1","flapBg":"#c5d3bf","borderColor":"#a3b69c","sealBg":"#486b4e","sealText":"#f7faf6","stripeBorder":false},
-				"layoutConfig":{"frameShape":"rect","innerBorder":"botanical","photoPlacement":"center","textureOpacity":0.1},
-				"fontSlug":"serif-editorial",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"BOTANICAL","correspondence":"GARDEN NOTE","stampLabel":"PRESSED","frontBadge":"FLORA"},
-				"ambientEffect":{"kind":"none"},
-				"audio":{"kind":"none"},
-				"motionMood":"gentle"
-			}`),
-		},
-		{
-			ID:        "theme-minimalist-editorial",
-			Slug:      "minimalist-editorial",
-			Name:      "Minimalist Editorial",
-			Tagline:   "Gallery ivory stock with crisp typography and clean geometry",
-			Status:    StatusPublished,
-			SortOrder: 6,
-			Config: json.RawMessage(`{
-				"surface":{"deskBg":"#f0eee9","cardBg":"#fffdf9","cardBorder":"#dad4c8","textPrimary":"#1a1917","textMuted":"#66625b","accentColor":"#1a1917","isDark":false},
-				"envelope":{"bodyBg":"#f6f3ec","flapBg":"#ece7dc","borderColor":"#d3ccc0","sealBg":"#242220","sealText":"#faf8f4","stripeBorder":false},
-				"layoutConfig":{"frameShape":"editorial","innerBorder":"none","photoPlacement":"split","textureOpacity":0.06},
-				"fontSlug":"modern-clean",
-				"featuredPackSlugs":[],
-				"labels":{"airMail":"EDITION","correspondence":"CORRESPONDENCE","stampLabel":"POST","frontBadge":"NO. 01"},
-				"ambientEffect":{"kind":"none"},
-				"audio":{"kind":"none"},
-				"motionMood":"crisp"
-			}`),
-		},
-	}
-}

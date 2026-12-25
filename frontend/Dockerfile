@@ -64,7 +64,7 @@ COPY --from=builder --chown=65532:65532 /app/.next/static ./.next/static
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["/usr/local/bin/bun", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.status < 500 ? 0 : 1)).catch(() => process.exit(1))"]
+    CMD ["/usr/local/bin/bun", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
 
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/bun"]

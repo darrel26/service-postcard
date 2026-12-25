@@ -1,16 +1,12 @@
 # MANAGED FILE: generated from service-template. Edit service-template/.github/workflows/deploy.yml
 # and run `service-template/scripts/sync.sh <repo>`; do not edit per-repo copies.
 #
-# Config model (see service-template/README.md):
-#   Infisical  -> secrets only, folders /backend and /frontend
-#   GitHub environment `production` variables -> non-secret config ("ConfigMap")
-#       SITE_URL, FRONTEND_ENV, FRONTEND_BUILD_ARGS, BACKEND_ENV, SMOKE_PATHS, *_MEM_LIMIT, *_CPUS,
-#       BACKEND_PATHS (default "/healthz /api/*"), REQUEST_MAX_BODY (default 10MB)  -> become the Caddy route,
-#       INFISICAL_IDENTITY_ID, INFISICAL_PROJECT_SLUG, INFISICAL_ENV_SLUG, INFISICAL_DOMAIN
-#   Deploy access -> no stored credential. GitHub OIDC -> Tailscale workload identity federation (per repo)
-#       -> Tailscale SSH as Linux user deploy-<service> -> sudo service-deploy on the VPS.
-#       Variables: TS_CLIENT_ID, TS_AUDIENCE, VPS_HOST. Guide: service-template/docs/deploy-access.md
-name: Build & Deploy to VPS
+# GitOps deploy model (see service-template/k8s/README.md):
+#   1. CI builds & pushes immutable image tags `ghcr.io/<owner>/<service>-{frontend,backend}:<sha12>`
+#   2. `update-gitops` commits the new image tag into `deploy/values.yaml` with `[skip ci]`
+#   3. ArgoCD on the k3s VPS detects the commit and reconciles the Helm release automatically
+#   4. Runtime secrets are synced directly in-cluster by Infisical Kubernetes Operator (no SSH from CI)
+name: Build & Publish GitOps Release
 
 on:
   workflow_run:
@@ -89,7 +85,6 @@ jobs:
       packages: write
     outputs:
       image_tag: ${{ steps.meta.outputs.sha_tag }}
-      image_prefix: ${{ steps.meta.outputs.prefix }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -130,150 +125,37 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
-  deploy:
-    name: Deploy to Lighthouse VPS (via Tailscale)
+  update-gitops:
+    name: Bump Image Tag in deploy/values.yaml (ArgoCD)
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
     environment: production
     permissions:
-      contents: read
-      id-token: write
+      contents: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: master
 
-      - name: Export backend secrets from Infisical
-        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
-        with:
-          method: "oidc"
-          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
-          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
-          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          secret-path: "/backend"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          export-type: "file"
-          file-output-path: "/.env.backend.secrets"
-
-      - name: Export frontend secrets from Infisical
-        uses: Infisical/secrets-action@77ab1f4ccd183a543cb5b42435fbd181189f4995 # v1.0.16
-        with:
-          method: "oidc"
-          identity-id: ${{ vars.INFISICAL_IDENTITY_ID }}
-          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG }}
-          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          secret-path: "/frontend"
-          domain: ${{ vars.INFISICAL_DOMAIN || 'https://app.infisical.com' }}
-          export-type: "file"
-          file-output-path: "/.env.frontend.secrets"
-
-      # No stored deploy credential. The job proves its identity with GitHub's OIDC token:
-      #   1. Tailscale workload identity federation -> short-lived node on the tailnet, tagged tag:ci-<service>
-      #   2. Tailscale SSH (ACL-controlled) -> Linux user deploy-<service> on the VPS, no SSH key
-      #   3. sudo -> /usr/local/sbin/service-deploy, which validates the compose file and deploys
-      # Setup: service-template/docs/deploy-access.md
-      - name: Connect to Tailscale (workload identity, no secret)
-        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
-        with:
-          oauth-client-id: ${{ vars.TS_CLIENT_ID }}
-          audience: ${{ vars.TS_AUDIENCE }}
-          tags: tag:ci-${{ env.SERVICE_NAME }}
-
-      - name: Sync compose manifest, runtime env files, and deploy containers
+      - name: Update deploy/values.yaml image tags
         env:
-          VPS_HOST: ${{ vars.VPS_HOST }}
-          TS_CLIENT_ID: ${{ vars.TS_CLIENT_ID }}
-          TS_AUDIENCE: ${{ vars.TS_AUDIENCE }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_TAG: ${{ needs.build-frontend.outputs.image_tag }}
-          IMAGE_PREFIX: ${{ needs.build-frontend.outputs.image_prefix }}
-          SITE_URL: ${{ vars.SITE_URL }}
-          FRONTEND_ENV: ${{ vars.FRONTEND_ENV }}
-          BACKEND_ENV: ${{ vars.BACKEND_ENV }}
-          REQUEST_MAX_BODY: ${{ vars.REQUEST_MAX_BODY }}
-          BACKEND_PATHS: ${{ vars.BACKEND_PATHS }}
-          FRONTEND_MEM_LIMIT: ${{ vars.FRONTEND_MEM_LIMIT }}
-          FRONTEND_CPUS: ${{ vars.FRONTEND_CPUS }}
-          BACKEND_MEM_LIMIT: ${{ vars.BACKEND_MEM_LIMIT }}
-          BACKEND_CPUS: ${{ vars.BACKEND_CPUS }}
         run: |
           set -euo pipefail
-          OUT="$(mktemp -d)"
-          trap 'rm -rf "$OUT"; rm -f .env.backend.secrets .env.frontend.secrets' EXIT
+          sed -i -E "s|^([[:space:]]+tag:[[:space:]]+).*|\1${IMAGE_TAG}|" deploy/values.yaml
+          git diff -- deploy/values.yaml
 
-          [ -n "${SITE_URL}" ] || { echo "SITE_URL variable is not set in the production environment" >&2; exit 1; }
-          [ -n "${VPS_HOST}" ] || { echo "VPS_HOST variable is not set in the production environment" >&2; exit 1; }
-          [ -n "${TS_CLIENT_ID}" ] && [ -n "${TS_AUDIENCE}" ] || { echo "TS_CLIENT_ID / TS_AUDIENCE variables are not set" >&2; exit 1; }
-
-          # Runtime env per tier = Infisical secrets + GitHub variables (ConfigMap) + SITE_URL.
-          # Later keys win in docker compose env_file.
-          touch .env.frontend.secrets
-          touch .env.backend.secrets
-          { cat .env.frontend.secrets; printf '\n%s\nSITE_URL=%s\n' "${FRONTEND_ENV}" "${SITE_URL%/}"; } > "$OUT/.env.frontend"
-          { cat .env.backend.secrets;  printf '\n%s\nSITE_URL=%s\n' "${BACKEND_ENV}"  "${SITE_URL%/}"; } > "$OUT/.env.backend"
-
-          # Compose interpolation file (non-secret). The VPS wrapper accepts only these keys.
-          {
-            echo "SERVICE_NAME=${SERVICE_NAME}"
-            echo "GHCR_IMAGE_PREFIX=${IMAGE_PREFIX}"
-            echo "IMAGE_TAG=${IMAGE_TAG}"
-            echo "FRONTEND_MEM_LIMIT=${FRONTEND_MEM_LIMIT:-256m}"
-            echo "FRONTEND_CPUS=${FRONTEND_CPUS:-0.50}"
-            echo "BACKEND_MEM_LIMIT=${BACKEND_MEM_LIMIT:-256m}"
-            echo "BACKEND_CPUS=${BACKEND_CPUS:-0.75}"
-          } > "$OUT/.env"
-          cp deploy/compose.prod.yaml "$OUT/compose.prod.yaml"
-
-          # Route request. The VPS wrapper checks the host against the one registered for this service
-          # (add-service.sh) and renders the Caddy site block itself; there is no Caddyfile to edit by hand.
-          SITE_HOST="${SITE_URL#*://}"; SITE_HOST="${SITE_HOST%%/*}"
-          {
-            echo "SITE_HOST=${SITE_HOST}"
-            echo "BACKEND_PATHS=${BACKEND_PATHS:-/healthz /api/*}"
-            echo "MAX_BODY=${REQUEST_MAX_BODY:-10MB}"
-          } > "$OUT/route.env"
-          FILES=".env .env.frontend compose.prod.yaml route.env"
-          FILES="$FILES .env.backend"
-          chmod 600 "$OUT"/.env*
-
-          # Tailscale SSH authenticates the node by its tailnet identity; no key is offered. The peer is
-          # already authenticated by WireGuard, so the SSH host key is trusted on first use.
-          REMOTE_USER="deploy-${SERVICE_NAME#service-}"
-          SSH=(ssh -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new
-               -o UserKnownHostsFile="$OUT/known_hosts" -o PasswordAuthentication=no "${REMOTE_USER}@${VPS_HOST}")
-
-          for i in 1 2 3 4 5; do
-            "${SSH[@]}" true && break
-            [ "$i" -lt 5 ] || { echo "cannot SSH to ${VPS_HOST} as ${REMOTE_USER}; check the Tailscale ACL" >&2; exit 1; }
-            sleep 5
-          done
-
-          # shellcheck disable=SC2086
-          tar -C "$OUT" -cf - $FILES | "${SSH[@]}" "tar -xf - -C /opt/${SERVICE_NAME} --no-same-permissions"
-
-          # The GHCR token goes over stdin (never argv). The wrapper validates, deploys, and waits for health.
-          printf '%s\n' "$GHCR_TOKEN" | "${SSH[@]}" "sudo -n /usr/local/sbin/service-deploy"
-
-      - name: Live HTTPS smoke checks
+      - name: Commit and push GitOps tag update
         env:
-          SITE_URL: ${{ vars.SITE_URL }}
-          SMOKE_PATHS: ${{ vars.SMOKE_PATHS }}
+          IMAGE_TAG: ${{ needs.build-frontend.outputs.image_tag }}
         run: |
           set -euo pipefail
-          PUBLIC_URL="${SITE_URL%/}"
-          for i in $(seq 1 15); do
-            if curl -fsS "${PUBLIC_URL}/healthz" | grep -q '"status":"ok"'; then
-              break
-            fi
-            if [ "$i" -eq 15 ]; then
-              echo "Healthcheck did not pass after 15 attempts against ${PUBLIC_URL}/healthz" >&2
-              exit 1
-            fi
-            sleep 2
-          done
-          # Optional extra paths (one per line) that must return 2xx, e.g. /api/v1/catalog
-          while IFS= read -r p; do
-            [ -n "$p" ] || continue
-            curl -fsS "${PUBLIC_URL}${p}" >/dev/null
-          done <<< "${SMOKE_PATHS:-}"
-          echo "Smoke checks passed against ${PUBLIC_URL}"
+          if git diff --quiet -- deploy/values.yaml; then
+            echo "deploy/values.yaml already at ${IMAGE_TAG}"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/values.yaml
+          git commit -m "chore(deploy): bump image tag to ${IMAGE_TAG} [skip ci]"
+          git push origin master

@@ -16,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/service-postcard/api/internal/media"
+	"github.com/service-postcard/api/internal/postcard"
 	"github.com/service-postcard/api/internal/store"
 )
 
@@ -32,9 +33,10 @@ type Config struct {
 	RSVPWindow       time.Duration
 	MaxRSVPsPersonal  int
 	MaxRSVPsGroup     int
-	AuditMaxBodyBytes int
-	AuditRedactFields []string
-	Draining          *atomic.Bool
+	AuditMaxBodyBytes   int
+	AuditRedactFields   []string
+	RedactAuditPayloads *bool
+	Draining            *atomic.Bool
 }
 
 type PostcardContent struct {
@@ -95,9 +97,10 @@ type server struct {
 	rsvpLimiter       *IPRateLimiter
 	maxRSVPsPersonal  int
 	maxRSVPsGroup     int
-	auditMaxBodyBytes int
-	auditRedactFields map[string]bool
-	draining          *atomic.Bool
+	auditMaxBodyBytes   int
+	auditRedactFields   map[string]bool
+	redactAuditPayloads bool
+	draining            *atomic.Bool
 }
 
 // NewRouter constructs the HTTP handler for the service-postcard API.
@@ -137,22 +140,27 @@ func NewRouter(cfg Config) http.Handler {
 	if auditMaxBody <= 0 {
 		auditMaxBody = defaultAuditMaxBodyBytes
 	}
+	redactPayloads := true
+	if cfg.RedactAuditPayloads != nil {
+		redactPayloads = *cfg.RedactAuditPayloads
+	}
 
 	s := &server{
-		store:             cfg.Store,
-		mediaStore:        cfg.MediaStore,
-		tokenVerifier:     cfg.TokenVerifier,
-		localMediaDir:     cfg.LocalMediaDir,
-		allowedOrigins:    origins,
-		allowAllOrigin:    allowAll,
-		trustedProxies:    parseTrustedProxies(cfg.TrustedProxies),
-		uploadLimiter:     NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
-		rsvpLimiter:       NewIPRateLimiter(rsvpLimit, rsvpWindow),
-		maxRSVPsPersonal:  maxPersonal,
-		maxRSVPsGroup:     maxGroup,
-		auditMaxBodyBytes: auditMaxBody,
-		auditRedactFields: buildRedactFieldSet(cfg.AuditRedactFields),
-		draining:          cfg.Draining,
+		store:               cfg.Store,
+		mediaStore:          cfg.MediaStore,
+		tokenVerifier:       cfg.TokenVerifier,
+		localMediaDir:       cfg.LocalMediaDir,
+		allowedOrigins:      origins,
+		allowAllOrigin:      allowAll,
+		trustedProxies:      parseTrustedProxies(cfg.TrustedProxies),
+		uploadLimiter:       NewIPRateLimiter(cfg.UploadRateLimit, cfg.UploadWindow),
+		rsvpLimiter:         NewIPRateLimiter(rsvpLimit, rsvpWindow),
+		maxRSVPsPersonal:    maxPersonal,
+		maxRSVPsGroup:       maxGroup,
+		auditMaxBodyBytes:   auditMaxBody,
+		auditRedactFields:   buildRedactFieldSet(cfg.AuditRedactFields),
+		redactAuditPayloads: redactPayloads,
+		draining:            cfg.Draining,
 	}
 
 	mux := http.NewServeMux()
@@ -261,7 +269,7 @@ func (s *server) handleCreatePostcard(w http.ResponseWriter, r *http.Request) {
 	if len(req.Theme) == 0 || !json.Valid(req.Theme) {
 		req.Theme = json.RawMessage(`{}`)
 	}
-	if err := validatePlacedStickers(req.Theme); err != nil {
+	if err := postcard.ValidateSnapshot(req.Theme); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -335,9 +343,9 @@ func (s *server) handleGetPostcard(w http.ResponseWriter, r *http.Request) {
 	publicCard.OwnerUserID = ""
 
 	// Resolve live Theme World revealScene at read time without mutating stored postcard rows.
-	if themeSlug := extractThemeWorldSlug(card.ThemeJSON); themeSlug != "" {
+	if themeSlug := postcard.ExtractThemeWorldSlug(card.ThemeJSON); themeSlug != "" {
 		if tw, twErr := s.store.GetThemeWorldBySlug(r.Context(), themeSlug); twErr == nil && tw != nil {
-			if rs := extractRevealSceneFromThemeConfig(tw.Config); len(rs) > 0 {
+			if rs := postcard.ExtractRevealScene(tw.Config); len(rs) > 0 {
 				publicCard.RevealScene = rs
 			}
 		}

@@ -57,14 +57,6 @@ func TestApp_OrderedShutdownAndDrainHook(t *testing.T) {
 		record("http")
 		return nil
 	})
-	dbSrv := NewCloser("postgres", func(context.Context) error {
-		record("postgres")
-		return nil
-	})
-	otelSrv := NewCloser("otel", func(context.Context) error {
-		record("otel")
-		return nil
-	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
@@ -72,9 +64,16 @@ func TestApp_OrderedShutdownAndDrainHook(t *testing.T) {
 		cancel()
 	}()
 
-	app := New(2*time.Second, httpSrv, dbSrv, otelSrv).WithOnShutdown(func() {
-		record("drain")
-	})
+	app := New(2*time.Second, httpSrv).
+		WithOnShutdown(func() { record("drain") }).
+		AddShutdown("postgres", func(context.Context) error {
+			record("postgres")
+			return nil
+		}).
+		AddShutdown("otel", func(context.Context) error {
+			record("otel")
+			return nil
+		})
 
 	if err := app.RunContext(ctx); err != nil {
 		t.Fatalf("unexpected RunContext error: %v", err)
@@ -90,17 +89,16 @@ func TestApp_UnexpectedServerFailureTriggersShutdown(t *testing.T) {
 	boom := errors.New("listen failed")
 	failing := &fakeServer{name: "http", startErr: boom, stop: make(chan struct{})}
 	closed := false
-	dbSrv := NewCloser("postgres", func(context.Context) error {
+
+	app := New(2*time.Second, failing).AddShutdown("postgres", func(context.Context) error {
 		closed = true
 		return nil
 	})
-
-	app := New(2*time.Second, failing, dbSrv)
 	err := app.RunContext(context.Background())
 	if !errors.Is(err, boom) {
 		t.Fatalf("expected error wrapping %v, got %v", boom, err)
 	}
 	if !closed {
-		t.Fatalf("expected downstream closer to be shut down on failure")
+		t.Fatalf("expected downstream shutdown hook to run on failure")
 	}
 }

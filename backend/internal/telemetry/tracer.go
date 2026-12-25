@@ -3,7 +3,6 @@ package telemetry
 import (
 	"context"
 	"fmt"
-	"sync"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
@@ -18,17 +17,11 @@ type TracerConfig struct {
 	Enabled     bool
 }
 
-// TracerServer manages the global OpenTelemetry TracerProvider under grace.
-type TracerServer struct {
-	tp   *sdktrace.TracerProvider
-	stop chan struct{}
-	once sync.Once
-}
-
-// InitTracer installs a local-first global TracerProvider and W3C propagators.
-// When cfg.Enabled is false, no OTLP exporter is created so valid trace_id and
-// span_id values are still generated locally with zero network overhead.
-func InitTracer(ctx context.Context, cfg TracerConfig) (*TracerServer, error) {
+// InitTracer installs a local-first global TracerProvider and W3C propagators,
+// returning its shutdown hook for grace.App.AddShutdown. When cfg.Enabled is
+// false, no OTLP exporter is created so valid trace_id and span_id values are
+// still generated locally with zero network overhead.
+func InitTracer(ctx context.Context, cfg TracerConfig) (func(context.Context) error, error) {
 	serviceName := cfg.ServiceName
 	if serviceName == "" {
 		serviceName = "service-postcard-backend"
@@ -62,23 +55,5 @@ func InitTracer(ctx context.Context, cfg TracerConfig) (*TracerServer, error) {
 		propagation.Baggage{},
 	))
 
-	return &TracerServer{
-		tp:   tp,
-		stop: make(chan struct{}),
-	}, nil
-}
-
-func (t *TracerServer) Name() string { return "otel-tracer" }
-
-func (t *TracerServer) Start() error {
-	<-t.stop
-	return nil
-}
-
-func (t *TracerServer) Shutdown(ctx context.Context) error {
-	t.once.Do(func() { close(t.stop) })
-	if t.tp == nil {
-		return nil
-	}
-	return t.tp.Shutdown(ctx)
+	return tp.Shutdown, nil
 }

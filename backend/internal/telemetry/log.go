@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"strings"
-	"sync"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc"
@@ -38,17 +37,11 @@ func IsDebugEnabled() bool {
 	return levelVar.Level() <= slog.LevelDebug
 }
 
-// LogServer manages the optional OTel LoggerProvider under grace.
-type LogServer struct {
-	lp   *sdklog.LoggerProvider
-	stop chan struct{}
-	once sync.Once
-}
-
 // InitLog configures the default slog logger to emit Fluent Bit-ready JSON
 // records to stdout with trace_id and span_id correlation. When OtelEnabled is
-// true, records also fan out to an OTLP gRPC log exporter.
-func InitLog(ctx context.Context, cfg LogConfig) (*LogServer, error) {
+// true, records also fan out to an OTLP gRPC log exporter. It returns an
+// optional shutdown hook for grace.App.AddShutdown.
+func InitLog(ctx context.Context, cfg LogConfig) (func(context.Context) error, error) {
 	level, err := ParseLevel(cfg.Level)
 	if err != nil {
 		return nil, err
@@ -69,7 +62,7 @@ func InitLog(ctx context.Context, cfg LogConfig) (*LogServer, error) {
 
 	if !cfg.OtelEnabled {
 		slog.SetDefault(slog.New(stdoutHandler))
-		return &LogServer{stop: make(chan struct{})}, nil
+		return nil, nil
 	}
 
 	exporter, err := otlploggrpc.New(ctx)
@@ -105,25 +98,7 @@ func InitLog(ctx context.Context, cfg LogConfig) (*LogServer, error) {
 		handlers: []slog.Handler{stdoutHandler, otelHandler},
 	}))
 
-	return &LogServer{
-		lp:   lp,
-		stop: make(chan struct{}),
-	}, nil
-}
-
-func (l *LogServer) Name() string { return "otel-log" }
-
-func (l *LogServer) Start() error {
-	<-l.stop
-	return nil
-}
-
-func (l *LogServer) Shutdown(ctx context.Context) error {
-	l.once.Do(func() { close(l.stop) })
-	if l.lp == nil {
-		return nil
-	}
-	return l.lp.Shutdown(ctx)
+	return lp.Shutdown, nil
 }
 
 func ParseLevel(s string) (slog.Level, error) {

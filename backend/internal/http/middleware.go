@@ -171,7 +171,7 @@ func (s *server) withAuditLogger(next http.Handler) http.Handler {
 			return
 		}
 
-		redact := !debugMode
+		redact := s.redactAuditPayloads
 
 		var reqBodyVal any
 		switch {

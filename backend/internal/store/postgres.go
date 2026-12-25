@@ -21,99 +21,12 @@ const (
 	defaultDBPingTimeout     = 10 * time.Second
 )
 
-var schemaStatements = []string{
-	`CREATE TABLE IF NOT EXISTS postcards (
-		id TEXT PRIMARY KEY,
-		slug TEXT NOT NULL UNIQUE,
-		mode TEXT NOT NULL CHECK (mode IN ('personal', 'group')),
-		theme_json TEXT NOT NULL,
-		content_json TEXT NOT NULL,
-		photo_url TEXT NOT NULL DEFAULT '',
-		video_url TEXT NOT NULL DEFAULT '',
-		video_download_url TEXT NOT NULL DEFAULT '',
-		living_photo_mode TEXT NOT NULL DEFAULT '' CHECK (living_photo_mode IN ('', 'video', 'fallback')),
-		owner_user_id TEXT NOT NULL DEFAULT '',
-		host_token_hash TEXT NOT NULL,
-		created_at TEXT NOT NULL
-	)`,
-	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS video_url TEXT NOT NULL DEFAULT ''`,
-	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS video_download_url TEXT NOT NULL DEFAULT ''`,
-	`ALTER TABLE postcards ADD COLUMN IF NOT EXISTS living_photo_mode TEXT NOT NULL DEFAULT '' CHECK (living_photo_mode IN ('', 'video', 'fallback'))`,
-	`CREATE INDEX IF NOT EXISTS idx_postcards_slug ON postcards(slug)`,
-	`CREATE INDEX IF NOT EXISTS idx_postcards_owner_user_id ON postcards(owner_user_id, created_at DESC)`,
-	`CREATE TABLE IF NOT EXISTS rsvps (
-		id TEXT PRIMARY KEY,
-		postcard_id TEXT NOT NULL REFERENCES postcards(id) ON DELETE CASCADE,
-		guest_name TEXT NOT NULL,
-		status TEXT NOT NULL CHECK (status IN ('going', 'maybe', 'declined')),
-		note TEXT NOT NULL DEFAULT '',
-		edit_token_hash TEXT NOT NULL DEFAULT '',
-		created_at TEXT NOT NULL
-	)`,
-	`ALTER TABLE rsvps ADD COLUMN IF NOT EXISTS edit_token_hash TEXT NOT NULL DEFAULT ''`,
-	`CREATE INDEX IF NOT EXISTS idx_rsvps_postcard_id ON rsvps(postcard_id, created_at DESC)`,
-	`CREATE TABLE IF NOT EXISTS fonts (
-		id TEXT PRIMARY KEY,
-		slug TEXT NOT NULL UNIQUE,
-		name TEXT NOT NULL,
-		source TEXT NOT NULL CHECK (source IN ('google', 'woff2')),
-		css_family TEXT NOT NULL,
-		google_weights_json TEXT NOT NULL DEFAULT '[]',
-		file_url TEXT NOT NULL DEFAULT '',
-		status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('draft', 'published', 'archived')),
-		sort_order INTEGER NOT NULL DEFAULT 0,
-		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
-	)`,
-	`CREATE TABLE IF NOT EXISTS sticker_packs (
-		id TEXT PRIMARY KEY,
-		slug TEXT NOT NULL UNIQUE,
-		name TEXT NOT NULL,
-		description TEXT NOT NULL DEFAULT '',
-		cover_url TEXT NOT NULL DEFAULT '',
-		status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
-		sort_order INTEGER NOT NULL DEFAULT 0,
-		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
-	)`,
-	`CREATE TABLE IF NOT EXISTS stickers (
-		id TEXT PRIMARY KEY,
-		pack_id TEXT NOT NULL REFERENCES sticker_packs(id) ON DELETE CASCADE,
-		label TEXT NOT NULL,
-		image_url TEXT NOT NULL,
-		width INTEGER NOT NULL DEFAULT 0,
-		height INTEGER NOT NULL DEFAULT 0,
-		default_scale DOUBLE PRECISION NOT NULL DEFAULT 1.0,
-		default_tilt_deg DOUBLE PRECISION NOT NULL DEFAULT 0,
-		sort_order INTEGER NOT NULL DEFAULT 0,
-		created_at TEXT NOT NULL
-	)`,
-	`CREATE INDEX IF NOT EXISTS idx_stickers_pack_id ON stickers(pack_id, sort_order ASC)`,
-	`CREATE TABLE IF NOT EXISTS theme_worlds (
-		id TEXT PRIMARY KEY,
-		slug TEXT NOT NULL UNIQUE,
-		name TEXT NOT NULL,
-		tagline TEXT NOT NULL DEFAULT '',
-		status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'archived')),
-		sort_order INTEGER NOT NULL DEFAULT 0,
-		config_json TEXT NOT NULL,
-		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL
-	)`,
-	`ALTER TABLE postcards ENABLE ROW LEVEL SECURITY`,
-	`ALTER TABLE rsvps ENABLE ROW LEVEL SECURITY`,
-	`ALTER TABLE fonts ENABLE ROW LEVEL SECURITY`,
-	`ALTER TABLE sticker_packs ENABLE ROW LEVEL SECURITY`,
-	`ALTER TABLE stickers ENABLE ROW LEVEL SECURITY`,
-	`ALTER TABLE theme_worlds ENABLE ROW LEVEL SECURITY`,
-}
-
 type Store struct {
 	db *sql.DB
 }
 
-// Open connects to PostgreSQL (Supabase or local Postgres), verifies connectivity,
-// runs idempotent schema initialization + RLS enablement, and seeds starter catalog rows.
+// Open connects to Supabase PostgreSQL and verifies connectivity.
+// Schema migrations and catalog seeds live exclusively in supabase-db/service-postcard/migrations/ (ADR-0003).
 func Open(ctx context.Context, dsn string) (*Store, error) {
 	return openWithSearchPath(ctx, dsn, "")
 }
@@ -135,6 +48,7 @@ func openWithSearchPath(ctx context.Context, dsn, searchPath string) (*Store, er
 	}
 	// Simple protocol avoids prepared statement cache issues behind Supabase's Supavisor transaction pooler (:6543).
 	connCfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	connCfg.Tracer = &otelQueryTracer{}
 	if searchPath != "" {
 		if connCfg.RuntimeParams == nil {
 			connCfg.RuntimeParams = make(map[string]string)
@@ -155,20 +69,7 @@ func openWithSearchPath(ctx context.Context, dsn, searchPath string) (*Store, er
 		return nil, fmt.Errorf("ping postgres db: %w", err)
 	}
 
-	for i, stmt := range schemaStatements {
-		if _, err := db.ExecContext(ctx, stmt); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("run schema statement %d: %w", i+1, err)
-		}
-	}
-
-	st := &Store{db: db}
-	if err := st.seedDefaultCatalog(ctx); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("seed default catalog: %w", err)
-	}
-
-	return st, nil
+	return &Store{db: db}, nil
 }
 
 func (s *Store) Close() error {
@@ -179,18 +80,14 @@ func (s *Store) Close() error {
 }
 
 // PingContext verifies the underlying PostgreSQL connection pool is reachable.
-func (s *Store) PingContext(ctx context.Context) (retErr error) {
-	ctx, span := startDBSpan(ctx, "Ping")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) PingContext(ctx context.Context) error {
 	if s == nil || s.db == nil {
 		return errors.New("database store is not initialized")
 	}
 	return s.db.PingContext(ctx)
 }
 
-func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) (retErr error) {
-	ctx, span := startDBSpan(ctx, "CreatePostcard")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) error {
 	if p.CreatedAt.IsZero() {
 		p.CreatedAt = time.Now().UTC()
 	}
@@ -217,9 +114,7 @@ func (s *Store) CreatePostcard(ctx context.Context, p *Postcard) (retErr error) 
 	return nil
 }
 
-func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (_ *Postcard, retErr error) {
-	ctx, span := startDBSpan(ctx, "GetPostcardBySlug")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) GetPostcardBySlug(ctx context.Context, slug string) (*Postcard, error) {
 	row := s.db.QueryRowContext(
 		ctx,
 		`SELECT id, slug, mode, theme_json, content_json, photo_url, video_url, video_download_url, living_photo_mode, owner_user_id, host_token_hash, created_at
@@ -272,9 +167,7 @@ func (s *Store) ListAllPostcards(ctx context.Context) ([]PostcardWithSummary, er
 	return s.listPostcardsWithSummary(ctx, "")
 }
 
-func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string, args ...any) (_ []PostcardWithSummary, retErr error) {
-	ctx, span := startDBSpan(ctx, "ListPostcards")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string, args ...any) ([]PostcardWithSummary, error) {
 	query := `
 		SELECT
 			p.id, p.slug, p.mode, p.theme_json, p.content_json, p.photo_url, p.video_url, p.video_download_url, p.living_photo_mode, p.owner_user_id, p.host_token_hash, p.created_at,
@@ -337,9 +230,7 @@ func (s *Store) listPostcardsWithSummary(ctx context.Context, whereClause string
 	return out, nil
 }
 
-func (s *Store) UpdatePostcardLivingPhoto(ctx context.Context, slug, mode, videoURL, videoDownloadURL string) (_ *Postcard, retErr error) {
-	ctx, span := startDBSpan(ctx, "UpdatePostcardLivingPhoto")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) UpdatePostcardLivingPhoto(ctx context.Context, slug, mode, videoURL, videoDownloadURL string) (*Postcard, error) {
 
 	res, err := s.db.ExecContext(
 		ctx,
@@ -364,9 +255,7 @@ func (s *Store) UpdatePostcardLivingPhoto(ctx context.Context, slug, mode, video
 	return s.GetPostcardBySlug(ctx, slug)
 }
 
-func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) (retErr error) {
-	ctx, span := startDBSpan(ctx, "CreateRSVP")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) error {
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = time.Now().UTC()
 	}
@@ -388,9 +277,7 @@ func (s *Store) CreateRSVP(ctx context.Context, r *RSVP) (retErr error) {
 	return nil
 }
 
-func (s *Store) GetRSVPByID(ctx context.Context, id string) (_ *RSVP, retErr error) {
-	ctx, span := startDBSpan(ctx, "GetRSVPByID")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) GetRSVPByID(ctx context.Context, id string) (*RSVP, error) {
 	var (
 		r          RSVP
 		createdStr string
@@ -416,9 +303,7 @@ func (s *Store) GetRSVPByID(ctx context.Context, id string) (_ *RSVP, retErr err
 	return &r, nil
 }
 
-func (s *Store) UpdateRSVP(ctx context.Context, r *RSVP) (retErr error) {
-	ctx, span := startDBSpan(ctx, "UpdateRSVP")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) UpdateRSVP(ctx context.Context, r *RSVP) error {
 	res, err := s.db.ExecContext(
 		ctx,
 		`UPDATE rsvps
@@ -443,9 +328,7 @@ func (s *Store) UpdateRSVP(ctx context.Context, r *RSVP) (retErr error) {
 	return nil
 }
 
-func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (_ int, retErr error) {
-	ctx, span := startDBSpan(ctx, "CountRSVPs")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (int, error) {
 	var count int
 	if err := s.db.QueryRowContext(
 		ctx,
@@ -457,9 +340,7 @@ func (s *Store) CountRSVPsByPostcardID(ctx context.Context, postcardID string) (
 	return count, nil
 }
 
-func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) (_ []RSVP, retErr error) {
-	ctx, span := startDBSpan(ctx, "ListRSVPs")
-	defer func() { endDBSpan(span, retErr) }()
+func (s *Store) ListRSVPsByPostcardID(ctx context.Context, postcardID string) ([]RSVP, error) {
 	rows, err := s.db.QueryContext(
 		ctx,
 		`SELECT id, postcard_id, guest_name, status, note, created_at

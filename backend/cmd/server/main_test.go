@@ -13,6 +13,9 @@ import (
 func TestValidateProductionConfig(t *testing.T) {
 	validProd := config.Config{
 		App: config.AppConfig{Env: "production"},
+		Database: config.DatabaseConfig{
+			URL: "postgres://postgres:postgres@db.project.supabase.co:5432/postgres",
+		},
 		CORS: config.CORSConfig{
 			AllowedOrigins: "https://postcard.example.duckdns.org",
 		},

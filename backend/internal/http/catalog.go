@@ -5,22 +5,15 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/service-postcard/api/internal/media"
+	"github.com/service-postcard/api/internal/postcard"
 	"github.com/service-postcard/api/internal/store"
 )
 
-const MaxPlacedStickers = 12
-
-var (
-	slugRegexp      = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]?$`)
-	spotifyRegexp   = regexp.MustCompile(`^https://open\.spotify\.com/(track|album|playlist)/[A-Za-z0-9]+(\?.*)?$`)
-	cssFamilyRegexp = regexp.MustCompile(`^[A-Za-z0-9 _,'-]{1,100}$`)
-)
+const MaxPlacedStickers = postcard.MaxPlacedStickers
 
 type catalogResponse struct {
 	Themes       []store.ThemeWorld  `json:"themes"`
@@ -69,358 +62,6 @@ type themeWorldRequest struct {
 	Status    string          `json:"status"`
 	SortOrder int             `json:"sortOrder"`
 	Config    json.RawMessage `json:"config"`
-}
-
-type themeAudioConfig struct {
-	Kind       string `json:"kind"`
-	SpotifyURL string `json:"spotifyUrl,omitempty"`
-	AudioURL   string `json:"audioUrl,omitempty"`
-}
-
-type revealSceneLayerConfig struct {
-	ID             string   `json:"id"`
-	ImageURL       string   `json:"imageUrl"`
-	Depth          int      `json:"depth"`
-	EnterFrom      string   `json:"enterFrom,omitempty"`
-	Opacity        *float64 `json:"opacity,omitempty"`
-	StaggerOrder   *int     `json:"staggerOrder,omitempty"`
-	EntryScale     *float64 `json:"entryScale,omitempty"`
-	EntryRotateDeg *float64 `json:"entryRotateDeg,omitempty"`
-	EntrySkewXDeg  *float64 `json:"entrySkewXDeg,omitempty"`
-	Fit            string   `json:"fit,omitempty"`
-	XPct           *float64 `json:"xPct,omitempty"`
-	YPct           *float64 `json:"yPct,omitempty"`
-	WidthPct       *float64 `json:"widthPct,omitempty"`
-}
-
-type revealSceneBeatsConfig struct {
-	CloseUp      int `json:"closeUp,omitempty"`
-	Break        int `json:"break,omitempty"`
-	Crossing     int `json:"crossing,omitempty"`
-	Establishing int `json:"establishing,omitempty"`
-	Landing      int `json:"landing,omitempty"`
-}
-
-type revealSceneConfig struct {
-	Version         int                      `json:"version,omitempty"`
-	Direction       string                   `json:"direction"`
-	DurationMs      int                      `json:"durationMs,omitempty"`
-	BreakEffect     string                   `json:"breakEffect"`
-	CameraMove      string                   `json:"cameraMove"`
-	SignatureMoment string                   `json:"signatureMoment"`
-	PortalZoomScale *float64                 `json:"portalZoomScale,omitempty"`
-	BackdropColor   string                   `json:"backdropColor,omitempty"`
-	LeakColor       string                   `json:"leakColor,omitempty"`
-	Layers          []revealSceneLayerConfig `json:"layers"`
-	SFXAudioURL     string                   `json:"sfxAudioUrl,omitempty"`
-	SFXTitle        string                   `json:"sfxTitle,omitempty"`
-	BeatDurationsMs *revealSceneBeatsConfig  `json:"beatDurationsMs,omitempty"`
-}
-
-type themeConfigValidation struct {
-	Audio       *themeAudioConfig  `json:"audio,omitempty"`
-	RevealScene *revealSceneConfig `json:"revealScene,omitempty"`
-}
-
-type placedStickerValidation struct {
-	Face        string  `json:"face"`
-	ImageURL    string  `json:"imageUrl,omitempty"`
-	XPct        float64 `json:"xPct"`
-	YPct        float64 `json:"yPct"`
-	Scale       float64 `json:"scale"`
-	RotationDeg float64 `json:"rotationDeg"`
-}
-
-type fontSnapshotValidation struct {
-	Source    string `json:"source,omitempty"`
-	CSSFamily string `json:"cssFamily,omitempty"`
-	FileURL   string `json:"fileUrl,omitempty"`
-}
-
-type surfaceSnapshotValidation struct {
-	DeskTextureURL string `json:"deskTextureUrl,omitempty"`
-	CardTextureURL string `json:"cardTextureUrl,omitempty"`
-}
-
-type envelopeSnapshotValidation struct {
-	LinerImageURL  string `json:"linerImageUrl,omitempty"`
-	WaxSealIconURL string `json:"waxSealIconUrl,omitempty"`
-}
-
-type layoutSnapshotValidation struct {
-	TextureOverlayURL string `json:"textureOverlayUrl,omitempty"`
-}
-
-type ambientSnapshotValidation struct {
-	SpriteURL string `json:"spriteUrl,omitempty"`
-}
-
-type snapshotValidation struct {
-	PlacedStickers []placedStickerValidation `json:"placedStickers,omitempty"`
-	Audio          *themeAudioConfig         `json:"audio,omitempty"`
-	Font           *fontSnapshotValidation   `json:"font,omitempty"`
-	Surface        json.RawMessage           `json:"surface,omitempty"`
-	Envelope       json.RawMessage           `json:"envelope,omitempty"`
-	LayoutConfig   *layoutSnapshotValidation `json:"layoutConfig,omitempty"`
-	AmbientEffect  *ambientSnapshotValidation `json:"ambientEffect,omitempty"`
-}
-
-func validatePlacedStickers(themeJSON json.RawMessage) error {
-	if len(themeJSON) == 0 {
-		return nil
-	}
-	var snap snapshotValidation
-	if err := json.Unmarshal(themeJSON, &snap); err != nil {
-		return errors.New("theme snapshot contains invalid field types")
-	}
-	if len(snap.PlacedStickers) > MaxPlacedStickers {
-		return errors.New("maximum of 12 placed stickers allowed per postcard")
-	}
-	for _, st := range snap.PlacedStickers {
-		if st.Face != "front" && st.Face != "back" {
-			return errors.New("placed sticker face must be 'front' or 'back'")
-		}
-		if st.ImageURL != "" && !isSafeCSSURL(st.ImageURL) {
-			return errors.New("placed sticker imageUrl must be a valid http(s) URL")
-		}
-		if st.XPct < 0 || st.XPct > 100 || st.YPct < 0 || st.YPct > 100 {
-			return errors.New("placed sticker coordinates must be between 0 and 100")
-		}
-		if st.Scale < 0.4 || st.Scale > 2.2 {
-			return errors.New("placed sticker scale must be between 0.4 and 2.2")
-		}
-		if st.RotationDeg < -180 || st.RotationDeg > 180 {
-			return errors.New("placed sticker rotation must be between -180 and 180")
-		}
-	}
-	if snap.Audio != nil {
-		if err := validateAudioConfig(snap.Audio); err != nil {
-			return err
-		}
-	}
-	if snap.Font != nil {
-		if snap.Font.CSSFamily != "" && !cssFamilyRegexp.MatchString(strings.TrimSpace(snap.Font.CSSFamily)) {
-			return errors.New("theme font cssFamily contains invalid characters")
-		}
-		if snap.Font.Source != "" && snap.Font.Source != store.FontSourceGoogle && snap.Font.Source != store.FontSourceWOFF2 {
-			return errors.New("theme font source must be 'google' or 'woff2'")
-		}
-		if snap.Font.FileURL != "" && !isSafeCSSURL(snap.Font.FileURL) {
-			return errors.New("theme font fileUrl must be a valid http(s) URL")
-		}
-	}
-	// Surface and envelope may be strings (legacy MVP snapshots) or objects (v2 snapshots).
-	if len(snap.Surface) > 0 && snap.Surface[0] == '{' {
-		var surf surfaceSnapshotValidation
-		if err := json.Unmarshal(snap.Surface, &surf); err != nil {
-			return errors.New("theme surface configuration is invalid")
-		}
-		if surf.DeskTextureURL != "" && !isSafeCSSURL(surf.DeskTextureURL) {
-			return errors.New("theme surface deskTextureUrl must be a valid http(s) URL")
-		}
-		if surf.CardTextureURL != "" && !isSafeCSSURL(surf.CardTextureURL) {
-			return errors.New("theme surface cardTextureUrl must be a valid http(s) URL")
-		}
-	}
-	if len(snap.Envelope) > 0 && snap.Envelope[0] == '{' {
-		var env envelopeSnapshotValidation
-		if err := json.Unmarshal(snap.Envelope, &env); err != nil {
-			return errors.New("theme envelope configuration is invalid")
-		}
-		if env.LinerImageURL != "" && !isSafeCSSURL(env.LinerImageURL) {
-			return errors.New("theme envelope linerImageUrl must be a valid http(s) URL")
-		}
-		if env.WaxSealIconURL != "" && !isSafeCSSURL(env.WaxSealIconURL) {
-			return errors.New("theme envelope waxSealIconUrl must be a valid http(s) URL")
-		}
-	}
-	if snap.LayoutConfig != nil && snap.LayoutConfig.TextureOverlayURL != "" && !isSafeCSSURL(snap.LayoutConfig.TextureOverlayURL) {
-		return errors.New("theme layoutConfig textureOverlayUrl must be a valid http(s) URL")
-	}
-	if snap.AmbientEffect != nil && snap.AmbientEffect.SpriteURL != "" && !isSafeCSSURL(snap.AmbientEffect.SpriteURL) {
-		return errors.New("theme ambientEffect spriteUrl must be a valid http(s) URL")
-	}
-	return nil
-}
-
-func validateAudioConfig(audio *themeAudioConfig) error {
-	if audio == nil || audio.Kind == "" || audio.Kind == "none" {
-		return nil
-	}
-	switch audio.Kind {
-	case "spotify":
-		if !spotifyRegexp.MatchString(strings.TrimSpace(audio.SpotifyURL)) {
-			return errors.New("spotifyUrl must match https://open.spotify.com/(track|album|playlist)/<id>")
-		}
-	case "uploaded":
-		if !isValidHTTPURL(audio.AudioURL) {
-			return errors.New("audioUrl must be a valid http(s) URL")
-		}
-	default:
-		return errors.New("audio.kind must be 'none', 'spotify', or 'uploaded'")
-	}
-	return nil
-}
-
-func validateRevealSceneConfig(rs *revealSceneConfig) error {
-	if rs == nil {
-		return nil
-	}
-	if rs.Version != 0 && rs.Version != 1 {
-		return errors.New("revealScene.version must be 1")
-	}
-	dir := strings.TrimSpace(rs.Direction)
-	if dir == "" || len(dir) > 240 {
-		return errors.New("revealScene.direction is required (max 240 chars)")
-	}
-	switch rs.BreakEffect {
-	case "frost-spread", "paw-swat", "paper-part", "neon-ignite", "wax-soften":
-	default:
-		return errors.New("revealScene.breakEffect must be one of frost-spread, paw-swat, paper-part, neon-ignite, wax-soften")
-	}
-	switch rs.CameraMove {
-	case "push-through", "push-then-pan", "pan-horizontal", "forward-glide", "still-drift":
-	default:
-		return errors.New("revealScene.cameraMove must be one of push-through, push-then-pan, pan-horizontal, forward-glide, still-drift")
-	}
-	switch rs.SignatureMoment {
-	case "window-open", "wipe-across", "parallax-glide", "staggered-glow", "single-drift":
-	default:
-		return errors.New("revealScene.signatureMoment must be one of window-open, wipe-across, parallax-glide, staggered-glow, single-drift")
-	}
-	if len(rs.Layers) < 1 || len(rs.Layers) > 4 {
-		return errors.New("revealScene.layers must contain between 1 and 4 layers")
-	}
-	for _, layer := range rs.Layers {
-		id := strings.TrimSpace(layer.ID)
-		if id == "" || len(id) > 64 {
-			return errors.New("revealScene layer id is required (max 64 chars)")
-		}
-		if !isSafeCSSURL(layer.ImageURL) {
-			return errors.New("revealScene layer imageUrl must be a valid http(s) URL")
-		}
-		if layer.Depth < 0 || layer.Depth > 3 {
-			return errors.New("revealScene layer depth must be between 0 and 3")
-		}
-		switch layer.EnterFrom {
-		case "", "center", "left", "right", "top", "bottom":
-		default:
-			return errors.New("revealScene layer enterFrom must be center, left, right, top, or bottom")
-		}
-		if layer.Opacity != nil && (*layer.Opacity < 0 || *layer.Opacity > 1) {
-			return errors.New("revealScene layer opacity must be between 0 and 1")
-		}
-		if layer.StaggerOrder != nil && (*layer.StaggerOrder < 0 || *layer.StaggerOrder > 10) {
-			return errors.New("revealScene layer staggerOrder must be between 0 and 10")
-		}
-		if layer.EntryScale != nil && (*layer.EntryScale < 0.2 || *layer.EntryScale > 3.0) {
-			return errors.New("revealScene layer entryScale must be between 0.2 and 3.0")
-		}
-		if layer.EntryRotateDeg != nil && (*layer.EntryRotateDeg < -360 || *layer.EntryRotateDeg > 360) {
-			return errors.New("revealScene layer entryRotateDeg must be between -360 and 360")
-		}
-		if layer.EntrySkewXDeg != nil && (*layer.EntrySkewXDeg < -45 || *layer.EntrySkewXDeg > 45) {
-			return errors.New("revealScene layer entrySkewXDeg must be between -45 and 45")
-		}
-		switch layer.Fit {
-		case "", "cover", "contain":
-		default:
-			return errors.New("revealScene layer fit must be 'cover' or 'contain'")
-		}
-		if layer.XPct != nil && (*layer.XPct < -50 || *layer.XPct > 150) {
-			return errors.New("revealScene layer xPct must be between -50 and 150")
-		}
-		if layer.YPct != nil && (*layer.YPct < -50 || *layer.YPct > 150) {
-			return errors.New("revealScene layer yPct must be between -50 and 150")
-		}
-		if layer.WidthPct != nil && (*layer.WidthPct < 5 || *layer.WidthPct > 120) {
-			return errors.New("revealScene layer widthPct must be between 5 and 120")
-		}
-	}
-	if rs.PortalZoomScale != nil && (*rs.PortalZoomScale < 1.05 || *rs.PortalZoomScale > 8.0) {
-		return errors.New("revealScene.portalZoomScale must be between 1.05 and 8.0")
-	}
-	if strings.TrimSpace(rs.SFXAudioURL) != "" && !isValidHTTPURL(rs.SFXAudioURL) {
-		return errors.New("revealScene.sfxAudioUrl must be a valid http(s) URL")
-	}
-	if rs.DurationMs != 0 && (rs.DurationMs < 2400 || rs.DurationMs > 4800) {
-		return errors.New("revealScene.durationMs must be between 2400 and 4800")
-	}
-	if rs.BeatDurationsMs != nil {
-		b := rs.BeatDurationsMs
-		if (b.CloseUp != 0 && (b.CloseUp < 200 || b.CloseUp > 3000)) ||
-			(b.Break != 0 && (b.Break < 200 || b.Break > 3000)) ||
-			(b.Crossing != 0 && (b.Crossing < 300 || b.Crossing > 3000)) ||
-			(b.Establishing != 0 && (b.Establishing < 800 || b.Establishing > 3000)) ||
-			(b.Landing != 0 && (b.Landing < 300 || b.Landing > 3000)) {
-			return errors.New("revealScene.beatDurationsMs values are out of safe pacing bounds")
-		}
-	}
-	return nil
-}
-
-func extractThemeWorldSlug(themeJSON json.RawMessage) string {
-	if len(themeJSON) == 0 {
-		return ""
-	}
-	var meta struct {
-		ThemeWorldSlug string `json:"themeWorldSlug"`
-		PresetID       string `json:"presetId"`
-	}
-	if err := json.Unmarshal(themeJSON, &meta); err != nil {
-		return ""
-	}
-	if slug := normalizeSlug(meta.ThemeWorldSlug); slug != "" {
-		return slug
-	}
-	return normalizeSlug(meta.PresetID)
-}
-
-func extractRevealSceneFromThemeConfig(configJSON json.RawMessage) json.RawMessage {
-	if len(configJSON) == 0 {
-		return nil
-	}
-	var raw struct {
-		RevealScene json.RawMessage `json:"revealScene"`
-	}
-	if err := json.Unmarshal(configJSON, &raw); err != nil {
-		return nil
-	}
-	trimmed := strings.TrimSpace(string(raw.RevealScene))
-	if trimmed == "" || trimmed == "null" {
-		return nil
-	}
-	return raw.RevealScene
-}
-
-func isValidHTTPURL(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return false
-	}
-	parsed, err := url.Parse(trimmed)
-	return err == nil && (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
-}
-
-// isSafeCSSURL validates an http(s) URL and rejects control characters or CSS url() breakout chars.
-func isSafeCSSURL(raw string) bool {
-	if !isValidHTTPURL(raw) {
-		return false
-	}
-	for _, r := range raw {
-		if r < 0x20 || r == 0x7f || r == '"' || r == '\'' || r == '(' || r == ')' || r == '\\' {
-			return false
-		}
-	}
-	return true
-}
-
-func isValidStatus(status string) bool {
-	return status == store.StatusDraft || status == store.StatusPublished || status == store.StatusArchived
-}
-
-func normalizeSlug(raw string) string {
-	return strings.ToLower(strings.TrimSpace(raw))
 }
 
 // --- Public & Partyholder Endpoints ---
@@ -559,32 +200,32 @@ func (s *server) handleAdminDeleteFont(w http.ResponseWriter, r *http.Request) {
 }
 
 func validateFontRequest(existingID string, req fontRequest) (*store.Font, string) {
-	slug := normalizeSlug(req.Slug)
+	slug := postcard.NormalizeSlug(req.Slug)
 	name := strings.TrimSpace(req.Name)
 	cssFamily := strings.TrimSpace(req.CSSFamily)
 	source := strings.TrimSpace(req.Source)
 	status := strings.TrimSpace(req.Status)
 	fileURL := strings.TrimSpace(req.FileURL)
 
-	if !slugRegexp.MatchString(slug) {
+	if !postcard.SlugRegexp.MatchString(slug) {
 		return nil, "slug must be lowercase alphanumeric with hyphens"
 	}
 	if name == "" || len(name) > 100 {
 		return nil, "name is required (max 100 chars)"
 	}
-	if cssFamily == "" || !cssFamilyRegexp.MatchString(cssFamily) {
+	if cssFamily == "" || !postcard.CSSFamilyRegexp.MatchString(cssFamily) {
 		return nil, "cssFamily is required (max 100 safe characters)"
 	}
 	if source != store.FontSourceGoogle && source != store.FontSourceWOFF2 {
 		return nil, "source must be 'google' or 'woff2'"
 	}
-	if source == store.FontSourceWOFF2 && !isSafeCSSURL(fileURL) {
+	if source == store.FontSourceWOFF2 && !postcard.IsSafeCSSURL(fileURL) {
 		return nil, "fileUrl must be a valid http(s) URL for woff2 fonts"
 	}
 	if status == "" {
 		status = store.StatusPublished
 	}
-	if !isValidStatus(status) {
+	if !postcard.IsValidStatus(status) {
 		return nil, "status must be 'draft', 'published', or 'archived'"
 	}
 	weights := req.GoogleWeights
@@ -689,25 +330,25 @@ func (s *server) handleAdminDeleteStickerPack(w http.ResponseWriter, r *http.Req
 }
 
 func validateStickerPackRequest(existingID string, req stickerPackRequest) (*store.StickerPack, string) {
-	slug := normalizeSlug(req.Slug)
+	slug := postcard.NormalizeSlug(req.Slug)
 	name := strings.TrimSpace(req.Name)
 	desc := strings.TrimSpace(req.Description)
 	coverURL := strings.TrimSpace(req.CoverURL)
 	status := strings.TrimSpace(req.Status)
 
-	if !slugRegexp.MatchString(slug) {
+	if !postcard.SlugRegexp.MatchString(slug) {
 		return nil, "slug must be lowercase alphanumeric with hyphens"
 	}
 	if name == "" || len(name) > 100 {
 		return nil, "name is required (max 100 chars)"
 	}
-	if coverURL != "" && !isValidHTTPURL(coverURL) {
+	if coverURL != "" && !postcard.IsValidHTTPURL(coverURL) {
 		return nil, "coverUrl must be a valid http(s) URL"
 	}
 	if status == "" {
 		status = store.StatusDraft
 	}
-	if !isValidStatus(status) {
+	if !postcard.IsValidStatus(status) {
 		return nil, "status must be 'draft', 'published', or 'archived'"
 	}
 	id := existingID
@@ -797,7 +438,7 @@ func validateStickerRequest(existingID, packID string, req stickerRequest) (*sto
 	if label == "" || len(label) > 80 {
 		return nil, "label is required (max 80 chars)"
 	}
-	if !isValidHTTPURL(imageURL) {
+	if !postcard.IsValidHTTPURL(imageURL) {
 		return nil, "imageUrl must be a valid http(s) URL"
 	}
 	scale := req.DefaultScale
@@ -908,12 +549,12 @@ func (s *server) handleAdminDeleteTheme(w http.ResponseWriter, r *http.Request) 
 }
 
 func validateThemeWorldRequest(existingID string, req themeWorldRequest) (*store.ThemeWorld, string) {
-	slug := normalizeSlug(req.Slug)
+	slug := postcard.NormalizeSlug(req.Slug)
 	name := strings.TrimSpace(req.Name)
 	tagline := strings.TrimSpace(req.Tagline)
 	status := strings.TrimSpace(req.Status)
 
-	if !slugRegexp.MatchString(slug) {
+	if !postcard.SlugRegexp.MatchString(slug) {
 		return nil, "slug must be lowercase alphanumeric with hyphens"
 	}
 	if name == "" || len(name) > 100 {
@@ -922,21 +563,21 @@ func validateThemeWorldRequest(existingID string, req themeWorldRequest) (*store
 	if status == "" {
 		status = store.StatusDraft
 	}
-	if !isValidStatus(status) {
+	if !postcard.IsValidStatus(status) {
 		return nil, "status must be 'draft', 'published', or 'archived'"
 	}
 	if len(req.Config) == 0 || !json.Valid(req.Config) {
 		return nil, "config must be a valid JSON object"
 	}
 
-	var cfgCheck themeConfigValidation
+	var cfgCheck postcard.ThemeConfigValidation
 	if err := json.Unmarshal(req.Config, &cfgCheck); err != nil {
 		return nil, "config must be a valid JSON object"
 	}
-	if err := validateAudioConfig(cfgCheck.Audio); err != nil {
+	if err := postcard.ValidateAudio(cfgCheck.Audio); err != nil {
 		return nil, err.Error()
 	}
-	if err := validateRevealSceneConfig(cfgCheck.RevealScene); err != nil {
+	if err := postcard.ValidateRevealScene(cfgCheck.RevealScene); err != nil {
 		return nil, err.Error()
 	}
 

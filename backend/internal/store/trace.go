@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -10,20 +12,40 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-func startDBSpan(ctx context.Context, operation string) (context.Context, trace.Span) {
-	return otel.Tracer("service-postcard/store").Start(ctx, "db."+operation,
+// otelQueryTracer implements pgx.QueryTracer so every PostgreSQL query emits
+// a consistent client span at a single seam instead of manual per-method calls.
+type otelQueryTracer struct{}
+
+type spanCtxKey struct{}
+
+func (t *otelQueryTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	op := sqlOperationName(data.SQL)
+	ctx, span := otel.Tracer("service-postcard/store").Start(ctx, "db."+op,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
 			semconv.DBSystemPostgreSQL,
-			attribute.String("db.operation.name", operation),
+			attribute.String("db.operation.name", op),
 		),
 	)
+	return context.WithValue(ctx, spanCtxKey{}, span)
 }
 
-func endDBSpan(span trace.Span, err error) {
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+func (t *otelQueryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	span, ok := ctx.Value(spanCtxKey{}).(trace.Span)
+	if !ok || span == nil {
+		return
+	}
+	if data.Err != nil {
+		span.RecordError(data.Err)
+		span.SetStatus(codes.Error, data.Err.Error())
 	}
 	span.End()
+}
+
+func sqlOperationName(sql string) string {
+	fields := strings.Fields(sql)
+	if len(fields) == 0 {
+		return "QUERY"
+	}
+	return strings.ToUpper(fields[0])
 }

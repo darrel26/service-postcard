@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/service-postcard/api/internal/media"
+	"github.com/service-postcard/api/internal/postcard"
 	"github.com/service-postcard/api/internal/store"
 )
 
@@ -274,13 +275,13 @@ func TestPersonalAndGroupPostcardLifecycle(t *testing.T) {
 
 func TestSecurityValidationAndClientIP(t *testing.T) {
 	// Validate theme CSS injection rejection and fail-closed unmarshaling
-	if err := validatePlacedStickers(json.RawMessage(`{"font":{"source":"woff2","cssFamily":"Bad\n} body{color:red}","fileUrl":"https://media.example/f.woff2"}}`)); err == nil {
+	if err := postcard.ValidateSnapshot(json.RawMessage(`{"font":{"source":"woff2","cssFamily":"Bad\n} body{color:red}","fileUrl":"https://media.example/f.woff2"}}`)); err == nil {
 		t.Fatalf("expected error for CSS injection in font.cssFamily")
 	}
-	if err := validatePlacedStickers(json.RawMessage(`{"placedStickers":"not-an-array"}`)); err == nil {
+	if err := postcard.ValidateSnapshot(json.RawMessage(`{"placedStickers":"not-an-array"}`)); err == nil {
 		t.Fatalf("expected fail-closed error for malformed placedStickers type")
 	}
-	if err := validatePlacedStickers(json.RawMessage(`{"surface":{"deskTextureUrl":"javascript:alert(1)"}}`)); err == nil {
+	if err := postcard.ValidateSnapshot(json.RawMessage(`{"surface":{"deskTextureUrl":"javascript:alert(1)"}}`)); err == nil {
 		t.Fatalf("expected error for non-http surface texture URL")
 	}
 
