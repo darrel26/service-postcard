@@ -6,7 +6,7 @@ frontend:
   replicas: 1
   image:
     repository: ghcr.io/darrel26/service-postcard-frontend
-    tag: latest
+    tag: 83f2a7b855b2
   envSecretName: service-postcard-frontend-secrets
   env:
     APP_ENV: production
@@ -24,7 +24,7 @@ backend:
   replicas: 1
   image:
     repository: ghcr.io/darrel26/service-postcard-backend
-    tag: latest
+    tag: 83f2a7b855b2
   envSecretName: service-postcard-backend-secrets
   env:
     APP_ENV: production
